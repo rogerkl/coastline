@@ -24,6 +24,12 @@ float macro_param_lo(int vp) { return PLO[(unsigned)vp < VP_N ? vp : 0]; }
 float macro_param_hi(int vp) { return PHI[(unsigned)vp < VP_N ? vp : 0]; }
 const char *macro_param_name(int vp) { return PNAME[(unsigned)vp < VP_N ? vp : 0]; }
 const char *macro_fx_name(int i) { return FXNAME[(unsigned)i < FXP_N ? i : 0]; }
+const char *macro_lfo_name(int i)
+{
+    static const char *const N[LFP_N] = {"LF1 RATE", "LF2 RATE", "LF3 RATE", "LF4 RATE", "LF1 LEV", "LF2 LEV", "LF3 LEV",
+                                         "LF4 LEV", "LF1 PH", "LF2 PH", "LF3 PH", "LF4 PH"};
+    return N[(unsigned)i < LFP_N ? i : 0];
+}
 
 void macros_init(macros_t *m)
 {
@@ -43,8 +49,9 @@ int macros_ok(const macros_t *m)
                 return 0;
             for (t = 0; t < sl->n; t++) {
                 const mtarget_t *g = &sl->t[t];
-                if (g->kind < MT_PARAM || g->kind > MT_FX || g->voice > MV_ALL || g->slot > 1u ||
-                    g->idx >= (g->kind == MT_PARAM ? VP_N : g->kind == MT_CABLE ? NDST : FXP_N) || !(g->lo == g->lo) ||
+                if (g->kind < MT_PARAM || g->kind > MT_LFO || g->voice > MV_ALL || g->slot > 1u ||
+                    g->idx >= (g->kind == MT_PARAM ? VP_N : g->kind == MT_CABLE ? NDST : g->kind == MT_FX ? FXP_N : LFP_N) ||
+                    !(g->lo == g->lo) ||
                     !(g->hi == g->hi))
                     return 0;
             }
@@ -52,8 +59,9 @@ int macros_ok(const macros_t *m)
     return 1;
 }
 
-static float lo_of(const mtarget_t *t) { return t->kind == MT_CABLE ? -100.0f : t->kind == MT_FX ? 0.0f : PLO[t->idx]; }
-static float hi_of(const mtarget_t *t) { return t->kind == MT_CABLE ? 100.0f : t->kind == MT_FX ? 1.0f : PHI[t->idx]; }
+static int global(const mtarget_t *t) { return t->kind == MT_FX || t->kind == MT_LFO; }   /* (0..1, no voice) */
+static float lo_of(const mtarget_t *t) { return t->kind == MT_CABLE ? -100.0f : global(t) ? 0.0f : PLO[t->idx]; }
+static float hi_of(const mtarget_t *t) { return t->kind == MT_CABLE ? 100.0f : global(t) ? 1.0f : PHI[t->idx]; }
 static float clampx(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 
 float mt_get(const macro_ctx_t *c, const mtarget_t *t, uint32_t v)
@@ -62,6 +70,8 @@ float mt_get(const macro_ctx_t *c, const mtarget_t *t, uint32_t v)
         return (float)c->mx->r[v][t->idx].c[t->slot & 1u].amt;
     if (t->kind == MT_FX)
         return c->fx[t->idx];
+    if (t->kind == MT_LFO)
+        return c->lfo[t->idx];
     return c->panel[v].f[t->idx];
 }
 
@@ -72,15 +82,17 @@ void mt_set(const macro_ctx_t *c, const mtarget_t *t, uint32_t v, float x)
         c->mx->r[v][t->idx].c[t->slot & 1u].amt = (int8_t)(x < 0.0f ? x - 0.5f : x + 0.5f);
     else if (t->kind == MT_FX)
         c->fx[t->idx] = x;
+    else if (t->kind == MT_LFO)
+        c->lfo[t->idx] = x;
     else
         c->panel[v].f[t->idx] = x;
 }
 
 /* the voices a target reaches */
-static uint32_t first_v(const mtarget_t *t) { return t->kind == MT_FX ? 0u : t->voice == MV_ALL ? 0u : t->voice; }
+static uint32_t first_v(const mtarget_t *t) { return global(t) ? 0u : t->voice == MV_ALL ? 0u : t->voice; }
 static uint32_t last_v(const mtarget_t *t)
 {
-    return t->kind == MT_FX ? 0u : t->voice == MV_ALL ? MX_VOICES - 1u : t->voice;
+    return global(t) ? 0u : t->voice == MV_ALL ? MX_VOICES - 1u : t->voice;
 }
 
 void macro_turn(mslot_t *s, const macro_ctx_t *c, int32_t d)
@@ -181,8 +193,8 @@ void macro_label(const mslot_t *s, char *t)
         cat(t, "-");
         return;
     }
-    if (f->kind == MT_FX) {
-        cat(t, FXNAME[f->idx]);
+    if (f->kind == MT_FX || f->kind == MT_LFO) {
+        cat(t, f->kind == MT_FX ? FXNAME[f->idx] : macro_lfo_name(f->idx));
         others = s->n > 1u;
     } else if (f->kind == MT_CABLE) {
         v[0] = 'C';

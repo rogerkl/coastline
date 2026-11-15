@@ -58,6 +58,12 @@ int main(void)
     q = p;
     q.magic = 0;
     CHECK(!proj_ok(&q), "another magic refused");
+    q = p;
+    q.lfo.mode = 7;
+    CHECK(!proj_ok(&q), "a bad LFO mode refused");
+    q = p;
+    q.lfo.f[LFP_RATE + 2] = 1.5f;
+    CHECK(!proj_ok(&q), "an LFO rate out of range refused");
     ls.lane[5].step[7].ratchet = 9;
     CHECK(!lanes_ok(&ls), "a bad step refused");
     ls.lane[5].step[7].ratchet = 1;

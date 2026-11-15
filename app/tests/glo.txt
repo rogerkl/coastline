@@ -148,9 +148,11 @@ expect playing 0
 turn K2 -1
 expect clock_src 0
 tap PLAY
-# MIDI: voice 1 on channel 2, voice 4 off
+# MIDI (past the LFO pages, ui/lfo.c and lfo.txt): voice 1 on channel 2, voice 4 off
 tap GLO
-expect page 2
+tap GLO
+tap GLO
+expect page 4
 turn K1 1
 expect ch0 1
 turn K4 13
@@ -158,7 +160,7 @@ expect ch3 16
 shot glo-midi.png
 # BENCH
 tap GLO
-expect page 3
+expect page 5
 turn K2 -2
 expect bench_voices 2
 turn K3 2
@@ -179,7 +181,7 @@ expect quality 1
 expect bench_voices 2
 expect worst 1
 shot bench-auto.png
-turn SELECT -3
+turn SELECT -5
 expect page 0
 tap EDIT
 expect group 0

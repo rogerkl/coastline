@@ -29,14 +29,17 @@ static void learn_param(uint32_t v, int vp, float before, float after)
     set_dirty = 1;
 }
 
-static void learn_fx(int idx, float before, float after)
+static void learn_global(uint8_t kind, int idx, float before, float after)   /* an FX or LFO parameter (no voice) */
 {
     if (!learn.on || before == after)
         return;
-    if (!macro_learn(&mc.p[learn.page].s[learn.slot], MT_FX, 0, (uint8_t)idx, 0, before, after))
+    if (!macro_learn(&mc.p[learn.page].s[learn.slot], kind, 0, (uint8_t)idx, 0, before, after))
         app_say("LEARN", "FULL");
     set_dirty = 1;
 }
+static void learn_fx(int idx, float before, float after) { learn_global(MT_FX, idx, before, after); }
+static void learn_lfo(int idx, float before, float after) { learn_global(MT_LFO, idx, before, after); }
+static int is_global(const mtarget_t *t) { return t->kind == MT_FX || t->kind == MT_LFO; }   /* (0..1, no voice) */
 
 static void learn_cable(uint32_t v, int row, int slot, float before, float after)
 {
@@ -94,11 +97,11 @@ static void home_key_up(uint32_t k)
 
 static float range_lo(const mtarget_t *t)
 {
-    return t->kind == MT_CABLE ? -100.0f : t->kind == MT_FX ? 0.0f : macro_param_lo(t->idx);
+    return t->kind == MT_CABLE ? -100.0f : is_global(t) ? 0.0f : macro_param_lo(t->idx);
 }
 static float range_hi(const mtarget_t *t)
 {
-    return t->kind == MT_CABLE ? 100.0f : t->kind == MT_FX ? 1.0f : macro_param_hi(t->idx);
+    return t->kind == MT_CABLE ? 100.0f : is_global(t) ? 1.0f : macro_param_hi(t->idx);
 }
 static float target_frac(const mtarget_t *t, float x)   /* where in the parameter's whole range (the arcs) */
 {
@@ -117,7 +120,7 @@ static int sheet_turn(uint32_t enc, int32_t e)
     set_dirty = 1;
     if (enc == EN_PRESET) {
         if (e > 0 && s->mode == MM_REL) {        /* ABS starts where the targets are (their mean place) */
-            macro_ctx_t c = {prj.panel, &prj.mx, prj.fx};
+            macro_ctx_t c = {prj.panel, &prj.mx, prj.fx, prj.lfo.f};
             s->pos = macro_shown(s, &c);
         }
         s->mode = e > 0 ? MM_ABS : MM_REL;
@@ -132,9 +135,9 @@ static int sheet_turn(uint32_t enc, int32_t e)
     t = &s->t[sheet.sel < s->n ? sheet.sel : s->n - 1u];
     if (enc == EN_K2 || enc == EN_K3) {
         float *x = enc == EN_K2 ? &t->lo : &t->hi;
-        float step = t->kind == MT_CABLE ? 1.0f : t->kind == MT_FX ? 0.01f : knob_of(t->idx)->step;
+        float step = t->kind == MT_CABLE ? 1.0f : is_global(t) ? 0.01f : knob_of(t->idx)->step;
         *x = clampf(*x + (float)accel(e) * step, range_lo(t), range_hi(t));
-    } else if (enc == EN_K4 && t->kind != MT_FX) {   /* (an FX parameter has no voice) */
+    } else if (enc == EN_K4 && !is_global(t)) {   /* (an FX or LFO parameter has no voice) */
         t->voice = (uint8_t)clamp((int32_t)t->voice + e, 0, MV_ALL);
     }
     return 1;
@@ -165,7 +168,7 @@ static void home_turn(uint32_t enc, int32_t e)
     if (set.home_page == 0u) {
         perform_turn(enc - EN_K1, e);
     } else {
-        macro_ctx_t c = {prj.panel, &prj.mx, prj.fx};
+        macro_ctx_t c = {prj.panel, &prj.mx, prj.fx, prj.lfo.f};
         last_slot = (uint8_t)(enc - EN_K1);
         macro_turn(page_slot(last_slot), &c, accel(e));
         set_dirty = 1;
@@ -177,7 +180,7 @@ static void target_value(const mtarget_t *t, float x, char *out)
 {
     if (t->kind == MT_CABLE) {
         fixed_text(roundi(x), 2, 1, out);
-    } else if (t->kind == MT_FX) {
+    } else if (is_global(t)) {
         fixed_text(roundi(x * 100.0f), 0, 0, out);
         text_cat(out, "%");
     } else {
@@ -194,6 +197,9 @@ static void target_line(const mtarget_t *t, char *out)   /* "V1 BALANCE 20%..70%
     if (t->kind == MT_FX) {
         text_cat(out, "FX ");
         text_cat(out, macro_fx_name(t->idx));
+        text_cat(out, " ");
+    } else if (t->kind == MT_LFO) {
+        text_cat(out, macro_lfo_name(t->idx));
         text_cat(out, " ");
     } else if (t->voice == MV_ALL) {
         text_cat(out, "ALL ");
@@ -220,13 +226,13 @@ static void target_line(const mtarget_t *t, char *out)   /* "V1 BALANCE 20%..70%
 
 static uint16_t slot_colour(const mslot_t *s)
 {
-    return s->n && s->t[0].kind != MT_FX && s->t[0].voice < MV_ALL ? VOICE_RGB[s->t[0].voice] : C_HI;
+    return s->n && !is_global(&s->t[0]) && s->t[0].voice < MV_ALL ? VOICE_RGB[s->t[0].voice] : C_HI;
 }
 
 static void draw_macro(void)
 {
     static const char *const MODE[2] = {"REL", "ABS"};
-    macro_ctx_t c = {prj.panel, &prj.mx, prj.fx};
+    macro_ctx_t c = {prj.panel, &prj.mx, prj.fx, prj.lfo.f};
     const mslot_t *ls = page_slot(last_slot);
     char t[40], u[24];
     uint32_t i;
@@ -310,8 +316,8 @@ static void draw_sheet(void)
         target_value(t, t->hi, l);
         draw_knob(150, 28, target_frac(t, t->hi), range_lo(t) < 0.0f, C_HI, "MAX", l);
         l[0] = 0;
-        if (t->kind == MT_FX) {
-            text_cat(l, "FX");
+        if (is_global(t)) {
+            text_cat(l, t->kind == MT_FX ? "FX" : "LFO");
         } else if (t->voice == MV_ALL) {
             text_cat(l, "ALL");
         } else {

@@ -11,19 +11,21 @@
 #include "../dsp/voice.h"
 #include "../patch/matrix.h"
 #include "../fx/fxpar.h"
+#include "../lfo/lfopar.h"
 
 #define NMPAGES 8u
 #define NMSLOTS 4u
 #define NMTARGETS 4u
 #define MV_ALL 4u                               /* mtarget_t.voice: every voice */
 
-enum { MT_NONE, MT_PARAM, MT_CABLE, MT_FX };   /* MT_FX: an FX parameter (fx/fxpar.h FXP_*), no voice */
+enum { MT_NONE, MT_PARAM, MT_CABLE, MT_FX, MT_LFO };   /* MT_FX: an FX parameter (fx/fxpar.h FXP_*), MT_LFO: an LFO's
+                                                         * (lfo/lfopar.h LFP_*): no voice */
 enum { MM_REL, MM_ABS };
 
 typedef struct {
     uint8_t kind;                               /* MT_* */
     uint8_t voice;                              /* 0..3, MV_ALL */
-    uint8_t idx;                                /* MT_PARAM: VP_*; MT_CABLE: the row (D_*); MT_FX: FXP_* */
+    uint8_t idx;                                /* MT_PARAM: VP_*; MT_CABLE: the row (D_*); MT_FX: FXP_*; MT_LFO: LFP_* */
     uint8_t slot;                               /* MT_CABLE: 0 A, 1 B */
     float lo, hi;                               /* MIN and MAX: the parameter's own units; a cable's amount -100..100 */
 } mtarget_t;
@@ -46,6 +48,7 @@ typedef struct {
     voice_panel_t *panel;                       /* the four voices' panels */
     matrix_t *mx;                               /* the matrix */
     float *fx;                                  /* the FX parameters (FXP_N) */
+    float *lfo;                                 /* the LFOs' (LFP_N) */
 } macro_ctx_t;
 
 void macros_init(macros_t *m);                  /* (the magic is the caller's) */
@@ -63,3 +66,4 @@ void macro_remove(mslot_t *s, uint32_t i);
 void macro_label(const mslot_t *s, char *t);    /* "BAL 1+2", "MULT ALL", "C3 DYN CV", "-" (16 bytes) */
 const char *macro_param_name(int vp);           /* "BALANCE" */
 const char *macro_fx_name(int i);               /* "DLY FB" */
+const char *macro_lfo_name(int i);              /* "LF1 RATE" */

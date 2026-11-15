@@ -17,7 +17,8 @@
  *   a project), pchK (the project name's character K, as a number), vchVK (voice V's name), presetNN (1: preset NN,
  *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), udirty (the unit's
  *   settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the delay in SYNC), fxran (the send
- *   effect ran in the last block), solo (the voice soloed, 1..4; 0 none) */
+ *   effect ran in the last block), solo (the voice soloed, 1..4; 0 none), lfmode, lfsel (LFO SET's LFO), lfpN (the
+ *   LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN v x 1000) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -108,6 +109,23 @@ int app_expect(const char *what, int *got)
         *got = (int)roundi(prj.fx[what[2] - '0'] * 1000.0f);
         return 1;
     }
+    if (!strncmp(what, "lfp", 3) && what[3]) {  /* lfpN: the LFOs' float N (lfo/lfopar.h LFP_*) x 1000 */
+        *got = (int)roundi(prj.lfo.f[atoi(what + 3) % LFP_N] * 1000.0f);
+        return 1;
+    }
+    if (!strncmp(what, "lf", 2) && what[2] && what[3] >= '0' && what[3] <= '3' && !what[4]) {
+        uint32_t i = (uint32_t)(what[3] - '0');   /* lfXN: LFO N's division (d), shape (h), sync (s), range (u), phase
+                                                   * at the block's start x 1000 (o), its SIN there x 1000 (v) */
+        switch (what[2]) {
+        case 'd': *got = prj.lfo.div[i]; return 1;
+        case 'h': *got = prj.lfo.shape[i]; return 1;
+        case 's': *got = prj.lfo.sync[i]; return 1;
+        case 'u': *got = prj.lfo.uni[i]; return 1;
+        case 'o': *got = (int)roundi((ctx.lfo.l[i].ph0 - fm_floorf(ctx.lfo.l[i].ph0)) * 1000.0f); return 1;
+        case 'v': *got = (int)roundi(lfo_wave(&ctx.lfo.l[i], LW_SIN, 0.0f) * 1000.0f); return 1;
+        default: return 0;
+        }
+    }
     if (!strncmp(what, "slot", 4) && what[4] >= '0' && what[4] < '0' + (int)NPROJ && !what[5]) {
         *got = slot_used >> (what[4] - '0') & 1u;
         return 1;
@@ -155,12 +173,12 @@ int app_expect(const char *what, int *got)
                                         "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "udirty", "dsync",
-                                        "fxran", "solo"};
+                                        "fxran", "solo", "lfmode", "lfsel"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood, set.cores,
                          clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot, set.clock_src,
                          set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
                          learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
-                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty, prj.dsync, fx_ran, solo};
+                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty, prj.dsync, fx_ran, solo, prj.lfo.mode, lfo_sel};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

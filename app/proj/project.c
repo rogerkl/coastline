@@ -97,6 +97,7 @@ void proj_init(proj_t *p, lanes_store_t *l)
     p->vmute = 0;
     p->dsync = 1;
     fx_defaults(p->fx);
+    lfo_defaults(&p->lfo);
     matrix_init(&p->mx);
     macros_init(&p->mc);
     zero(l, sizeof *l);
@@ -121,7 +122,7 @@ int proj_ok(const proj_t *p)
     uint32_t v;
     if (p->magic != PROJ_MAGIC || !name_ok(p->name) || !(p->bpm >= 20.0f && p->bpm <= 300.0f) ||
         p->gscale >= SC_N || p->groot > 11u || p->overdrive > 1u || p->drift > 100u || p->wood > 100u ||
-        p->vmute > 0x0Fu || p->dsync > 1u || !fx_par_ok(p->fx) || !matrix_ok(&p->mx) || !macros_ok(&p->mc))
+        p->vmute > 0x0Fu || p->dsync > 1u || !fx_par_ok(p->fx) || !lfo_par_ok(&p->lfo) || !matrix_ok(&p->mx) || !macros_ok(&p->mc))
         return 0;
     for (v = 0; v < MX_VOICES; v++)
         if (!name_ok(p->vname[v]) || !panel_ok(&p->panel[v]))

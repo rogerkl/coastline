@@ -135,3 +135,16 @@ wait 600
 shot screen-patch-knob.png
 turn K2 1
 tap OCT-
+tap GLO
+turn SELECT -5
+turn SELECT 2
+turn PRESET 1
+turn K2 -40
+wait 1500
+shot screen-lfo.png
+turn PRESET -1
+turn SELECT 1
+turn K2 1
+wait 1500
+shot screen-lfoset.png
+turn K2 -1

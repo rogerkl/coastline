@@ -85,7 +85,7 @@ expect fx4 710
 # BENCH's worst case with the FX, playing: every send full, the effect runs
 tap PLAY
 tap GLO
-turn SELECT 3
+turn SELECT 5
 turn K3 2
 expect worst 2
 wait 300

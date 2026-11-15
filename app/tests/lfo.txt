@@ -1,0 +1,116 @@
+# COASTLINE, the four LFOs: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/lfo.txt app/build/host
+# GLO's LFO page (page 2): MODE with PRESETS (lfmode: 0 FREE, 1 QUAD, 2 PHASE, 3 DIVIDE); K1..K4 Batumi's sliders
+# (lfpN x 1000: 0..3 the rates, 4..7 the levels, 8..11 the phases; lfdN the divisions' index: 3 /5, 5 /8). LFO SET
+# (page 3): K1 the LFO (lfsel), K2 SYNC (lfsN), K3 SHAPE (lfhN: 0 RAMP, 2 TRI), K4 RANGE (lfuN). lfoN: LFO N's phase at
+# the block's start x 1000. LF1.SIN (source 87) into voice 1's MULT CV, heard; a rate learned into a macro (kind 4,
+# MT_LFO); kept by a save.
+wait 600
+tap GLO
+tap GLO
+tap GLO
+expect group 1
+expect page 2
+expect lfmode 0
+wait 600
+shot lfo.png
+# FREE: the four rates
+expect lfp0 450
+turn K1 10
+expect lfp0 500
+turn K4 -10
+expect lfp3 625
+# QUAD: K2 LFO 2's level
+turn PRESET 1
+expect lfmode 1
+turn K2 -50
+expect lfp5 500
+wait 1500
+shot lfo-quad.png
+# PHASE: K3 LFO 3's phase shift
+turn PRESET 1
+expect lfmode 2
+turn K3 10
+expect lfp10 600
+# DIVIDE: K4 LFO 4's division, /5 to /8
+turn PRESET 1
+expect lfmode 3
+turn K4 2
+expect lfd3 5
+wait 1500
+shot lfo-divide.png
+turn PRESET -3
+expect lfmode 0
+# LFO SET: LFO 1 on the CLOCK (its rate 0.5: 1/4), its assignable wave a RAMP, 0..5 V and back
+tap GLO
+expect page 3
+expect lfsel 0
+turn K2 1
+expect lfs0 1
+turn K3 -2
+expect lfh0 0
+turn K4 1
+expect lfu0 1
+wait 1500
+shot lfo-set.png
+turn K4 -1
+expect lfu0 0
+turn K1 1
+expect lfsel 1
+# a CLOCK LFO restarts with PLAY: stopped, then started, it is at the start of its cycle
+tap PLAY
+wait 200
+expect playing 0
+press PLAY
+wait 12
+expect playing 1
+expect lfo0 <40
+release PLAY
+# LF1.SIN into voice 1's MULT CV, slot A (PATCH: the LFOs after OFS), heard
+tap LFO
+expect group 4
+turn K1 3
+expect prow 3
+turn K2 1
+spin K3 87
+expect m003as 87
+expect m003aa 100
+wav lfo-mult.wav
+wait 3000
+wavstop
+# LFO 1's rate learned into MACRO 1's first slot: on the clock, a division a detent (1/4 to 1/8T)
+tap HOME
+tap HOME
+expect group 5
+expect page 1
+press HOME
+key w0 down
+key w0 up
+release HOME
+expect learn 11
+tap GLO
+turn SELECT -1
+expect page 2
+turn K1 5
+expect lfp0 >810
+tap HOME
+expect learn 0
+expect q11n 1
+expect q11t0k 4
+expect q11t0i 0
+expect q11t0l 500
+# kept by a quick save and a restart
+press SAVE
+wait 700
+release SAVE
+wait 100
+reboot
+wait 300
+expect lfmode 0
+expect lfs0 1
+expect lfh0 0
+expect lfp0 >810
+expect lfp5 500
+expect lfd3 5
+expect m003as 87
+expect q11t0k 4

@@ -154,7 +154,7 @@ The panel knob for that input (e.g. the Multiply CV attenuverter) still scales t
 | --- | --- |
 | Per voice ×4 | Triangle, Square, Slope, EOC, Contour, EON, Dynamic, Random, Math Sum |
 | Per lane ×8 | CV, Gate, MOD, Wrap pulse |
-| Global | Clock, MIDI note/velocity/mod wheel/aftertouch (per MIDI channel 1–4), Offset (+1 constant) |
+| Global | Clock, MIDI note/velocity/mod wheel/aftertouch (per MIDI channel 1–4), Offset (+1 constant), four LFOs (SIN, SQR and an assignable wave each; decision 29) |
 
 Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DYN`, `2B·CV`, `4A·GT`, `1A·MOD`, `CLK`.
 
@@ -168,7 +168,8 @@ Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DY
 - **Sources**, 86: per voice TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH; per lane CV, GT, MOD, WRP (a 5 ms pulse as
   the lane's cycle begins); CLK (the 16ths); per voice's MIDI channel NT (1V/Oct from C3), VEL, MW, AT (0–8 V); OFS
   (+8 V: one unit sweeps a knob's range). On screen `1.SLP`, `2B.CV`, `4A.GT`, `M1.VEL`, `CLK`, `OFS` (the fonts have
-  no middle dot).
+  no middle dot). Since decision 29, 98: and the four LFOs' SIN, SQR and assignable wave (`LF1.SIN`, `LF1.SQR`,
+  `LF1.TRI` by its shape), ±5 V or 0–5 V, read every 32 samples on control rows and every sample on audio rows.
 - A row is its normal (when on) plus its cables, each amount (−1…+1) × the source in volts; the panel's knob for that
   input scales the sum. A cable can be switched off and keeps its source and amount (section 12, decision 15).
 - Every cable from a voice's output is one block late (5.8 ms), whatever the patch (decision 13). Lanes, the clock,
@@ -252,7 +253,7 @@ Two snapshots of all four voices' panel settings and a macro that morphs between
 | SEQ | Step edit for the selected lane; press twice = LANES overview |
 | ARP | LANE settings (length, division, direction, role, scale) |
 | SCL | Keys play the selected lane (keyboard mode), scale select |
-| GLO | Tempo, MIDI channels/clock, character settings, quality, display, CPU debug line |
+| GLO | Tempo, MIDI channels/clock, character settings, quality, display, CPU debug line; the four LFOs (LFO, LFO SET; decision 29) |
 | FX | Mixer: level, pan and send for the four voices; the send effect (section 12, decision 4) |
 | SAVE | Save project; hold = quick save |
 | PLAY / REC | Transport; REC records into the selected lane |
@@ -261,6 +262,20 @@ Two snapshots of all four voices' panel settings and a macro that morphs between
 | PRESETS | Browse lists (sources, voice presets, projects) |
 | OCT+ / OCT− | Confirm/enter · back/clear; OCT+ held on EDIT = patch from here |
 | Black keys 1–8 | Select lane 1A…4B: by themselves on SEQ, LANES and LANE (not in keyboard mode), with SEQ/ARP/SCL held anywhere (decision 27) |
+
+**The LFOs** (GLO, between CLOCK and MIDI; decision 29), after Xaoc Batumi:
+
+- **MODE** (PRESETS on the LFO page): FREE (four independent LFOs), QUAD (LFO 1 the master, 2–4 at 90°, 180°, 270°),
+  PHASE (2–4 shifted by their own amount), DIVIDE (2–4 at a division of the master: 2, 3, 4, 5, 6, 8, 12, 16, 24, 32,
+  their cycles starting on the master's).
+- **LFO page**, Batumi's four sliders: FREE K1–K4 the rates; QUAD K1 the rate, K2–K4 the levels; PHASE K1 the rate,
+  K2–K4 the phase shifts; DIVIDE K1 the rate, K2–K4 the divisions. Four panels: each LFO's assignable wave and where
+  it is.
+- **LFO SET page**: K1 the LFO, K2 SYNC (FREE: 0.01–100 Hz; CLOCK: a division of the clock, 8 bars … 1/32 with
+  dotted and triplets, its phase locked to the clock's position, so it restarts with PLAY and follows MIDI clock),
+  K3 SHAPE of the assignable output (RAMP, SAW, TRI, TRAP), K4 RANGE (±5 V or 0–5 V). In QUAD, PHASE and DIVIDE only
+  LFO 1's SYNC counts.
+- Their settings are the project's; their knobs can be learned into macros. No LFO inputs on PATCH yet.
 
 **EDIT pages' knobs** (section 12, decision 9):
 
@@ -367,6 +382,7 @@ Decided Nov 15, 2026. Do not reopen them.
 26. **Solo** (SEQ, LANES and LANE): the selected lane's black key tapped again solos that lane's voice (the others silent in the mix, still running for the matrix); `SOLO Vn` on every page until tapped off; not saved.
 27. **Lanes and ALGORITHM:** on SEQ, LANES and LANE alike a black key picks a lane by itself (unless in keyboard mode, where SEQ, ARP or SCL held picks, as on every other page); on LANE the white keys still play. ALGORITHM steps through the lanes 1A, 1B, 2A … 4B and the voice is always the selected lane's (two detents a voice; off the SEQ and LANE pages it says which lane). One selection, so the keys, the EDIT pages and SEQ always agree. Replaces "lane follows: last used A or B", and the short-lived "ALGORITHM picks only the voice" (the keys then played a lane of another voice than EDIT showed).
 28. **Lane OFFSET and DUPLICATE:** OFFSET on LANE MORE's K4, in note values shorter than a step (the step grid moves, so nothing is lost or doubled); DUPLICATE with ARP held + OCT+. FIRST stays as it is (no wrap-around), DUPLICATE covers that.
+29. **Four global LFOs** after Xaoc Batumi (FREE, QUAD, PHASE, DIVIDE; SIN, SQR and an assignable wave each, ±5 V or 0–5 V), each FREE or locked to the clock, set on GLO (they are global, not a voice's), patchable into every input; no LFO inputs for now, macros can move their knobs.
 
 ## 13. Firmwares worth studying for flow
 

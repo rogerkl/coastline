@@ -3,6 +3,7 @@
 /* GLO: global settings over four pages (GLO again, or SELECT, for the next):
  *   GLOBAL: the CPU debug line (CLAUDE.md); K1 QUALITY (alias control), K2 Lin FM OVERDRIVE, K3 DRIFT, K4 WOODINESS.
  *   CLOCK: K1 BPM (the internal clock), K2 SOURCE (INT, or MIDI clock in: tempo and transport from MIDI).
+ *   LFO, LFO SET: the four global LFOs (ui/lfo.c).
  *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
  *          delay's and the plate's longest), K4 cores (from the next start, save first). OCT+ runs AUTO: every quality
@@ -10,9 +11,9 @@
  *          tools/fm1_remote.py log).
  * Part of app.c (the unity build). */
 
-#define GLO_PAGES 4u
-enum { GP_GLOBAL, GP_CLOCK, GP_MIDI, GP_BENCH };
-static const char *const GLO_TABS[GLO_PAGES] = {"GLOBAL", "CLOCK", "MIDI", "BENCH"};
+#define GLO_PAGES 6u
+enum { GP_GLOBAL, GP_CLOCK, GP_LFO, GP_LFOSET, GP_MIDI, GP_BENCH };
+static const char *const GLO_TABS[GLO_PAGES] = {"GLOBAL", "CLOCK", "LFO", "LFO SET", "MIDI", "BENCH"};
 static const char *const QUALITY_NAME[QUALITY_N] = {"NONE", "ADAA", "2X", "4X"};
 
 /* AUTO: every quality with 1..4 voices, the worst case on, then 4 + FX; 0.4 s to settle and 2 s measured each */
@@ -152,6 +153,14 @@ static void glo_turn(uint32_t enc, int32_t e)
         set.glo_page = (uint8_t)clamp((int32_t)set.glo_page + e, 0, GLO_PAGES - 1);
         return;
     }
+    if (set.glo_page == GP_LFO) {                /* (ui/lfo.c: the project's, as their own) */
+        lfo_page_turn(enc, e);
+        return;
+    }
+    if (set.glo_page == GP_LFOSET) {
+        lfoset_turn(enc, e);
+        return;
+    }
     if (enc < EN_K1)
         return;
     switch (set.glo_page) {
@@ -250,6 +259,13 @@ static void draw_glo(void)
     char t[40], u[16];
     uint32_t q, c;
     draw_top("GLO", C_HI, GLO_TABS, GLO_PAGES, set.glo_page);
+    if (set.glo_page == GP_LFO || set.glo_page == GP_LFOSET) {   /* (ui/lfo.c; no debug line) */
+        if (set.glo_page == GP_LFO)
+            draw_lfo();
+        else
+            draw_lfoset();
+        return;
+    }
     if (set.glo_page != GP_BENCH) {
         cv_begin(240, 116, C_BLACK);
         debug_line(4);

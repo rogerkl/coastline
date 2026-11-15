@@ -24,7 +24,10 @@ enum { MO_NT, MO_VEL, MO_MW, MO_AT, NMO };
 #define SRC_CLK (1u + MX_VOICES * NVO + MX_LANES * NLO)
 #define SRC_M(v, o) (SRC_CLK + 1u + (uint32_t)(v) * NMO + (uint32_t)(o))
 #define SRC_OFS (SRC_CLK + 1u + MX_VOICES * NMO)
-#define NSRC (SRC_OFS + 1u)
+#define MX_LFOS 4u                              /* the global LFOs (lfo/lfo.h), after OFS: SIN, SQR, the assignable */
+#define NLFO_W 3u
+#define SRC_LFO(i, w) (SRC_OFS + 1u + (uint32_t)(i) * NLFO_W + (uint32_t)(w))
+#define NSRC (SRC_OFS + 1u + MX_LFOS * NLFO_W)
 #define OFFSET_V 8.0f                           /* OFS: one unit sweeps a knob's range */
 
 typedef struct {
@@ -47,8 +50,11 @@ void src_name(uint32_t src, char *t);           /* "1.SLP", "2B.CV", "M1.VEL", "
 int src_voice(uint32_t src);                    /* the voice whose output it is, -1 */
 int src_lane(uint32_t src);                     /* the lane, -1 */
 int src_is_audio(uint32_t src);                 /* a voice's Triangle, Square, Slope or Dynamic */
+int src_lfo(uint32_t src);                      /* the LFO it is (0..3), -1 */
+void src_lfo_shapes(const uint8_t *shapes);     /* the LFOs' assignable waves (lfo/lfopar.h LSH_*, four), for the names
+                                                 * ("LF1.TRI"); 0: "LF1.ASG" */
 /* the source picker: e steps on from src (audio rows list the audio sources first); a group at a time (a voice's
- * outputs, a voice's lanes, the clock and offset, MIDI) */
+ * outputs, a voice's lanes, the clock and offset, MIDI, the LFOs) */
 uint32_t src_pick(uint32_t src, int e, int audio_row);
 uint32_t src_group_jump(uint32_t src, int e, int audio_row);
 

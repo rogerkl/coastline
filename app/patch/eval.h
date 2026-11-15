@@ -11,6 +11,7 @@
 #include "matrix.h"
 #include "../seq/lane.h"
 #include "../dsp/voice.h"
+#include "../lfo/lfo.h"
 
 #define WRAP_PULSE 220u                         /* a lane's wrap pulse: 5 ms */
 #define TICK 32u                                /* control rows taking a voice's output: read every 32 samples */
@@ -29,6 +30,7 @@ typedef struct {
     const uint8_t *cl_lv;
     uint32_t ncl;
     float midi[MX_VOICES][NMO];                 /* on each voice's MIDI channel: note (V), velocity, mod wheel, AT (0..8 V) */
+    lfo_out_t lfo;                              /* the LFOs this block (read at any sample; every 32 on control rows) */
 } srcctx_t;
 
 lane_out_t ctx_lane(const srcctx_t *c, uint32_t l, uint32_t off);   /* as the voice takes it: a key over it, a mute */

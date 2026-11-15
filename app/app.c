@@ -151,7 +151,7 @@ static int settings_ok(void)
     uint32_t v;
     if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_FX || set.fx_page > 4u ||
         set.home_page > NMPAGES || set.patch_page > 1u || (set.proj >= NPROJ && set.proj != PROJ_NONE) ||
-        set.page >= 6u || set.glo_page > 3u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
+        set.page >= 6u || set.glo_page > 5u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
         set.quality >= QUALITY_N || set.cores < 1u || set.cores > 2u || set.octave < -2 || set.octave > 2 ||
         set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES || set.worst > 2u)
         return 0;
@@ -170,6 +170,7 @@ static float vbuf[2][NVOICES][NOUT][APP_BLOCK] PLAT_POOL;
 static uint32_t vcur;
 static float audio_rows[NVOICES][2][APP_BLOCK] PLAT_POOL;   /* the audio rows' cables (LIN FM, BALANCE IN) a block */
 static srcctx_t ctx;                     /* the block's sources (patch/eval.h) */
+static lfo_t lfos;                       /* the four LFOs' running phases (lfo/lfo.h) */
 static volatile float midi_src[NVOICES][NMO];   /* on each voice's MIDI channel: note, velocity, mod wheel, AT (V) */
 static uint32_t wrap_ago[NLANES];
 
@@ -366,6 +367,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     ctx.cl_off = cl_off;
     ctx.cl_lv = cl_lv;
     ctx.ncl = ncl;
+    lfo_block(&lfos, &prj.lfo, &clk, n, &ctx.lfo);   /* the four LFOs: their phases and steps this block */
 
     nvoices_now = set.bench_voices;
     for (v = 0; v < NVOICES; v++) {
@@ -631,6 +633,8 @@ void app_init(void)
     for (v = 0; v < NLANES; v++)
         lane_run_init(&lrun[v], 0x9E3779B9u * (v + 1u));
     fx_init(&fxs, fx_dline, fx_rline);
+    lfo_init(&lfos);
+    src_lfo_shapes(prj.lfo.shape);               /* (the LFOs' assignable waves named by their shapes) */
     clk_init(&clk, prj.bpm);
     clk.source = set.clock_src;
     if (clk.source == CLK_INT)
@@ -641,6 +645,7 @@ void app_init(void)
 
 #include "ui/common.c"
 #include "ui/edit.c"
+#include "ui/lfo.c"
 #include "ui/glo.c"
 #include "ui/seq.c"
 #include "ui/lane.c"

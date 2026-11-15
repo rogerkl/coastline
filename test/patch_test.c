@@ -40,13 +40,31 @@ int main(void)
     CHECK(!strcmp(t, "CLK"), "CLK: %s", t);
     src_name(SRC_OFS, t);
     CHECK(!strcmp(t, "OFS"), "OFS: %s", t);
-    CHECK(NSRC == 87u, "%u sources (86 and none)", (unsigned)NSRC);
+    CHECK(NSRC == 99u, "%u sources (98 and none)", (unsigned)NSRC);
+    /* the LFOs, after OFS: their assignable wave named by its shape */
+    src_name(SRC_LFO(0, 0), t);
+    CHECK(!strcmp(t, "LF1.SIN"), "LF1.SIN: %s", t);
+    src_name(SRC_LFO(3, 1), t);
+    CHECK(!strcmp(t, "LF4.SQR"), "LF4.SQR: %s", t);
+    src_name(SRC_LFO(1, 2), t);
+    CHECK(!strcmp(t, "LF2.ASG"), "no shapes registered: LF2.ASG (%s)", t);
+    {
+        static const uint8_t SH[4] = {LSH_RAMP, LSH_TRI, LSH_SAW, LSH_TRAP};
+        src_lfo_shapes(SH);
+        src_name(SRC_LFO(1, 2), t);
+        CHECK(!strcmp(t, "LF2.TRI"), "the assignable wave by its shape: %s", t);
+        src_lfo_shapes(0);
+    }
+    CHECK(src_lfo(SRC_LFO(2, 1)) == 2 && src_lfo(SRC_OFS) == -1 && src_voice(SRC_LFO(0, 0)) == -1, "src_lfo");
 
     /* the picker: audio rows list the audio sources first; a group at a time */
     CHECK(src_pick(SRC_NONE, 1, 1) == SRC_V(0, VO_TRI) && src_pick(SRC_V(0, VO_SLP), 1, 1) == SRC_V(0, VO_DYN) &&
           src_pick(SRC_V(0, VO_DYN), 1, 1) == SRC_V(1, VO_TRI), "audio rows: TRI SQR SLP DYN of each voice first");
     CHECK(src_pick(SRC_V(0, VO_SLP), 1, 0) == SRC_V(0, VO_EOC), "control rows: in order");
-    CHECK(src_pick(SRC_NONE, -1, 0) == SRC_NONE && src_pick(SRC_OFS, 1, 0) == SRC_OFS, "the picker stops at its ends");
+    CHECK(src_pick(SRC_NONE, -1, 0) == SRC_NONE && src_pick(SRC_LFO(3, 2), 1, 0) == SRC_LFO(3, 2),
+          "the picker stops at its ends");
+    CHECK(src_pick(SRC_OFS, 1, 0) == SRC_LFO(0, 0) && src_group_jump(SRC_OFS, 1, 0) == SRC_LFO(0, 0),
+          "the LFOs after OFS, a group of their own");
     CHECK(src_group_jump(SRC_V(0, VO_EOC), 1, 0) == SRC_V(1, VO_TRI), "group jump: voice 1 -> voice 2");
     CHECK(src_group_jump(SRC_V(3, VO_TRI), 1, 0) == SRC_L(0, LO_CV), "group jump: voice 4 -> lanes 1A/1B");
     CHECK(src_group_jump(SRC_L(1, LO_MOD), -1, 0) == SRC_L(0, LO_CV), "group jump back: to the group's first");
@@ -152,6 +170,18 @@ int main(void)
         matrix_set_src(&m, 0, D_OVT, 0, SRC_V(2, VO_CON));
         CHECK(eval_next_cut(&m, 0, &c, 0, 256) == TICK && eval_next_cut(&m, 0, &c, 64, 256) == 96,
               "a voice's output: every %u samples", TICK);
+        /* an LFO: read at any sample (its phase at the block's start and its step); every 32 samples on a control row */
+        c.lfo.l[1].ph0 = 0.0f;
+        c.lfo.l[1].inc = 0.25f / 100.0f;        /* a quarter cycle in 100 samples */
+        c.lfo.l[1].amp = 1.0f;
+        c.lfo.l[1].shape = LSH_RAMP;
+        c.lfo.l[1].uni = 0;
+        CHECK(fabsf(src_at(&c, SRC_LFO(1, LW_SIN), 100) - 5.0f) < 0.01f &&
+              fabsf(src_at(&c, SRC_LFO(1, LW_SQR), 100) - 5.0f) < 0.01f &&
+              fabsf(src_at(&c, SRC_LFO(1, LW_ASG), 100) + 2.5f) < 0.01f, "the three waves of an LFO at sample 100");
+        matrix_init(&m);
+        matrix_set_src(&m, 0, D_DYN, 0, SRC_LFO(1, LW_SIN));
+        CHECK(eval_next_cut(&m, 0, &c, 0, 256) == TICK, "an LFO in a cable: every %u samples", TICK);
         c.lch[6] = 0;
         c.nlch[6] = 0;
     }

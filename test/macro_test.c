@@ -9,8 +9,8 @@
 
 static voice_panel_t pan[MX_VOICES];
 static matrix_t mx;
-static float fxp[FXP_N];
-static const macro_ctx_t C = {pan, &mx, fxp};
+static float fxp[FXP_N], lfp[LFP_N];
+static const macro_ctx_t C = {pan, &mx, fxp, lfp};
 
 static void fresh(void)
 {
@@ -117,6 +117,15 @@ int main(void)
     s.mode = MM_REL;
     macro_turn(&s, &C, -10);
     CHECK(fabsf(fxp[FXP_RDECAY] - 0.87f) < 1e-5f, "REL on FX: %.3f", (double)fxp[FXP_RDECAY]);
+
+    /* an LFO's parameter: LFO 2's rate 0.3 -> 0.7, ABS; the label */
+    memset(&s, 0, sizeof s);
+    macro_learn(&s, MT_LFO, 0, LFP_RATE + 1, 0, 0.3f, 0.7f);
+    s.mode = MM_ABS;
+    macro_turn(&s, &C, 50);
+    CHECK(fabsf(lfp[LFP_RATE + 1] - 0.5f) < 1e-5f, "an LFO target: %.3f", (double)lfp[LFP_RATE + 1]);
+    macro_label(&s, t);
+    CHECK(!strcmp(t, "LF2 RATE"), "label %s", t);
 
     /* four at most; remove */
     memset(&s, 0, sizeof s);

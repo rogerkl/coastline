@@ -11,12 +11,13 @@
 #include "../macro/macro.h"
 #include "../seq/lane.h"
 #include "../fx/fxpar.h"
+#include "../lfo/lfopar.h"
 
 #define NPROJ 8u                                /* project slots */
 #define NPRESETS 32u                            /* voice presets, */
 #define PRESETS_PER_OBJ 16u                     /* in two store objects */
 #define NAME_LEN 12u                            /* a name: padded with spaces, no NUL */
-#define PROJ_MAGIC 0x504A3032u                  /* "PJ02" */
+#define PROJ_MAGIC 0x504A3033u                  /* "PJ03" */
 #define LANES_MAGIC 0x4C4E3031u                 /* "LN01" */
 #define PRESETS_MAGIC 0x56503032u               /* "VP02" */
 
@@ -32,6 +33,7 @@ typedef struct {
     uint8_t dsync;                              /* the delay's time: 1 a division of the clock, 0 free */
     uint8_t rsv;
     float fx[FXP_N];                            /* the send effect's parameters (fx/fxpar.h) */
+    lfo_par_t lfo;                              /* the four LFOs (lfo/lfopar.h) */
     matrix_t mx;
     macros_t mc;
 } proj_t;

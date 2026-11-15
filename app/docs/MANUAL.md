@@ -233,9 +233,15 @@ normal back on so the two sum.
 | MATH CH1, MATH CH2 | –, an offset |
 | RND CLOCK | the clock |
 
-**Sources**, 86: each voice's TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH (`1.SLP`); each lane's CV, GT, MOD and WRP, a 5 ms
-pulse as its cycle begins (`2B.CV`); CLK (16ths); on each voice's MIDI channel NT, VEL, MW (mod wheel) and AT
-(aftertouch) (`M1.VEL`); and OFS, a steady +8 V.
+**Sources**, 98:
+- each voice's TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH (`1.SLP`);
+- each lane's CV, GT, MOD and WRP, a 5 ms pulse as its cycle begins (`2B.CV`);
+- CLK (16ths);
+- on each voice's MIDI channel NT, VEL, MW (mod wheel) and AT (aftertouch) (`M1.VEL`);
+- OFS, a steady +8 V;
+- the four LFOs' SIN, SQR and assignable wave, named by its shape (`LF1.SIN`, `LF1.SQR`, `LF1.TRI`; GLO's LFO pages).
+  They come after OFS; PRESETS jumps to them. They are read every sample on LIN FM and BAL IN, and every 32 samples
+  elsewhere.
 
 Cables from a voice's output are one block (5.8 ms) late, whatever the patch, so loops between voices (a voice into
 itself too) are allowed and behave the same on one core or two. Lanes, the clock, MIDI and the offset are on time.
@@ -345,7 +351,7 @@ held (a key released within 0.4 s with no knob turned is a tap: learn).
 
 ## 9. GLO
 
-Press **GLO**; GLO again (or SELECT) for the next page. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
+Press **GLO**; GLO again (or SELECT) for the next page: GLOBAL, CLOCK, LFO, LFO SET, MIDI, BENCH. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
 **CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of a block's time), **XRUN** (blocks
 that came too late since power-on), then the last block's render time and the cores in use. After a save, **SAVE** at the
 right is how long the flash took (the sound pauses meanwhile).
@@ -364,6 +370,42 @@ BENCH settings to the unit (section 10).
 
 On BENCH, **OCT+** runs **AUTO**: every quality with 1 to 4 voices, worst case on, then 4 voices with the FX, 2 seconds
 each (about 50 seconds).
+
+### The LFOs
+
+Four global LFOs, after Xaoc Batumi, patched on PATCH like any source. Their settings are the project's. Their rates,
+levels and phases can be learned into macros.
+
+**MODE** (PRESETS on the LFO page):
+- FREE: four independent LFOs.
+- QUAD: LFO 1 is the master; 2–4 follow it at 90°, 180° and 270°.
+- PHASE: LFO 1 is the master; 2–4 are shifted by their own amount.
+- DIVIDE: 2–4 run at a division of the master (2, 3, 4, 5, 6, 8, 12, 16, 24 or 32), each cycle starting on one of
+  the master's.
+
+**LFO** page: the four knobs are Batumi's sliders, and what they do depends on the mode.
+
+| MODE | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| FREE | LFO 1's rate | LFO 2's rate | LFO 3's rate | LFO 4's rate |
+| QUAD | the rate | LFO 2's level | LFO 3's level | LFO 4's level |
+| PHASE | the rate | LFO 2's phase shift | LFO 3's | LFO 4's |
+| DIVIDE | the rate | LFO 2's division | LFO 3's | LFO 4's |
+
+Four panels show each LFO's assignable wave and where it is, and its rate.
+
+![GLO's LFO page in QUAD, LFO 2 at 60 %](img/screen-lfo.png "LFO")
+
+**LFO SET** page: K1 picks the LFO.
+- K2 **SYNC**: FREE runs at 0.01–100 Hz. CLOCK runs at a division of the clock: 8, 4, 2 or 1 bars, 1/2D, 1/2, 1/4D,
+  1/2T, 1/4, 1/8D, 1/4T, 1/8, 1/16D, 1/8T, 1/16, 1/16T, 1/32. On the clock its phase is the clock's position, so it
+  restarts with PLAY, stays on the beat and follows MIDI clock; while stopped it runs on at the tempo.
+- K3 **SHAPE**: the assignable wave, RAMP, SAW, TRI or TRAPEZOID.
+- K4 **RANGE**: ±5 V or 0–5 V (0–5 V suits inputs whose knob sets a base, such as OVT CV).
+
+In QUAD, PHASE and DIVIDE only LFO 1's SYNC counts. The page shows the LFO's three waves as PATCH lists them.
+
+![GLO's LFO SET page: LFO 1 on the clock, its three waves](img/screen-lfoset.png "LFO SET")
 It fills a table (peak and mean % of a block) that also goes out over USB: `python3 fm1-base/tools/fm1_remote.py log`.
 
 How the qualities compare on the host (one voice at 2.5 kHz, Multiply at the top / at half): NONE −17 / −18 dB of

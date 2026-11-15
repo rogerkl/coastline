@@ -7,6 +7,7 @@ static void keys_octave(uint32_t b);             /* (ui/keys.c) */
 static void learn_param(uint32_t v, int vp, float before, float after);   /* (ui/macro.c: a macro learning) */
 static void learn_cable(uint32_t v, int row, int slot, float before, float after);
 static void learn_fx(int idx, float before, float after);   /* (ui/macro.c: an FX knob, ui/fx.c) */
+static void learn_lfo(int idx, float before, float after);  /* (ui/macro.c: an LFO knob, ui/glo.c) */
 static int presets_close(void);                  /* (ui/project.c: EDIT closes the VOICE PRESETS sheet) */
 static int save_black(int b);                    /* (ui/project.c: SAVE held + a black key, a lane copy) */
 

@@ -26,6 +26,8 @@ static void cat(char *t, const char *s)
     *t = 0;
 }
 
+static const uint8_t *lfo_shapes;               /* (src_lfo_shapes) */
+
 void src_name(uint32_t src, char *t)
 {
     char p[4] = {0, 0, 0, 0};
@@ -54,10 +56,25 @@ void src_name(uint32_t src, char *t)
         p[2] = '.';
         cat(t, p);
         cat(t, MO_NAME[i % NMO]);
-    } else {
+    } else if (src == SRC_OFS) {
         cat(t, "OFS");
+    } else {                                    /* an LFO: "LF1.SIN", "LF1.SQR", "LF1.TRI" (its assignable wave) */
+        static const char *const SH[4] = {"RMP", "SAW", "TRI", "TRP"};
+        uint32_t i = src - SRC_LFO(0, 0), l = i / NLFO_W, w = i % NLFO_W;
+        p[0] = 'L';
+        p[1] = 'F';
+        p[2] = (char)('1' + l);
+        cat(t, p);
+        cat(t, ".");
+        cat(t, w == 0u ? "SIN" : w == 1u ? "SQR" : lfo_shapes && lfo_shapes[l] < 4u ? SH[lfo_shapes[l]] : "ASG");
     }
 }
+
+int src_lfo(uint32_t src)
+{
+    return src >= SRC_LFO(0, 0) && src < NSRC ? (int)((src - SRC_LFO(0, 0)) / NLFO_W) : -1;
+}
+void src_lfo_shapes(const uint8_t *shapes) { lfo_shapes = shapes; }
 
 int src_voice(uint32_t src)
 {
@@ -76,10 +93,13 @@ int src_is_audio(uint32_t src)
     return o == VO_TRI || o == VO_SQR || o == VO_SLP || o == VO_DYN;
 }
 
-static int group_of(uint32_t src)               /* a voice's outputs 0..3, a voice's lanes 4..7, clock and offset 8, MIDI 9 */
+static int group_of(uint32_t src)               /* a voice's outputs 0..3, a voice's lanes 4..7, clock and offset 8, MIDI 9,
+                                                 * the LFOs 10 */
 {
     if (src == SRC_NONE)
         return -1;
+    if (src_lfo(src) >= 0)
+        return 10;
     if (src_voice(src) >= 0)
         return src_voice(src);
     if (src_lane(src) >= 0)

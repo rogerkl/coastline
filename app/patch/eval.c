@@ -62,6 +62,8 @@ float src_at(const srcctx_t *c, uint32_t src, uint32_t off)
         return OFFSET_V;
     if (src >= SRC_M(0, 0) && src < SRC_OFS)
         return c->midi[(src - SRC_M(0, 0)) / NMO][(src - SRC_M(0, 0)) % NMO];
+    if (src_lfo(src) >= 0)
+        return lfo_wave(&c->lfo.l[src_lfo(src)], (src - SRC_LFO(0, 0)) % NLFO_W, (float)off);
     return 0.0f;
 }
 
@@ -168,8 +170,8 @@ uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_
                     tick = 1;                    /* (its pulse's end too) */
             } else if (cb->src == SRC_CLK) {
                 clk = 1;
-            } else if (src_voice(cb->src) >= 0) {
-                tick = 1;
+            } else if (src_voice(cb->src) >= 0 || src_lfo(cb->src) >= 0) {
+                tick = 1;                        /* (a voice's output, an LFO: every 32 samples) */
             }
         }
     }
