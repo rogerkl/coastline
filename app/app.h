@@ -13,10 +13,10 @@
 #define APP_LOG                          /* the BENCH table over USB-MIDI: tools/fm1_remote.py log */
 void app_log(void (*line)(const char *t));
 
-/* the store: the app's objects (the settings and the four voices; the eight lanes), the panel calibration (the
- * platform's) and Bluetooth's address and pairing, and their flash offsets (two 4 KiB sectors each) */
-enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_LANES, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u, 0xDA000u}
+/* the store: the app's objects (the settings, the four voices and the patch; the eight lanes; the macros), the panel
+ * calibration (the platform's) and Bluetooth's address and pairing, and their flash offsets (two 4 KiB sectors each) */
+enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_LANES, OBJ_MACROS, OBJ_NOBJ };
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u, 0xDA000u, 0xD8000u}
 
 /* the contract: the platform calls these */
 void app_init(void);                     /* boot: the engine, then the saved settings (or defaults) */

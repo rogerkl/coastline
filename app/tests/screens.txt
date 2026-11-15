@@ -52,3 +52,36 @@ shot screen-patch.png
 tap LFO
 wait 600
 shot screen-cables.png
+turn ALGO -1
+tap HOME
+wait 900
+shot screen-perform.png
+tap HOME
+press HOME
+key w0 down
+key w0 up
+release HOME
+tap EDIT
+turn SELECT 3
+turn K1 30
+turn ALGO -1
+turn K1 30
+tap HOME
+turn K1 -12
+press HOME
+key w1 down
+key w1 up
+release HOME
+tap EDIT
+turn SELECT -3
+turn K3 25
+tap HOME
+turn K2 -8
+wait 1500
+shot screen-macro.png
+press HOME
+key w0 down
+wait 300
+shot screen-macro-sheet.png
+key w0 up
+release HOME

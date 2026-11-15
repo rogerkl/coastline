@@ -1,0 +1,157 @@
+# COASTLINE, HOME's Macro pages: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/macro.txt app/build/host
+# HOME + white key 1..4 tapped: LEARN for that slot (learn: page x 10 + slot); the parameters turned then (EDIT, PATCH's
+# K4 on a cable, Perform) become its targets, the value before as MIN, after as MAX; HOME comes back and ends it.
+# K1..K4 turn the slots: REL by a share of each range, ABS to a position. Held: the MACRO EDIT sheet (sheet: the slot,
+# -1 none): K1 the target, K2 MIN, K3 MAX, K4 VOICE, PRESETS ABS/REL, OCT- removes.
+# qPSx: page P slot S: n targets, m mode, p position x 1000; qPStTf: target T: k kind (1 parameter, 2 cable), v voice
+# (4 ALL), i parameter (14 BALANCE, 15 DYNAMICS) or row (3 MULT CV), s cable slot, l MIN x 1000, h MAX x 1000
+wait 600
+tap HOME
+tap HOME
+expect group 5
+expect page 1
+shot macro-empty.png
+# learn slot 1: Balance on voice 1 (35 -> 70 %) and voice 2 (55 -> 20 %) from EDIT's OUT page
+press HOME
+key w0 down
+expect sheet 0
+key w0 up
+release HOME
+expect sheet -1
+expect learn 11
+expect page 1
+tap EDIT
+turn SELECT 4
+expect page 4
+wait 1500
+shot macro-learning.png
+turn K1 35
+expect v0p14 700
+turn ALGO 1
+turn K1 -35
+expect v1p14 200
+expect q11n 2
+expect q11t0k 1
+expect q11t0v 0
+expect q11t0i 14
+expect q11t0l 350
+expect q11t0h 700
+expect q11t1v 1
+expect q11t1l 550
+expect q11t1h 200
+tap HOME
+expect learn 0
+expect group 5
+expect page 1
+# REL (the default): 1 % of each range a detent, voice 2 the other way, both kept inside
+expect q11m 0
+turn K1 -10
+expect v0p14 665
+expect v1p14 235
+wav macro-sweep.wav
+turn K1 -90 45
+expect v0p14 350
+expect v1p14 550
+turn K1 50 45
+wavstop
+expect v0p14 525
+expect v1p14 375
+shot macro.png
+# the sheet (HOME + white key 1 held): ABS from where the targets are; MIN, MAX; the second target to ALL, removed
+press HOME
+key w0 down
+turn PRESET 1
+expect q11m 1
+expect q11p 500
+turn K2 -15
+expect q11t0l 200
+turn K3 10
+expect q11t0h 800
+turn K1 1
+expect ssel 1
+turn K4 3
+expect q11t1v 4
+shot macro-sheet.png
+tap OCT-
+expect q11n 1
+expect ssel 0
+expect octave 0
+key w0 up
+release HOME
+expect sheet -1
+expect learn 0
+expect page 1
+# ABS: the position into the range (20..80 %), voice 2 no longer reached
+turn K1 10
+expect q11p 600
+expect v0p14 560
+expect v1p14 375
+# learn slot 2 from PATCH: voice 2's MULT CV cable A (1.TRI, +100 %) down to +50 %
+press HOME
+key w1 down
+key w1 up
+release HOME
+expect learn 12
+tap LFO
+turn K1 3
+turn K2 1
+turn K3 1
+expect m103as 1
+expect m103aa 100
+turn K4 -50
+expect m103aa 50
+tap HOME
+expect learn 0
+expect page 1
+expect q12n 1
+expect q12t0k 2
+expect q12t0v 1
+expect q12t0i 3
+expect q12t0s 0
+expect q12t0l 100000
+expect q12t0h 50000
+# REL back towards MIN: whole percents, one at least a detent (1 % of 50 is half)
+turn K2 -10
+expect m103aa 60
+# a second tap ends a learn too
+press HOME
+key w2 down
+key w2 up
+release HOME
+expect learn 13
+press HOME
+key w2 down
+key w2 up
+release HOME
+expect learn 0
+# learn from the Perform page: MACRO 2's slot 3, voice 2's DYNAMICS (85 -> 90 %)
+turn SELECT 1
+expect page 2
+press HOME
+key w2 down
+key w2 up
+release HOME
+expect learn 23
+turn SELECT -2
+expect page 0
+turn K2 5
+expect v1p15 900
+tap HOME
+expect page 2
+expect q23n 1
+expect q23t0i 15
+expect q23t0l 850
+expect q23t0h 900
+# kept across a restart
+tap SAVE
+reboot
+wait 300
+expect q11n 1
+expect q11m 1
+expect q11p 600
+expect q11t0l 200
+expect q12t0k 2
+expect q12t0h 50000
+expect q23t0h 900
+expect m103aa 60

@@ -177,7 +177,9 @@ static void patch_turn(uint32_t enc, int32_t e)
                 if (dst_normal(pt.row) && pt.row != D_VOCT)
                     r->n = e > 0;                /* the normal on or off (1V/OCT's stays on) */
             } else if (c->src != SRC_NONE) {
+                float before = (float)c->amt;
                 c->amt = (int8_t)clamp(c->amt + accel(e), -100, 100);
+                learn_cable(set.voice, pt.row, pt.slot - 1, before, (float)c->amt);   /* (a macro learning takes it) */
             }
             break;
         default:

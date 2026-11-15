@@ -210,6 +210,27 @@ That covers "one page for voices 1 and 2": e.g. K1 = Balance on 1 and 2, K2 = Dy
 
 Matrix amounts (attenuverters) are valid macro targets, so a knob can "fade in a cable" live.
 
+**Definitions** (milestone 5):
+
+- HOME: the Perform page, then Macro 1–8 (HOME again or SELECT: the next). HOME acts when released, unless it was held
+  for a key.
+- HOME + white key 1–4 on a Macro page, **tapped**: LEARN on or off for that slot. **Held**: the MACRO EDIT sheet while
+  held: K1 picks a target, K2 its MIN, K3 its MAX, K4 its VOICE (1–4, ALL); PRESETS the slot's ABS/REL; OCT− removes
+  the target (decision 16).
+- During a LEARN every parameter turned (an EDIT knob but MODE, a Perform knob, PATCH's K4 on a cable) adds a target, up
+  to four, its value before as MIN and after as MAX; turning it again moves its MAX (decision 17). The top bar of every
+  page shows the learning slot; HOME returns to its Macro page and ends the learn.
+- ABS: the slot keeps a position 0–1; turning moves it and sets each target to MIN + position × (MAX − MIN): they jump on
+  the first move. REL, the default: each detent adds 1 % of each target's range (MAX − MIN, so MIN > MAX turns it the
+  other way); a target inside its range stays in it, one outside walks in without a jump. A cable's amount is a whole
+  percent, so it moves by whole steps, one at least a detent. Knobs accelerate as elsewhere. Switching a slot from REL
+  to ABS starts its position at the targets' mean place in their ranges.
+- ALL applies a target to the same parameter (or row and slot) on every voice.
+- Labels and page names are automatic in v1 ("BAL 1+2", "MULT ALL", "C3 DYN CV" for a cable, PATCH's row names; "MACRO 1"…"MACRO 8";
+  decision 18).
+- On every HOME page white keys 1–8 mute lanes and 9–12 voices (decision 19); the keys play there only in keyboard
+  mode. A muted voice is silent in the mix but runs on: its outputs still reach the matrix.
+
 ### Optional later: scenes
 
 Two snapshots of all four voices' panel settings and a macro that morphs between them. Big live payoff, but not needed for v1.
@@ -280,10 +301,14 @@ Decided Nov 15, 2026. Do not reopen them.
 9. **SLOPE page, K4 = Mode:** ONE-SHOT → CYCLE → CAL → LOCK, one knob for Cycle and Track (the page has four knobs and five controls; Cal and Lock always cycle).
 10. **OSC role, FOLLOW A:** a switch per B lane, on by default: Slope tracks lane A's pitch plus B's note as an interval. Off: B's own notes (section 6).
 11. **Ratchets, swing, drunk direction** are in v1 (milestone 3), not v1.1; lane reset rules stay in v1.1.
-12. **Keys:** outside SEQ and LANES they play the selected lane even without SCL; SCL makes them play on SEQ and LANES too.
+12. **Keys:** outside SEQ and LANES (and the HOME pages: decision 19) they play the selected lane even without SCL; SCL makes them play on SEQ and LANES too.
 13. **Cables from a voice's output are one block late** (5.8 ms), loop or not: identical on one or two cores, no ordering rules. Lanes, the clock, MIDI and the offset are on time.
 14. **OCT− after "patch from here":** clears a slot that has a cable; on an empty slot it goes back to the EDIT page (EDIT does too).
 15. **Cables on/off** (CABLES and PATCH) is in v1 (milestone 4), not v1.1.
+16. **Macro slot gesture:** HOME + white key 1–4 tapped toggles LEARN; held, the MACRO EDIT sheet (K1 target, K2 MIN, K3 MAX, K4 VOICE, PRESETS ABS/REL, OCT− removes the target).
+17. **Learn adds a target for every parameter turned** (up to four; the same one again moves its MAX).
+18. **Labels and page names are automatic** in v1; a text editor comes with projects.
+19. **White keys on every HOME page mute** (1–8 lanes, 9–12 voices), as the Perform page's; they play there only in keyboard mode.
 
 ## 13. Firmwares worth studying for flow
 

@@ -4,6 +4,13 @@
  * a knob's arc. Part of app.c (the unity build). */
 
 static void keys_octave(uint32_t b);             /* (ui/keys.c) */
+static void learn_param(uint32_t v, int vp, float before, float after);   /* (ui/macro.c: a macro learning) */
+static void learn_cable(uint32_t v, int row, int slot, float before, float after);
+
+/* a macro slot learning (ui/macro.c): every page's top bar says so */
+static struct {
+    uint8_t on, page, slot;              /* page 0..7 (MACRO 1..8), slot 0..3 */
+} learn;
 
 static struct {
     uint32_t btn, keys;                  /* held at the last input */
@@ -138,14 +145,21 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
             x += w + 7;
         }
     }
+    if (learn.on && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* flashing */
+        char t[16] = "LEARN M1 K1";
+        t[7] = (char)('1' + learn.page);
+        t[10] = (char)('1' + learn.slot);
+        cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, C_WHITE);
+        cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
+    }
     cv_rect(0, 21, 240, 1, C_LINE);
     cv_blit(0, 0);
 }
 
 /* a knob: an arc of 270 degrees from 7:30 to 4:30, lit to f (0..1; bipolar: from 12:00), its name and value under it */
-static void draw_knob(int32_t cx, int32_t cy, float f, int bipolar, uint16_t c, const char *name, const char *value)
+static void draw_knob_r(int32_t cx, int32_t cy, int32_t r, float f, int bipolar, uint16_t c, const char *name,
+                        const char *value)
 {
-    const int32_t r = 19;
     const float a0 = -0.75f * FM_PI, span = 1.5f * FM_PI;
     float av = a0 + span * clampf(f, 0.0f, 1.0f), from = bipolar ? 0.0f : a0;
     int32_t s, d;
@@ -159,7 +173,11 @@ static void draw_knob(int32_t cx, int32_t cy, float f, int bipolar, uint16_t c, 
                     cy - roundi(rr * fm_cosf(t1)), col);
         }
     }
-    cv_rect(cx + roundi(13.0f * fm_sinf(av)) - 1, cy - roundi(13.0f * fm_cosf(av)) - 1, 3, 3, C_WHITE);
+    cv_rect(cx + roundi((float)(r - 6) * fm_sinf(av)) - 1, cy - roundi((float)(r - 6) * fm_cosf(av)) - 1, 3, 3, C_WHITE);
     cv_text(cx - text_w(&FONT_T, name) / 2, cy + r + 4, &FONT_T, name, C_GRAY);
     cv_text(cx - text_w(&FONT_XS, value) / 2, cy + r + 16, &FONT_XS, value, C_WHITE);
+}
+static void draw_knob(int32_t cx, int32_t cy, float f, int bipolar, uint16_t c, const char *name, const char *value)
+{
+    draw_knob_r(cx, cy, 19, f, bipolar, c, name, value);
 }

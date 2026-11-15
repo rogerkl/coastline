@@ -195,10 +195,14 @@ static void edit_turn(uint32_t enc, int32_t e)
         set.page = (uint8_t)(((int32_t)set.page + e % NPAGES + NPAGES) % NPAGES);
     } else if (enc >= EN_K1 && enc <= EN_K4) {
         const knob_t *k = &KNOBS[set.page][enc - EN_K1];
+        float before;
         if (k->idx == K_NONE)
             return;
+        before = k->idx >= 0 ? set.panel[set.voice].f[k->idx] : 0.0f;
         knob_turn(&set.panel[set.voice], k, e);
         set_dirty = 1;
+        if (k->idx >= 0)                         /* (a macro learning takes it) */
+            learn_param(set.voice, k->idx, before, set.panel[set.voice].f[k->idx]);
         if (k->idx == K_MODE && mode_of(&set.panel[set.voice]) >= MODE_CAL)
             offer_osc(set.voice);
     }

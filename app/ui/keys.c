@@ -3,7 +3,8 @@
 /* The keys, SCL and REC (DESIGN.md section 6, decision 12).
  *   On SEQ the white keys are steps, on LANES mutes; black keys 1..8 pick the lane there (and with SEQ, ARP or SCL held
  *   anywhere); ARP held + a white key ends the lane at that step. SEQ and ARP turn their pages on release, unless a key
- *   was used while they were held. Everywhere else, and on SEQ and LANES with keyboard
+ *   was used while they were held. On the HOME pages the white keys mute (1..8 lanes, 9..12 voices: ui/macro.c),
+ *   unless keyboard mode is on. Everywhere else, and on SEQ and LANES with keyboard
  *   mode on, the keys play the selected lane: a held key takes over its CV and gate. OCT-/OCT+ shift them.
  *   SCL: a tap turns keyboard mode on or off; held, K1 sets the global scale and K2 its root.
  *   REC: armed (lit), notes played (keys, or MIDI on the voice's channel into its A lane) are written into the lane:
@@ -44,6 +45,8 @@ static int black_of(uint32_t k)
 }
 
 static int rec_on(void) { return kb.rec; }
+static int home_key_down(uint32_t k, int w, uint32_t btn);   /* (ui/macro.c: the HOME pages' keys) */
+static void home_key_up(uint32_t k);
 
 /* ------------------------------------------------------------------ record --- */
 static int rec_nearest(uint32_t l)               /* live: the step playing, or the next one past its middle */
@@ -179,13 +182,16 @@ static void keys_input(uint32_t btn, uint32_t keys)
     uint32_t k, mods = (1u << B_SEQ) | (1u << B_ARP) | (1u << B_SEL);
     int steps = set.group == GRP_SEQ && set.seq_page == 0u && !set.keyboard;
     int mutes = set.group == GRP_SEQ && set.seq_page == 1u && !set.keyboard;
+    int home = set.group == GRP_HOME && !set.keyboard;
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
         int w = white_of(k), b = black_of(k);
         if ((keys & bit) && !(ui.keys & bit)) {  /* down */
             ui.redraw = 1;
             kb.mod_used |= (uint8_t)(((btn >> B_SEQ) & 1u) | ((btn >> B_ARP) & 1u) << 1);
-            if (((btn >> B_ARP) & 1u) && w >= 0) {   /* ARP + white key: the lane ends there */
+            if (home) {                          /* HOME pages: mutes, and the macro slots (ui/macro.c) */
+                home_key_down(k, w, btn);
+            } else if (((btn >> B_ARP) & 1u) && w >= 0) {   /* ARP + white key: the lane ends there */
                 char t[8];
                 lanes[set.lane].length = (uint8_t)(set.step_page * 16u + (uint32_t)w + 1u);
                 set_dirty = 1;
@@ -198,7 +204,7 @@ static void keys_input(uint32_t btn, uint32_t keys)
             } else if (mutes && w >= 0 && w < (int)NLANES) {
                 lanes[w].mute ^= 1u;
                 set_dirty = 1;
-            } else if (!steps && !mutes) {       /* a note on the selected lane */
+            } else if (!steps && !mutes && !home) {   /* a note on the selected lane */
                 int32_t note = 53 + (int32_t)k + 12 * set.octave;
                 kb.note[k] = note;
                 kb.lane_of[k] = set.lane;
@@ -208,6 +214,7 @@ static void keys_input(uint32_t btn, uint32_t keys)
             }
         } else if (!(keys & bit) && (ui.keys & bit)) {   /* up */
             ui.redraw = 1;
+            home_key_up(k);
             if (w >= 0 && (sq.held >> w & 1u))
                 seq_step_up((uint32_t)w);
             if (kb.note[k] >= 0) {
@@ -231,7 +238,8 @@ static void keys_lights(uint32_t btn)
     lit |= kb.rec ? 1u << B_REC : 0u;
     lit |= set.keyboard ? 1u << B_SEL : 0u;
     lit |= set.group == GRP_GLO ? 1u << B_GLO : set.group == GRP_SEQ ? 1u << B_SEQ : set.group == GRP_LANE ?
-           1u << B_ARP : (set.page == PG_SLOPE || set.page == PG_CONTOUR) ? (1u << B_EDIT | 1u << B_ENV) : 1u << B_EDIT;
+           1u << B_ARP : set.group == GRP_PATCH ? 1u << B_LFO : set.group == GRP_HOME ? 1u << B_HOME :
+           (set.page == PG_SLOPE || set.page == PG_CONTOUR) ? (1u << B_EDIT | 1u << B_ENV) : 1u << B_EDIT;
     if (set.group == GRP_SEQ && !set.keyboard) {
         if (set.seq_page == 0u) {
             int now = lane_now(&lanes[set.lane], &lrun[set.lane]);
@@ -248,6 +256,14 @@ static void keys_lights(uint32_t btn)
                     dim_keys |= 1u << WHITE_K[i];
         }
         lit_keys |= 1u << BLACK_K[set.lane];
+    }
+    if (set.group == GRP_HOME && !set.keyboard) {   /* what plays: lanes 1..8, voices 9..12 */
+        for (i = 0; i < NLANES; i++)
+            if (!lanes[i].mute)
+                dim_keys |= 1u << WHITE_K[i];
+        for (i = 0; i < NVOICES; i++)
+            if (!(set.vmute >> i & 1u))
+                dim_keys |= 1u << WHITE_K[8 + i];
     }
     plat_lights(lit, lit_keys, ~lit & ((1u << NB) - 1u), dim_keys, 1);
 }

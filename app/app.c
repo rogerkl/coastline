@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* COASTLINE, milestone 4: four voices of the 0-Coast model (dsp/voice.h) played by eight step-sequencer lanes (seq/lane.h:
+/* COASTLINE, milestone 5: four voices of the 0-Coast model (dsp/voice.h) played by eight step-sequencer lanes (seq/lane.h:
  * A and B per voice) on one master clock (seq/clock.h), the keys and MIDI, with the patch matrix (patch/: each input's
  * normal and two cables). The pages: the voice EDIT pages (ui/edit.c), SEQ and LANES (ui/seq.c), LANE (ui/lane.c), the
- * keys and recording (ui/keys.c), PATCH and CABLES (ui/patch.c), and GLO with BENCH (ui/glo.c). Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c and
- * announce.c are in scope; the C files of dsp, seq and patch are compiled apart at -O2 (fm1.toml o2). */
+ * keys and recording (ui/keys.c), PATCH and CABLES (ui/patch.c), HOME's Perform and Macro pages (ui/perform.c,
+ * ui/macro.c; macro/: the macros), and GLO with BENCH (ui/glo.c). Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c and
+ * announce.c are in scope; the C files of dsp, seq, patch and macro are compiled apart at -O2 (fm1.toml o2). */
 #include "fastmath.h"
 #include "dsp/voice.h"
 #include "dsp/limiter.h"
@@ -14,6 +15,7 @@
 #include "seq/route.h"
 #include "patch/matrix.h"
 #include "patch/eval.h"
+#include "macro/macro.h"
 
 #define NVOICES 4u
 #define NOUT 7u                          /* a voice's output buffers (voice_out_t) */
@@ -21,9 +23,10 @@
 
 /* ------------------------------------------------------------------ settings --- */
 /* until milestone 6's projects: the four panels and the global settings (OBJ_SETTINGS), the eight lanes (OBJ_LANES) */
-#define SET_MAGIC 0x434C3034u            /* "CL04": another magic loads the defaults */
+#define SET_MAGIC 0x434C3035u            /* "CL05": another magic loads the defaults */
+#define MACROS_MAGIC 0x4D433031u         /* "MC01" */
 #define LANES_MAGIC 0x4C4E3031u          /* "LN01" */
-enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH };
+enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME };
 #define MIDI_OFF 16u                     /* settings_t.midi_ch: no channel */
 typedef struct {
     uint32_t magic;
@@ -40,7 +43,9 @@ typedef struct {
     uint8_t midi_ch[NVOICES];            /* each voice's MIDI channel, 0..15, MIDI_OFF */
     uint8_t bench_voices, worst;         /* BENCH */
     uint8_t patch_page;                  /* PATCH or CABLES */
-    uint8_t rsv[1];
+    uint8_t home_page;                   /* HOME: 0 Perform, 1..8 MACRO 1..8 */
+    uint8_t vmute;                       /* bit v: voice v muted in the mix (Perform) */
+    uint8_t rsv[3];
     matrix_t mx;                         /* the patch matrix */
 } settings_t;
 static settings_t set;
@@ -50,6 +55,7 @@ typedef struct {
 } lanes_store_t;
 static lanes_store_t ls;
 #define lanes (ls.lane)
+static macros_t mc;                      /* the macros (OBJ_MACROS) */
 static uint8_t set_dirty;
 static int two_cores;                    /* the second core took the job at this start */
 
@@ -140,13 +146,16 @@ static void settings_defaults(void)
     set.bench_voices = NVOICES;
     set.worst = 0;
     set.patch_page = 0;
+    set.home_page = 0;
+    set.vmute = 0;
     matrix_init(&set.mx);                        /* the normals only, as a 0-Coast with no cables */
 }
 
 static int settings_ok(void)
 {
     uint32_t v, i;
-    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_PATCH ||
+    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_HOME ||
+        set.home_page > NMPAGES || set.vmute > 0x0Fu ||
         set.patch_page > 1u || !matrix_ok(&set.mx) ||
         set.page >= 6u || set.glo_page > 3u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
         set.quality >= QUALITY_N || set.drift > 100u || set.wood > 100u || set.cores < 1u || set.cores > 2u ||
@@ -401,7 +410,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
      * voices rarely peak together: the defaults peak at -6 dBFS at full MASTER) */
     k = 0.5f / OSC_V;
     for (v = 0; v < NVOICES; v++) {
-        float lv = v < nvoices_now ? voices[v].sm.f[VP_LEVEL] : 0.0f;
+        float lv = v < nvoices_now && !(set.vmute >> v & 1u) ? voices[v].sm.f[VP_LEVEL] : 0.0f;   /* (a mute ramps) */
         float a = (voices[v].sm.f[VP_PAN] + 1.0f) * (FM_PI * 0.25f), tl = lv * fm_cosf(a), tr = lv * fm_sinf(a);
         gl[v] = pan_l[v];
         gr[v] = pan_r[v];
@@ -484,6 +493,10 @@ void app_init(void)
         settings_defaults();
     if (plat_store_load(OBJ_LANES, &ls, sizeof ls) != (int)sizeof ls || !lanes_ok())
         lanes_defaults();
+    if (plat_store_load(OBJ_MACROS, &mc, sizeof mc) != (int)sizeof mc || mc.magic != MACROS_MAGIC || !macros_ok(&mc)) {
+        macros_init(&mc);
+        mc.magic = MACROS_MAGIC;
+    }
     for (v = 0; v < NVOICES; v++)
         voice_init(&voices[v], &set.panel[v], 1u + v);
     for (v = 0; v < NLANES; v++)
@@ -498,7 +511,8 @@ void app_init(void)
 
 static int save_all(void)
 {
-    return plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0 && plat_store_save(OBJ_LANES, &ls, sizeof ls) == 0;
+    return plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0 && plat_store_save(OBJ_LANES, &ls, sizeof ls) == 0 &&
+           plat_store_save(OBJ_MACROS, &mc, sizeof mc) == 0;
 }
 
 #include "ui/common.c"
@@ -508,6 +522,8 @@ static int save_all(void)
 #include "ui/lane.c"
 #include "ui/keys.c"
 #include "ui/patch.c"
+#include "ui/perform.c"
+#include "ui/macro.c"
 
 /* a screen reader that starts listening (or asks) hears where it is */
 static void speak(void)
@@ -518,6 +534,8 @@ static void speak(void)
         t[0] = 0;
         if (set.group == GRP_GLO) {
             text_cat(t, GLO_TABS[set.glo_page]);
+        } else if (set.group == GRP_HOME) {
+            text_cat(t, HOME_TABS[set.home_page]);
         } else if (set.group == GRP_PATCH) {
             text_cat(t, V[set.voice]);
             text_cat(t, set.patch_page ? "CABLES" : "PATCH");
@@ -569,10 +587,14 @@ static void input(void)
                 }
             } else if (k == B_LFO) {
                 patch_button();
+            } else if (k == B_HOME) {
+                home_used = 0;                   /* (acts on release: ui/perform.c) */
             } else if (k == B_OCTDN || k == B_OCTUP) {
                 oct_used &= (uint8_t)~(k == B_OCTUP ? 2u : 1u);
                 if (k == B_OCTUP && offer_take())        /* (the OSC offer, ui/edit.c) */
                     oct_used |= 2u;
+                else if (k == B_OCTDN && sheet_remove())  /* (the MACRO EDIT sheet, ui/macro.c) */
+                    oct_used |= 1u;
                 else if (set.group == GRP_PATCH)
                     patch_oct(k), oct_used |= 3u;
                 else if (glo_oct(k))                     /* (BENCH's AUTO) */
@@ -582,6 +604,8 @@ static void input(void)
         } else if (!(btn & bit) && (ui.btn & bit)) {     /* released */
             if (k == B_SEL)
                 scl_release();
+            else if (k == B_HOME && !home_used)
+                home_button();
             else if ((k == B_SEQ || k == B_ARP) && !(kb.mod_used & (k == B_SEQ ? 1u : 2u)))   /* (no modifier: the page) */
                 k == B_SEQ ? seq_button() : lane_button();
             else if ((k == B_OCTDN || k == B_OCTUP) && !(oct_used & (k == B_OCTUP ? 2u : 1u)))
@@ -598,6 +622,8 @@ static void input(void)
             int32_t v = clamp((int32_t)set.voice + e, 0, NVOICES - 1);
             if (v != set.voice)
                 select_voice((uint32_t)v);
+        } else if (sheet_turn(k, e)) {           /* the MACRO EDIT sheet while a slot key is held */
+            ;
         } else if (set.group == GRP_EDIT && ((btn >> B_OCTUP) & 1u) && k >= EN_K1 && k <= EN_K4) {
             patch_from_here(k);                  /* OCT+ held + a knob: that input's row in PATCH */
             oct_used |= 2u;
@@ -611,6 +637,8 @@ static void input(void)
             lane_turn(k, e);
         } else if (set.group == GRP_PATCH) {
             patch_turn(k, e);
+        } else if (set.group == GRP_HOME) {
+            home_turn(k, e);
         } else if (set.group == GRP_EDIT) {
             edit_turn(k, e);
         }
@@ -655,6 +683,8 @@ void app_frame(void)
             draw_lane();
         else if (set.group == GRP_PATCH)
             draw_patch();
+        else if (set.group == GRP_HOME)
+            draw_home();
         else
             draw_edit();
     }

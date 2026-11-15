@@ -7,7 +7,11 @@
  *   lNsSSf    lane N's step SS (two digits) field f: n note, g flags, l length, p probability, m MOD, r ratchet
  *   and voice, lane, group, page, quality, overdrive, drift, wood, cores, playing, octave, keyboard, rec, gscale,
  *   groot, bpm (x 10, as measured), clock_src, chN (voice N's MIDI channel), bench_voices, worst, dirty, auto,
- *   auto_have */
+ *   auto_have, vmute (the voices muted, a bit each), learn (page x 10 + slot, 1-based; 0 none), sheet (the slot key
+ *   held, 0-based; -1 none), ssel (the sheet's target)
+ *   qPSx      macro page P (1..8) slot S (1..4): n targets, m mode (0 REL, 1 ABS), p position x 1000;
+ *   qPStTf    its target T (0-based) field f: k kind (1 parameter, 2 cable), v voice (4 ALL), i parameter or row,
+ *             s cable slot, l MIN x 1000, h MAX x 1000 */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -57,11 +61,43 @@ static int matrix_field(const char *w, int *got)
     return 0;
 }
 
+static int macro_field(const char *w, int *got)
+{
+    int p = w[1] - '1', sl = w[2] - '1';
+    const mslot_t *s;
+    if (p < 0 || p >= (int)NMPAGES || sl < 0 || sl >= (int)NMSLOTS || !w[3])
+        return 0;
+    s = &mc.p[p].s[sl];
+    if (!w[4]) {
+        switch (w[3]) {
+        case 'n': *got = s->n; return 1;
+        case 'm': *got = s->mode; return 1;
+        case 'p': *got = (int)roundi(s->pos * 1000.0f); return 1;
+        default: return 0;
+        }
+    }
+    if (w[3] == 't' && w[4] >= '0' && w[4] < '0' + (int)NMTARGETS && w[5] && !w[6]) {
+        const mtarget_t *t = &s->t[w[4] - '0'];
+        switch (w[5]) {
+        case 'k': *got = t->kind; return 1;
+        case 'v': *got = t->voice; return 1;
+        case 'i': *got = t->idx; return 1;
+        case 's': *got = t->slot; return 1;
+        case 'l': *got = (int)roundi(t->lo * 1000.0f); return 1;
+        case 'h': *got = (int)roundi(t->hi * 1000.0f); return 1;
+        default: return 0;
+        }
+    }
+    return 0;
+}
+
 int app_expect(const char *what, int *got)
 {
     int n = what[1] - '0';
     if (what[0] == 'm' && n >= 0 && n <= 3 && strlen(what) >= 5u)
         return matrix_field(what, got);
+    if (what[0] == 'q' && what[1] >= '1' && what[1] <= '8')
+        return macro_field(what, got);
     if (!strcmp(what, "prow") || !strcmp(what, "pslot") || !strcmp(what, "csel") || !strcmp(what, "ploop") ||
         !strcmp(what, "ncables")) {
         uint16_t list[MX_VOICES * NDST * 2];
@@ -91,10 +127,12 @@ int app_expect(const char *what, int *got)
     {
         static const char *const K[] = {"voice", "lane", "group", "quality", "overdrive", "drift", "wood", "cores",
                                         "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
-                                        "bench_voices", "worst", "dirty", "auto", "auto_have"};
+                                        "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
+                                        "sheet", "ssel"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, set.overdrive, set.drift, set.wood, set.cores,
                          clk.running, set.octave, set.keyboard, kb.rec, set.gscale, set.groot, set.clock_src,
-                         set.bench_voices, set.worst, set_dirty, bench.on, bench.have};
+                         set.bench_voices, set.worst, set_dirty, bench.on, bench.have, set.vmute,
+                         learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {
@@ -104,7 +142,8 @@ int app_expect(const char *what, int *got)
     }
     if (!strcmp(what, "page")) {
         *got = set.group == GRP_GLO ? set.glo_page : set.group == GRP_SEQ ? set.seq_page :
-               set.group == GRP_LANE ? set.lane_page : set.group == GRP_PATCH ? set.patch_page : set.page;
+               set.group == GRP_LANE ? set.lane_page : set.group == GRP_PATCH ? set.patch_page :
+               set.group == GRP_HOME ? set.home_page : set.page;
         return 1;
     }
     if (!strcmp(what, "bpm")) {

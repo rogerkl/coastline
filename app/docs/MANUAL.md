@@ -3,10 +3,10 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight independent step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-**This is a development build (milestone 4).** It has the four voices and their EDIT pages, the eight lanes with the
+**This is a development build (milestone 5).** It has the four voices and their EDIT pages, the eight lanes with the
 SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
-CABLES pages, and GLO with a BENCH page that measures what the voices cost. The Perform and Macro pages and saving
-projects come in later milestones (DESIGN.md, CLAUDE.md).
+CABLES pages, the Perform page and eight Macro pages with learn, and GLO with a BENCH page that measures what the voices
+cost. Saving projects and voice presets, and the FX, come in later milestones (DESIGN.md, CLAUDE.md).
 
 ![The OSC page of voice 1: the tabs, two periods of the Triangle at C2, and the PITCH, FINE and LIN FM knobs](img/screen-osc.png "OSC")
 
@@ -21,9 +21,10 @@ projects come in later milestones (DESIGN.md, CLAUDE.md).
 5. SEQ, LANES and LANE
 6. The keys, SCL and REC
 7. The patch matrix: PATCH and CABLES
-8. GLO
-9. Saving
-10. What is not there yet
+8. HOME: Perform and Macro
+9. GLO
+10. Saving
+11. What is not there yet
 
 ---
 
@@ -161,10 +162,10 @@ from any page. Held this way, SEQ and ARP don't change the page.
 
 ## 6. The keys, SCL and REC
 
-- On the EDIT, LANE and GLO pages the keys **play the selected lane**: a held key takes over its pitch and gate (the
-  lane runs on underneath). OCT− / OCT+ shift the keys an octave.
-- On SEQ and LANES the white keys are steps and mutes. **SCL** (tapped) turns **keyboard mode** on (lit), so they play
-  there too; tap again for off.
+- On the EDIT, PATCH, LANE and GLO pages the keys **play the selected lane**: a held key takes over its pitch and gate
+  (the lane runs on underneath). OCT− / OCT+ shift the keys an octave.
+- On SEQ, LANES and the HOME pages the white keys are steps and mutes. **SCL** (tapped) turns **keyboard mode** on
+  (lit), so they play there too; tap again for off.
 - **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them).
 - **REC** arms recording (lit). Notes from the keys, or MIDI on the voice's channel (into its A lane), are written into
   the lane:
@@ -240,7 +241,64 @@ MULTIPLY → MULT CV, RISE and FALL → SLP TIME, MODE → SLP CYCLE, BALANCE �
 knob with no input says so). On the empty slot OCT− goes back to the EDIT page; EDIT does too. OCT− and OCT+ alone on
 the EDIT, SEQ and LANE pages shift the keys' octave when released.
 
-## 8. GLO
+## 8. HOME: Perform and Macro
+
+Press **HOME**: the Perform page; HOME again (or SELECT) for MACRO 1 to 8, then Perform again. HOME acts when released,
+unless it was held for a key.
+
+On every HOME page the **white keys mute**: keys 1–8 the lanes (1A, 1B, 2A ... 4B, as on LANES), keys 9–12 the voices.
+The lit keys are what plays. A muted voice is silent in the mix but keeps running, so its outputs still reach the patch.
+In keyboard mode (SCL) the keys play instead.
+
+### Perform
+
+The selected voice (ALGORITHM), its colour framing the page, over its output: four large knobs, as the EDIT pages step
+them, and the eight lanes' playheads at the bottom (a dim lane is muted). The squares at the top left are the voices'
+mutes.
+
+| K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- |
+| BALANCE | DYNAMICS | SLOPE RESPONSE | CONTOUR RESPONSE |
+
+![Perform: voice 2's four knobs over its output, the lanes' playheads](img/screen-perform.png "Perform")
+
+### Macro 1–8
+
+Each page has four slots, turned by K1–K4. A slot drives up to four **targets**: a voice's parameter (any knob on the
+EDIT pages but MODE, or a Perform knob) or a cable's amount, each with a range from **MIN** to **MAX** (MIN above MAX
+turns it the other way), on one voice or **ALL** four. The page lists the targets of the slot turned last; under each
+knob are its name (made from its targets: `BAL 1+2`, `MULT ALL`, `C3 DYN CV` for a cable, a `+` when there are other
+targets), REL or ABS, and where it is.
+
+- **REL** (the default): each detent moves every target by 1 % of its range (cable amounts by whole steps, one at
+  least). A target inside its range stays inside it; one outside walks in, never jumping. The knob shows the targets'
+  mean place in their ranges.
+- **ABS**: the slot has a position from 0 to 100 %, and every target is set to MIN + position × (MAX − MIN); they jump
+  to it on the first move.
+
+![MACRO 1: K1 moves Balance on voices 1 and 2, K2 Multiply on voice 1](img/screen-macro.png "MACRO")
+
+**Learn.** On a Macro page, hold HOME and **tap** white key 1–4: that slot learns (`LEARN M1 K2` flashes at the top of
+every page; tap again for off). Then turn knobs anywhere: on the EDIT pages, on Perform, or K4 on a cable in PATCH. Each
+parameter turned becomes a target, on the voice it was turned on, with its value before as MIN and after as MAX;
+turning it again moves its MAX. Four at most (`LEARN FULL`). Press **HOME** to come back to the slot's page; the learn
+is done.
+
+**The MACRO EDIT sheet.** On a Macro page, hold HOME and **hold** white key 1–4: the slot's targets, while the key is
+held.
+
+| Control | Does |
+| --- | --- |
+| K1 | The target |
+| K2 | Its MIN |
+| K3 | Its MAX |
+| K4 | Its VOICE: 1–4, ALL |
+| PRESETS | ABS (right) or REL (left); ABS starts where the targets are |
+| OCT− | Removes the target |
+
+![MACRO EDIT: K1's two targets, the first selected](img/screen-macro-sheet.png "MACRO EDIT")
+
+## 9. GLO
 
 Press **GLO**; GLO again (or SELECT) for the next page. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
 **CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of a block's time), **XRUN** (blocks
@@ -262,11 +320,11 @@ How the qualities compare on the host (one voice at 2.5 kHz, Multiply at the top
 aliasing, ADAA −30 / −39 dB, 2X −54 / −65 dB, 4X −67 / −85 dB, at about 1, 1.1, 2 and 3.5 times the cost of NONE. A
 silent voice costs much less: it skips everything after its oscillator.
 
-## 9. Saving
+## 10. Saving
 
-**SAVE** keeps the four voices, the eight lanes, the patch and every setting. SAVE is lit while something has changed since the
+**SAVE** keeps the four voices, the eight lanes, the patch, the macros, the mutes and every setting. SAVE is lit while something has changed since the
 last save. (Projects and voice presets come in milestone 6.)
 
-## 10. What is not there yet
+## 11. What is not there yet
 
-The Perform and Macro pages, projects and presets, lane reset rules, and the FX page.
+Projects and voice presets (and names for macros and pages), lane reset rules, and the FX page.
