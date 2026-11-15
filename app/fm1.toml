@@ -1,0 +1,24 @@
+# COASTLINE: four West Coast mono voices, eight step-sequencer lanes and a patch matrix for the M-VAVE FM-1
+# (fm1-base's tools/build.py)
+name = "COASTLINE"
+id_prefix = "FM-1_40"          # package identity: dev FM-1_4000, releases FM-1_40XXYYZZ
+usb_manufacturer = "COASTLINE"
+usb_product = "COASTLINE FM-1"
+o2 = ["dsp/*.c"]               # the voice's DSP: separate units at -O2
+cpu2 = true                    # the second core (fm1-base docs/SECOND-CORE.md): BENCH's copies 3 and 4
+cpu2_fallback = true           # a failing second core is given up, not a restart (some units misread on it)
+words = "words.tsv"
+ble = true                     # Bluetooth MIDI (--no-ble builds without it)
+ble_stack = "own"              # fm1-base's own stack: smaller, and needs nothing of the AC79 SDK but its three files
+ble_central = false            # (not yet: the FM-1 connecting to Bluetooth MIDI devices)
+# the site and firmware.json (fm1-base docs/FIRMWARE-JSON.md: a release build needs them all)
+author = "Roger Klaveness"
+licence = "MPL-2.0"
+tagline = "four West Coast voices, eight polymetric lanes and a patch matrix"
+repo = ""
+credits = "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+description = ""
+tags = ["synth", "sequencer"]
+install = ""
+site = ""
+screenshot = ""

@@ -1,0 +1,89 @@
+# COASTLINE milestone 1, the pages: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/dev.txt app/build/host
+# VOICE (EDIT): SELECT picks a row, K1 sets it, K2 finely; Track's rows read as Lock and Cal have them; settings
+# survive SAVE and a restart. BENCH (GLO): its settings, AUTO through every quality and copy count.
+wait 600
+expect page 0
+expect row 0
+shot voice-page.png
+# PITCH (row 0, VP_PITCH = p0): K1 a semitone, K2 a tenth
+turn K1 3
+wait 30
+expect p0 3000
+turn K2 -5
+wait 30
+expect p0 2500
+expect dirty 1
+# OVERTONE (row 3, p3): K1 2 % a detent
+turn SELECT 3
+wait 30
+expect row 3
+turn K1 5
+wait 30
+expect p3 600
+# the list scrolls: TRACK is row 11, LIN FM OVERDRIVE (the last) row 21
+turn SELECT 8
+wait 30
+expect row 11
+turn K1 2
+wait 30
+expect track 2
+shot voice-lock.png
+# Lock: FALL (row 8, p8) moves a semitone a detent from where it is (0.6: +5): +6 is (6 + 24) / 48, +12 is 36 / 48
+turn SELECT -3
+wait 30
+expect row 8
+turn K1 1
+wait 30
+expect p8 625
+turn K1 6
+wait 30
+expect p8 750
+turn SELECT 30
+wait 30
+expect row 21
+# Cal: FALL reads in cents
+turn SELECT -10
+turn K1 -1
+wait 30
+expect track 1
+turn SELECT -3
+wait 30
+expect row 8
+shot voice-cal.png
+# saved, then restored after a restart
+tap SAVE
+wait 30
+expect dirty 0
+reboot
+wait 600
+expect p0 2500
+expect p3 600
+expect track 1
+# BENCH: quality, copies, the worst case, cores (from the next start)
+tap GLO
+wait 30
+expect page 1
+turn K1 -1
+wait 30
+expect quality 1
+turn K2 2
+wait 30
+expect copies 3
+turn K3 1
+wait 30
+expect worst 1
+turn K4 1
+wait 30
+expect cores 2
+shot bench-page.png
+# AUTO: 16 measurements of 2.4 s, then the settings as they were
+tap OCT+
+wait 30
+expect auto 1
+wait 40000
+expect auto 0
+expect auto_have 16
+expect quality 1
+expect copies 3
+shot bench-auto.png

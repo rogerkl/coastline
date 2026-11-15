@@ -1,0 +1,13 @@
+# build output
+/build/
+/app/build/
+# the build's generated files (fm1-base tools/build.py)
+/app/web/words/
+# Python tools' environment (pillow, numpy, mido)
+/.venv/
+
+# your copies of the manuals (Make Noise's and M-VAVE's, not ours to publish: documentation/manuals.md)
+/documentation/private/
+
+# Python bytecode
+__pycache__/

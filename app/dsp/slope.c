@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Roger Klaveness */
+/* Slope: what changes once a call (times, Track, the trigger and Cycle); the per-sample step is in slope.h */
+#include "slope.h"
+
+#define T_TINY 1e-8f                  /* a stage at least this long (s): a Lock skew of 0 or 1 is a ramp */
+
+float slope_stage_time(float knob)
+{
+    return SLOPE_T_MIN * fm_exp2f(clampf(knob, 0.0f, 1.0f) * fm_log2f(SLOPE_T_MAX / SLOPE_T_MIN));
+}
+
+static float resp_time(float resp)            /* Vari-Response's factor on the time */
+{
+    return resp > 0.0f ? fm_exp2f(resp * fm_log2f(SLOPE_EXPO_TIME)) : fm_exp2f(-resp * fm_log2f(SLOPE_LOG_TIME));
+}
+
+/* Cal: the offset on Time (V) that makes the calibration point's period one of C3 at 0 V */
+static float cal_volts(void)
+{
+    return fm_log2f(C3_HZ * (slope_stage_time(0.0f) + slope_stage_time(SLOPE_CAL_FALL)));
+}
+
+int slope_lock_interval(float fall)
+{
+    return (int)fm_floorf(clampf(fall, 0.0f, 1.0f) * 48.0f - 24.0f + 0.5f);
+}
+
+float slope_cal_cents(float rise, float fall, float resp)
+{
+    float t0 = slope_stage_time(0.0f) + slope_stage_time(SLOPE_CAL_FALL);
+    float t = (slope_stage_time(rise) + slope_stage_time(fall)) * resp_time(resp);
+    return 1200.0f * fm_log2f(t0 / t);
+}
+
+void slope_control(slope_t *s, float rise, float fall, float resp, int track, float vtime)
+{
+    float tr, tf;
+    shape_set(&s->sh, clampf(resp, -1.0f, 1.0f) * SLOPE_CURVE);
+    if (track == TRACK_LOCK) {
+        float per = 1.0f / (C3_HZ * fm_exp2f(vtime + (float)slope_lock_interval(fall) * (1.0f / 12.0f)));
+        tr = per * clampf(rise, 0.0f, 1.0f);
+        tf = per - tr;
+    } else {
+        float sc = resp_time(resp) * fm_exp2f(-(vtime + (track == TRACK_CAL ? cal_volts() : 0.0f)));
+        tr = slope_stage_time(rise) * sc;
+        tf = slope_stage_time(fall) * sc;
+    }
+    s->dpr = 1.0f / (fm_maxf(tr, T_TINY) * FS);
+    s->dpf = 1.0f / (fm_maxf(tf, T_TINY) * FS);
+}
+
+void slope_gate(slope_t *s, float trig, int cycle)
+{
+    int hi = trig >= GATE_ON;
+    int start = (hi && !s->trig_hi && s->stage != SLOPE_RISE) || (cycle && s->stage == SLOPE_IDLE);
+    s->trig_hi = (uint8_t)hi;
+    s->cycle = (uint8_t)cycle;
+    if (start) {                                  /* the rise, from where it is: a corner at the previous sample */
+        float y = slope_value(s), before = slope_rate(s);
+        s->stage = SLOPE_RISE;
+        s->p = shape_inv(&s->sh, y * (1.0f / SLOPE_V));
+        s->prev += (slope_rate(s) - before) * (1.0f / 6.0f);
+    }
+}

@@ -1,0 +1,84 @@
+# COASTLINE milestone 1, the sound: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/voice.txt app/build/host
+# The pattern plays from the start, at a sane level; PLAY stops it and the voice dies away; the keys and MIDI (any
+# channel) play the voice; every quality renders; the worst case stays in range. WAVs in app/build/host for listening.
+wait 600
+expect playing 1
+expect quality 2
+peakreset
+wav pattern.wav
+wait 4000
+wavstop
+expect peak_db_min -30
+expect peak_db_max -3
+# PLAY stops it: silence once the release is over
+tap PLAY
+wait 2000
+expect playing 0
+expect note -1
+peakreset
+wait 300
+expect peak_db_max -90
+# a key plays it (key 0 is F3, MIDI 53), and stops on release
+key 0 down
+wait 50
+expect note 53
+wait 300
+expect peak_db_min -40
+key 0 up
+wait 50
+expect note -1
+# MIDI on channel 4: C4
+midi 93 3C 64
+wait 30
+expect note 60
+midi 83 3C 00
+wait 30
+expect note -1
+# each quality, the pattern again (BENCH: K1)
+tap GLO
+tap PLAY
+turn K1 -3
+wait 30
+expect quality 0
+peakreset
+wav quality-none.wav
+wait 2000
+wavstop
+expect peak_db_min -30
+turn K1 1
+wait 30
+expect quality 1
+peakreset
+wav quality-adaa.wav
+wait 2000
+wavstop
+expect peak_db_min -30
+turn K1 1
+wait 30
+expect quality 2
+peakreset
+wav quality-2x.wav
+wait 2000
+wavstop
+expect peak_db_min -30
+turn K1 1
+wait 30
+expect quality 3
+peakreset
+wav quality-4x.wav
+wait 2000
+wavstop
+expect peak_db_min -30
+# the worst case (an audio-rate Slope into Lin FM and Overtone, Multiply at the top), four copies
+turn K3 1
+turn K2 3
+wait 30
+expect worst 1
+expect copies 4
+peakreset
+wav worst-4x4.wav
+wait 2000
+wavstop
+expect peak_db_min -36
+expect peak_db_max -1

@@ -1,0 +1,240 @@
+# FM-1 West Coast firmware – feature & UI plan
+
+Nov 15, 2026 · @Roger · Working name: **COASTLINE** (avoid using "0-Coast" in the product name)
+
+## 1. Concept in one paragraph
+
+Four independent mono voices, each a software model of the Make Noise 0-Coast signal path (triangle-core oscillator → Overtone → Multiply → Balance → Dynamics low-pass gate, with Slope and Contour as the two function generators). Notes come from **eight free-running step-sequencer lanes** (A and B per voice), each with its own length, clock division and direction, so polymeter is the default. Every voice keeps the 0-Coast's normalled connections, and a **patch matrix** gives each input jack two extra "cables" with an attenuverter (−1…+1). Any lane CV/gate and any voice output can be a source, so voices can modulate each other. Live play is built around a **Perform page** (Balance, Dynamics, Slope Response, Contour Response by default) plus user-built **Macro pages** where one knob can drive parameters on several voices.
+
+## 2. Notes from the source material
+
+Things worth getting right before UI work, checked against the official manual you attached:
+
+- **Balance normal is the Triangle, not the Square.** The manual's "Overriding Normals" section says Balance normally sets the mix between the fundamental Triangle core and the Overtone path, and that patching the Balance input lets you replace the Triangle (e.g. with the Square). The 0coast.md summary says Square; the plan follows the manual.
+- **Voltage Math:** channel 1 is fixed at unity, channel 2 has the attenuverter and is normalled to an offset (so with nothing patched the knob is an offset). Both outputs carry the same sum.
+- **Slope tracking is in the manual, briefly.** The program page "7. Calibrate: MIDI\_A & MIDI\_B" covers the internal VCO and an external VCO, and the patch example "East Coast Bass" says it needs the cycling Slope calibrated and points to that page. The step-by-step Slope procedure from the video (EOC → Tempo, MIDI B CV → Time, Cycle on, Rise min, Response linear, Fall until PGM B lights) is not spelled out, so the video is the reference for behaviour.
+- **Slope rises 0→8 V then falls, no sustain; Trigger only sees the rising edge.** EOC is high whenever Slope is *not* falling. EON goes high after Onset and low after Decay.
+- **Lin FM overdrives above \~80% and stops tracking**; exponential FM is done by patching to 1V/Oct. Worth modelling, since it is part of the sound.
+- **Vari-Response also changes the overall time** of Slope, not only the curve. Relevant to tracking (section 5).
+- **1V/Oct is summed, not switched.** MIDI A CV is wired to the oscillator for good and the 1V/Oct jack adds to it
+  (manual p. 16, 33). The other normals are switching jacks: a cable replaces them.
+- **Slope also feeds Overtone.** Towards Overtone full CW the Slope is blended into the audio path: ring-mod-like
+  unless the Slope is tuned to the oscillator (p. 23). A tracked Slope (section 5) is at home here.
+- **Fixed wires are not normals.** Triangle and Square → Overtone → Multiply → Balance (OVRTN side) → Dynamics →
+  output have no jacks. The normals are MIDI A gate → Contour Gate, Triangle → Balance input (FUND side),
+  Slope → Multiply CV, Contour → Dynamics CV, an offset → Balance CV, and an offset → Math Ch 2.
+- **The Balance and Dynamics knobs are attenuators** on their CV inputs. Balance CV is normalled to an offset, so the
+  Balance knob works as a panel control until a cable goes in, and then scales the cable (p. 34).
+- **No Cycle jack:** the 0-Coast's Cycle is a button only. The Slope Cycle input in section 4 is an addition.
+- **Contour's Vari-Response is linear ↔ expo** (Slope's is log ↔ linear ↔ expo) and also changes the overall time.
+  **Dynamics is transistor-based**, not a vactrol LPG, so any "woodiness" is an addition.
+
+## 3. Hardware we are designing for
+
+From the official manual and the docs of other FM-1 firmwares (check against a unit before freezing the layout):
+
+- 1.54" colour TFT; bottom bar conventionally shows what K1–K4 do.
+- Encoders: **K1–K4**, **SELECT**, **PRESETS**, **ALGORITHM**, **MASTER** (volume). Don't rely on encoder push.
+- Buttons: PLAY, REC, HOME, SCL, ENV, LFO, EDIT, GLO, SAVE, ARP, SEQ, FX, OCT−, OCT+.
+- 27 silicone keys: 16 white, 11 black.
+- Conventions shared by several firmwares that are worth keeping so muscle memory carries over: ALGORITHM selects track, SELECT turns pages, pressing a page button again goes to its next page, OCT+ = enter/confirm, OCT− = back, white keys = steps, black keys = track/lane select while a button is held.
+
+## 4. One voice ("coast")
+
+Each of the four voices has the full 0-Coast panel. All values are per voice and stored in the project.
+
+| Block | Panel parameters | Inputs (matrix destinations) | Outputs (matrix sources) |
+| --- | --- | --- | --- |
+| Oscillator | Pitch (coarse), Fine, Lin FM level | 1V/Oct, Lin FM | Triangle, Square |
+| Overtone | Overtone (towards max it blends in Slope), CV attenuator | Overtone CV | – |
+| Multiply | Multiply, CV attenuverter | Multiply CV | – |
+| Slope | Rise, Fall, Vari-Response, Cycle, Track mode | Trigger, Time, Cycle (an addition: no jack on the hardware) | Slope, EOC |
+| Contour | Onset, Sustain, Decay, Vari-Response | Gate, Decay | Contour, EON |
+| Balance | Balance (attenuator on Balance CV) | Balance input (audio), Balance CV | – |
+| Dynamics | Dynamics (attenuator on Dynamics CV) | Dynamics CV | Dynamic (audio out) |
+| Voltage Math | Ch 2 attenuverter / offset | Ch 1, Ch 2 | Sum |
+| Random | Probability/scale (optional) | Clock | Random |
+| Output (new) | Level, Pan, Glide (A lane) | – | – |
+
+**Normals per voice (the default patch, editable in the matrix):**
+
+- Lane A CV → 1V/Oct: summed, like MIDI A CV on the hardware; cables add to it (section 7)
+- Lane A gate → Contour Gate
+- Lane B → Slope (depends on the lane's role, section 6)
+- Triangle → Balance input (FUND side)
+- Contour → Dynamics CV; Slope → Multiply CV
+- Offset → Balance CV (so the Balance knob sets the balance); Offset → Math Ch 2
+- Global clock → Random clock
+
+**Fixed wires (not in the matrix):** Triangle and Square → Overtone (+ Slope towards Overtone max) → Multiply →
+Balance (OVRTN side) → Dynamics → Output.
+
+**Optional character controls (GLO page, global):** analog drift, Lin FM overdrive on/off, LPG "woodiness" (a vactrol-like decay tail on Dynamics: an addition, the hardware's is transistor-based; off by default). **Quality** (alias control, matrix rate) is a GLO setting too (section 12, decision 6).
+
+## 5. Slope as a tracking oscillator
+
+The hardware only tracks 1V/Oct at one calibration point: Cycle on, Rise at minimum, Response linear, Fall around 50%, CV into Time. In software tracking can be exact, so the question is how much of the hardware behaviour to keep. Proposal: a per-voice **Track** setting with three values.
+
+- **Off** — Slope is an envelope/LFO exactly as on the hardware. Time input is a speed CV with no scaling promise.
+- **Cal** (faithful) — Time input is 1V/Oct. Rise, Fall and Response act as times, as on the hardware, so moving them away from the calibration point detunes the oscillator by a constant offset; the 1V/Oct scaling stays exact (the hardware's scaling errors are not modelled: section 12, decision 2). Fall at 50% = unison with the lane's note; the screen shows the offset in cents next to Fall so the user can find it again.
+- **Lock** (musical) — the period always follows the note. Rise becomes a **skew** (ramp ↔ triangle ↔ saw), Fall becomes a coarse **interval** (−24…+24 semitones) so Slope can sit at a fifth or an octave above the main oscillator, and Response only bends the shape (section 12, decision 8).
+
+When Track is Cal or Lock, the display shows Slope's pitch as a note name, and Cycle is forced on. Turning Track on also offers to set the Lane B role to **OSC** in one step.
+
+Typical uses that should be one or two presses away: Overtone towards max (Slope is wired into Overtone: a tuned, ring-mod-like timbre with no patching), Slope → Lin FM (tracked FM ratio), Slope → Balance input (second oscillator in the mix), Slope → Multiply CV at audio rate.
+
+## 6. Sequencer: eight lanes
+
+**Lanes:** 1A, 1B, 2A, 2B, 3A, 3B, 4A, 4B. Each lane is a CV + gate sequence, free-running and independent.
+
+**Per-lane settings (ARP button → LANE page):**
+
+- Length 1–64 steps; first step (offset)
+- Clock division/multiplication (/16 … ×4, plus triplets)
+- Direction: forward, reverse, ping-pong, random, drunk
+- Swing
+- Scale + root (or "follow global"), transpose, octave range
+- Glide (A lanes)
+- Role (B lanes): **TRIG** (gate → Slope Trigger, CV free), **OSC** (CV → Slope Time with tracking, gate → Slope Trigger for phase reset or unused), **FREE** (no normals; CV/gate only via matrix)
+- Reset: free / on bar / on another lane's wrap
+
+**Per-step values:** gate on/off, note, gate length (incl. tie), probability, ratchet (1–4), and one extra **MOD** value (0–100%) that appears as its own matrix source ("velocity/accent" for Dynamics, Overtone or Decay). MOD is cheap to add and makes the lanes much more useful as modulation sources, so I would put it in v1.
+
+**Step editing (SEQ):**
+
+- Black keys 1–8 (while holding SEQ, or always on the SEQ page) select the lane; the lane's colour shows on the screen.
+- 16 white keys = 16 steps of the visible page; SELECT moves between pages of 16 (up to 4 pages). Tap toggles gate.
+- Hold a step: K1 note, K2 length, K3 probability, K4 ratchet; PRESETS edits MOD. Holding two steps and turning a knob edits both.
+- Set length fast: hold ARP, tap a white key = last step.
+- Live/step record: SCL turns the keys into a keyboard for the selected lane; REC records into it at the playhead (live) or advances one step per key when stopped (step record).
+- External MIDI plays the voices the same way: MIDI channels 1–4 (set on GLO) → voices 1–4; a held note takes over lane A's CV and gate, and REC records it (section 12, decision 5).
+
+**LANES overview page (press SEQ twice):** eight rows, one per lane, each showing its length as a bar with a moving playhead, so polymeter is visible at a glance. On this page white keys 1–8 mute/unmute lanes.
+
+**Clock:** global BPM, MIDI clock in, start/stop/song position. The clock and each lane's wrap pulse are matrix sources.
+
+## 7. Patch matrix
+
+### Model
+
+Every input jack of every voice is a destination row with three parts:
+
+- **N (normal):** the hardware's internal connection, shown and switchable. Like a switching jack, it turns **off automatically when slot A gets a source**; the user can turn it back on so the normal and the cable sum. The exception is **1V/Oct**: there lane A's pitch stays on and cables add to it, as the hardware's jack adds to MIDI A CV.
+- **Slot A:** source + attenuverter (−1.00…+1.00).
+- **Slot B:** source + attenuverter.
+
+The panel knob for that input (e.g. the Multiply CV attenuverter) still scales the sum, as on the hardware. So the matrix is "extra cables", not a replacement for the panel.
+
+### Sources (about 70)
+
+| Group | Sources |
+| --- | --- |
+| Per voice ×4 | Triangle, Square, Slope, EOC, Contour, EON, Dynamic, Random, Math Sum |
+| Per lane ×8 | CV, Gate, MOD, Wrap pulse |
+| Global | Clock, MIDI note/velocity/mod wheel/aftertouch (per MIDI channel 1–4), Offset (+1 constant) |
+
+Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DYN`, `2B·CV`, `4A·GT`, `1A·MOD`, `CLK`.
+
+### Rules that the UI should make visible
+
+- **Gate destinations** (Contour Gate, Slope Trigger, Slope Cycle, Random Clock) fire above a threshold, so a negative amount means "never fires" unless the source is negative. Show a small gate icon on these rows.
+- **Audio destinations** (Lin FM, Balance input) are meant for Triangle, Square, Slope in cycle, Dynamic. Control sources still work there (useful for odd effects), but the source picker lists audio sources first.
+- **Feedback** (a voice patched into itself, or a loop across voices) is allowed. Mark the row with a loop icon so it doesn't surprise anyone.
+
+### Screens
+
+- **PATCH (per voice, LFO button):** one row per destination: `MULT CV  N● | A 2·SLP +0.62 | B 1A·MOD −0.30`. K1 row, K2 slot (N/A/B), K3 source (or PRESETS for fast browsing, grouped by voice/lane/global), K4 amount. OCT− clears a slot. ALGORITHM switches voice without leaving the page.
+- **CABLES (press LFO twice):** a flat list of every active cable in the project, sorted by destination, with on/off per cable. This is how you answer "why is voice 3 wobbling?" quickly.
+- **Patch from here:** on any EDIT page, hold OCT+ while turning a knob → jumps to that parameter's CV row in PATCH with slot A selected. Back with OCT−.
+
+## 8. Live control: Perform and Macro pages
+
+### Perform page (HOME)
+
+Fixed, always there, for the selected voice:
+
+- K1 Balance · K2 Dynamics · K3 Slope Response · K4 Contour Response
+- ALGORITHM changes voice (1–4); the voice colour frames the page.
+- Screen: four large knob arcs with values, the voice's output scope behind them, and a thin strip at the bottom with the eight lane playheads.
+- White keys 1–8 mute/unmute lanes, white keys 9–12 mute voices (so the Perform page is also the place to arrange live).
+
+### Macro pages (HOME, then SELECT)
+
+Up to 8 user pages after the Perform page. Each page has a name and four knob slots. Each knob slot has:
+
+- A label (auto from the first target, editable)
+- **1–4 targets**, each = voice (1–4 or ALL) + parameter + range (min/max; min > max inverts)
+- Mode **ABS** (knob position maps into each target's range; targets jump on first move) or **REL** (turning adds to each target's current value, scaled by its range; no jumps). REL is the safer default for live use.
+
+That covers "one page for voices 1 and 2": e.g. K1 = Balance on 1 and 2, K2 = Dynamics 1, K3 = Dynamics 2, K4 = Multiply on ALL, range 20–70%.
+
+**Setting up a macro (no menu diving):**
+
+1. On a Macro page, hold the knob slot's key (white key 1–4 while holding HOME) → the slot enters LEARN and flashes.
+2. Go to any EDIT page or PATCH amount and turn a knob → that parameter is added as a target with its current value as min and the turned-to value as max.
+3. Press HOME to return; the slot is ready. Hold the slot key + OCT− to remove the last target, + K1–K4 to fine-tune range on the MACRO EDIT sheet.
+
+Matrix amounts (attenuverters) are valid macro targets, so a knob can "fade in a cable" live.
+
+### Optional later: scenes
+
+Two snapshots of all four voices' panel settings and a macro that morphs between them. Big live payoff, but not needed for v1.
+
+## 9. Navigation map
+
+| Control | Role |
+| --- | --- |
+| HOME | Perform page; SELECT to Macro pages. Hold HOME + white 1–4 = macro slot learn |
+| EDIT | Voice pages (SELECT pages): OSC · TIMBRE (Overtone/Multiply) · SLOPE · CONTOUR · OUT (Balance/Dynamics/Level/Pan) · UTIL (Math/Random/Glide) |
+| ENV | Shortcut straight to SLOPE + CONTOUR pages (press again to toggle between them) |
+| LFO | PATCH (per voice); press twice = CABLES |
+| SEQ | Step edit for the selected lane; press twice = LANES overview |
+| ARP | LANE settings (length, division, direction, role, scale) |
+| SCL | Keys play the selected lane (keyboard mode), scale select |
+| GLO | Tempo, MIDI channels/clock, character settings, quality, display, CPU debug line |
+| FX | Mixer: level, pan and send for the four voices; the send effect (section 12, decision 4) |
+| SAVE | Save project; hold = quick save |
+| PLAY / REC | Transport; REC records into the selected lane |
+| ALGORITHM | Select voice 1–4 (lane follows: last used A or B of that voice) |
+| SELECT | Pages within the current section |
+| PRESETS | Browse lists (sources, voice presets, projects) |
+| OCT+ / OCT− | Confirm/enter · back/clear; OCT+ held on EDIT = patch from here |
+| Black keys 1–8 (with SEQ/ARP/SCL) | Select lane 1A…4B |
+
+## 10. Saving
+
+- **Project** = 4 voices + matrix + 8 lanes + macro pages + tempo. A handful of slots, plus import/export over USB.
+- **Voice presets** (panel settings of one voice, optionally its patch rows) can be loaded into any voice and copied between voices (EDIT, hold SAVE + ALGORITHM to pick the target voice).
+- **Lane patterns:** copy/paste a lane to another lane (handy for B lanes that mirror A).
+- **Init project** = four voices in the 0-Coast default sound with factory normals only, lanes at 16 steps.
+
+## 11. Scope
+
+**v1 (playable):** 4 voices with normals, Slope tracking (Off/Cal/Lock), 8 lanes with length/division/direction/role, per-step gate/note/length/probability/MOD, PATCH + CABLES, Perform page, Macro pages with learn, projects and voice presets, MIDI clock in, MIDI notes playing voices 1–4, FX mixer page (the send effect once four voices' CPU is measured).
+
+**v1.1:** ratchets, swing, drunk direction, lane reset rules, voice copy, CABLES on/off per cable.
+
+**Later:** scenes/morph, MIDI into the B lanes (the 0-Coast's MIDI B idea), motion recording of macros, song/chain of lane patterns.
+
+**Risk to check early:** CPU. Four wavefolders with alias control plus four audio-rate Slopes and audio-rate matrix paths may not fit. Prototype one voice and measure. The matrix runs at audio rate for audio destinations only and at control rate elsewhere (invisible to the user). Four voices are fixed (decision 6): if they don't fit, the GLO quality setting lowers alias control and matrix rate first.
+
+## 12. Open questions: decided
+
+Decided Nov 15, 2026. Do not reopen them.
+
+1. **Normals:** faithful per jack. A switching-jack normal turns off when slot A gets a source and can be turned back on to sum. 1V/Oct is summed: lane A's pitch stays and cables add (section 7).
+2. **Slope Track:** Off, Cal and Lock. Cal models the offset only: Rise, Fall and Response act as times and detune by a constant amount; the 1V/Oct scaling stays exact (no invented scaling errors).
+3. **Per-step MOD:** in v1.
+4. **FX:** a mixer page (level, pan, send per voice) and one shared stereo send (delay and reverb) that costs no CPU when off. Built after four voices' CPU is known; which delay and reverb is decided then (SM-87's MIDIVerb model is MIT-licensed and could be reused).
+5. **MIDI:** MIDI channels 1–4 play voices 1–4 in v1, the way the keys do in SCL keyboard mode: a held note takes over lane A's CV and gate, and REC records it.
+6. **Voice count:** fixed at 4. If the CPU is short, the GLO quality setting (alias control, matrix rate) gives first.
+7. **Slope → Overtone** (from the manual, p. 23): modelled as a fixed wire, as on the hardware. Towards Overtone max, the Slope is blended into the audio path.
+8. **Slope Lock knobs:** Rise = skew (ramp ↔ triangle ↔ saw), Fall = interval (−24…+24 semitones), Response bends the shape only (section 5 had Rise/Fall as the skew and Fall as the interval at once).
+
+## 13. Firmwares worth studying for flow
+
+- **Melodee** — clean conventions: ALGORITHM picks track, SELECT pages, OCT+/OCT− confirm/back, black keys pick tracks while SEQ is held, K1–K4 for step pitch/length/velocity.
+- **Hortator** — steps on the 16 white keys with per-track length/division/swing, hold-step + knob for probability/ratchet/accent.
+- **Felucca** (and Felucca-based forks) — a small mod matrix and "quick layers" (hold a button for shortcuts on keys and knobs).
+- **KARMA**, **Groove OS** — four/eight-track grooveboxes with per-track loop lengths; good for the LANES overview.
+- **LOOM-8**, **X0X**, **CHOPPAH** — per the library list, more Charles Vestal / sequencer-centred designs to skim.

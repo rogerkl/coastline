@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "coastline",
+  "name": "COASTLINE",
+  "author": "Roger Klaveness",
+  "license": "MPL-2.0",
+  "tagline": "four West Coast voices, eight polymetric lanes and a patch matrix",
+  "tags": ["synth", "sequencer"],
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["bluetooth-midi", "usb-audio-in", "usb-audio-out", "second-core", "screen-reader"]
+  },
+  "credits": "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+}

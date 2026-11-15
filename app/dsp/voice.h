@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Roger Klaveness */
+/* One voice: the 0-Coast's signal path (DESIGN.md section 4) and its normals.
+ *
+ *   Oscillator (Triangle, Square) -> Overtone (+ Slope, a fixed wire) -> Multiply -> Balance (OVRTN side)
+ *   Balance input (normalled: Triangle) -> Balance (FUND side) -> Dynamics -> out
+ *   Slope -> Multiply CV, Contour -> Dynamics CV, offsets -> Balance CV and Math channel 2 (normals)
+ *
+ * What reaches the inputs from outside (the lanes' CV and gates, the matrix's cables) comes in a voice_in_t, constant
+ * for a call: the caller splits a block where an input changes (a gate's edge, a note). The panel (voice_panel_t) is
+ * what the UI sets and a project saves; the voice glides to it (no zipper). The quality (alias control) is GLO's. */
+#pragma once
+#include "osc.h"
+#include "overtone.h"
+#include "multiply.h"
+#include "slope.h"
+#include "contour.h"
+#include "dynamics.h"
+#include "vmath.h"
+#include "random.h"
+#include "os.h"
+
+/* the panel, by parameter: knobs 0..1 unless noted */
+enum {
+    VP_PITCH,                     /* semitones, -PITCH_RANGE..+PITCH_RANGE */
+    VP_FINE,                      /* cents, -FINE_RANGE..+FINE_RANGE */
+    VP_LINFM,                     /* Lin FM input attenuator */
+    VP_OVERTONE, VP_OVT_ATT,      /* Overtone, its CV attenuator */
+    VP_MULTIPLY, VP_MULT_ATT,     /* Multiply, its CV attenuverter (-1..1) */
+    VP_RISE, VP_FALL,             /* Slope (Lock: Rise = skew, Fall = interval) */
+    VP_SLOPE_RESP,                /* -1 log .. 0 linear .. +1 expo */
+    VP_ONSET, VP_SUSTAIN, VP_DECAY,
+    VP_CONTOUR_RESP,              /* 0 linear .. 1 expo */
+    VP_BALANCE, VP_DYNAMICS,
+    VP_MATH_ATT,                  /* Voltage Math channel 2's attenuverter (-1..1) */
+    VP_LEVEL, VP_PAN,             /* the output (new): level 0..1, pan -1..1 */
+    VP_N
+};
+typedef struct {
+    float f[VP_N];
+    uint8_t cycle;                /* Slope's Cycle button */
+    uint8_t track;                /* TRACK_OFF, TRACK_CAL, TRACK_LOCK */
+} voice_panel_t;
+
+/* the inputs with a cable in: their switching jack's normal is off (DESIGN.md section 7, decision 1) */
+enum {
+    IN_MULT_CV = 1u << 0,         /* normal: Slope */
+    IN_BAL_IN = 1u << 1,          /* normal: Triangle (balance_audio then carries the cable) */
+    IN_BAL_CV = 1u << 2,          /* normal: an offset (the knob sets the balance) */
+    IN_DYN_CV = 1u << 3,          /* normal: Contour */
+    IN_MATH2 = 1u << 4            /* normal: an offset */
+};
+
+typedef struct {
+    float voct;                   /* 1V/Oct (V): lane A's pitch and the cables, summed */
+    float linfm;                  /* Lin FM input (V), when linfm_audio is 0 */
+    const float *linfm_audio;     /* or a sample each (from the call's first), 0: none */
+    const float *balance_audio;   /* the Balance input a sample each, with IN_BAL_IN */
+    float overtone_cv, multiply_cv, slope_time, decay_cv, balance_cv, dynamics_cv, math1, math2;   /* V */
+    float gate, trig, cycle, clock;   /* Contour Gate, Slope Trigger and Cycle, Random's clock: levels (V) */
+    uint32_t patched;             /* IN_* */
+} voice_in_t;
+
+/* the outputs, a sample each (VOICE_MAXN floats each): what the matrix will offer as sources */
+typedef struct {
+    float *tri, *sq, *slope, *eoc, *contour, *eon, *dyn;
+} voice_out_t;
+
+enum { QUALITY_NONE, QUALITY_ADAA, QUALITY_2X, QUALITY_4X, QUALITY_N };
+
+typedef struct {
+    voice_panel_t sm;             /* the panel as the voice has it now (gliding to the target) */
+    osc_t osc;
+    slope_t slope;
+    contour_t con;
+    lpg_t lpg;
+    rnd_t rnd;
+    adaa_t adaa;
+    hb_t hb1, hb2;                /* 4x's first stage; the last stage */
+    float s_hx, s_hy;             /* Slope into Overtone: its DC taken out */
+    float s_last, m_last, k_last; /* the last sample's Slope (no DC), Multiply, Overtone: the oversampled path ramps */
+    float t_last;                 /* quality 1: the last Triangle (the Fundamental waits as long as ADAA's folder) */
+    float random, math;           /* Random's and Voltage Math's outputs (V), held for the call */
+    uint32_t lpg_left;            /* samples until the low-pass gate's next target */
+    uint8_t quality;              /* QUALITY_*: GLO's */
+    uint8_t overdrive;            /* Lin FM overdrive: GLO's */
+} voice_t;
+
+void voice_panel_default(voice_panel_t *p);
+void voice_init(voice_t *v, const voice_panel_t *p, uint32_t seed);
+/* n (1..VOICE_MAXN) samples into out at off: the panel glides towards *target */
+void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in, const voice_out_t *out, uint32_t off,
+                  uint32_t n);
