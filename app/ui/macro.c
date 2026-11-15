@@ -13,7 +13,9 @@ static struct {
     uint8_t used;                                /* a knob or OCT- while held: not a tap (no learn toggle) */
     uint8_t sel;                                 /* the target the sheet edits */
     uint8_t key;                                 /* the key held */
-} sheet = {-1, 0, 0, 0};
+    uint32_t at;                                 /* since when: released within TAP_MS, a tap */
+} sheet = {-1, 0, 0, 0, 0};
+#define TAP_MS 400u
 static uint8_t last_slot;                        /* the slot turned last: its targets listed */
 
 static mslot_t *page_slot(uint32_t s) { return &mc.p[(set.home_page ? set.home_page - 1u : 0u) % NMPAGES].s[s & 3u]; }
@@ -45,6 +47,7 @@ static int home_key_down(uint32_t k, int w, uint32_t btn)
         sheet.used = 0;
         sheet.sel = 0;
         sheet.key = (uint8_t)k;
+        sheet.at = plat_ms();
         return 1;
     }
     if (w >= 0 && w < (int)NLANES) {             /* mutes: lanes, voices */
@@ -53,7 +56,7 @@ static int home_key_down(uint32_t k, int w, uint32_t btn)
         return 1;
     }
     if (w >= (int)NLANES && w < (int)(NLANES + NVOICES)) {
-        set.vmute ^= (uint8_t)(1u << (w - (int)NLANES));
+        prj.vmute ^= (uint8_t)(1u << (w - (int)NLANES));
         set_dirty = 1;
         return 1;
     }
@@ -64,7 +67,7 @@ static void home_key_up(uint32_t k)
 {
     if (sheet.slot < 0 || k != sheet.key)
         return;
-    if (!sheet.used) {                           /* a tap: LEARN on or off */
+    if (!sheet.used && plat_ms() - sheet.at < TAP_MS) {   /* a tap: LEARN on or off (held longer: the sheet only) */
         uint8_t p = (uint8_t)(set.home_page - 1u);
         if (learn.on && learn.page == p && learn.slot == (uint8_t)sheet.slot) {
             learn.on = 0;
@@ -109,7 +112,7 @@ static int sheet_turn(uint32_t enc, int32_t e)
     set_dirty = 1;
     if (enc == EN_PRESET) {
         if (e > 0 && s->mode == MM_REL) {        /* ABS starts where the targets are (their mean place) */
-            macro_ctx_t c = {set.panel, &set.mx};
+            macro_ctx_t c = {prj.panel, &prj.mx};
             s->pos = macro_shown(s, &c);
         }
         s->mode = e > 0 ? MM_ABS : MM_REL;
@@ -157,7 +160,7 @@ static void home_turn(uint32_t enc, int32_t e)
     if (set.home_page == 0u) {
         perform_turn(enc - EN_K1, e);
     } else {
-        macro_ctx_t c = {set.panel, &set.mx};
+        macro_ctx_t c = {prj.panel, &prj.mx};
         last_slot = (uint8_t)(enc - EN_K1);
         macro_turn(page_slot(last_slot), &c, accel(e));
         set_dirty = 1;
@@ -170,7 +173,7 @@ static void target_value(const mtarget_t *t, float x, char *out)
     if (t->kind == MT_CABLE) {
         fixed_text(roundi(x), 2, 1, out);
     } else {
-        voice_panel_t tmp = set.panel[t->voice == MV_ALL ? 0u : t->voice];
+        voice_panel_t tmp = prj.panel[t->voice == MV_ALL ? 0u : t->voice];
         tmp.f[t->idx] = x;
         knob_value(&tmp, knob_of(t->idx), out);
     }
@@ -211,7 +214,7 @@ static uint16_t slot_colour(const mslot_t *s)
 static void draw_macro(void)
 {
     static const char *const MODE[2] = {"REL", "ABS"};
-    macro_ctx_t c = {set.panel, &set.mx};
+    macro_ctx_t c = {prj.panel, &prj.mx};
     const mslot_t *ls = page_slot(last_slot);
     char t[40], u[24];
     uint32_t i;

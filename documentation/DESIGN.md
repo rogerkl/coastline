@@ -214,8 +214,8 @@ Matrix amounts (attenuverters) are valid macro targets, so a knob can "fade in a
 
 - HOME: the Perform page, then Macro 1–8 (HOME again or SELECT: the next). HOME acts when released, unless it was held
   for a key.
-- HOME + white key 1–4 on a Macro page, **tapped**: LEARN on or off for that slot. **Held**: the MACRO EDIT sheet while
-  held: K1 picks a target, K2 its MIN, K3 its MAX, K4 its VOICE (1–4, ALL); PRESETS the slot's ABS/REL; OCT− removes
+- HOME + white key 1–4 on a Macro page, **tapped** (released within 0.4 s, no knob turned): LEARN on or off for that
+  slot. **Held**: the MACRO EDIT sheet while held: K1 picks a target, K2 its MIN, K3 its MAX, K4 its VOICE (1–4, ALL); PRESETS the slot's ABS/REL; OCT− removes
   the target (decision 16).
 - During a LEARN every parameter turned (an EDIT knob but MODE, a Perform knob, PATCH's K4 on a cable) adds a target, up
   to four, its value before as MIN and after as MAX; turning it again moves its MAX (decision 17). The top bar of every
@@ -276,11 +276,35 @@ SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Ca
 - **Lane patterns:** copy/paste a lane to another lane (handy for B lanes that mirror A).
 - **Init project** = four voices in the 0-Coast default sound with factory normals only, lanes at 16 steps.
 
+Definitions (milestone 6):
+
+- A **project** is the four voices (panels and names), the matrix, the eight lanes (their mutes too), the macro pages,
+  the tempo, the global scale and root, OVERDRIVE, DRIFT and WOODINESS, and the voice mutes (decision 20). The **unit**
+  keeps the rest: QUALITY, CORES, the MIDI channels and clock source, the keys' octave and keyboard mode, the pages, and
+  which slot is current. The unit settings are saved with every project save and load.
+- **8 project slots** and **32 voice presets**. Names are 12 characters from ` A–Z 0–9 -+/&.#'!?`: K2 moves the cursor,
+  K3 changes the character. Macro labels and page names stay automatic (decision 18).
+- **SAVE tapped**: the PROJECT page (the working project's name, the 8 slots, then INIT and DEMO). There SAVE again
+  saves into the selected slot (another used slot: SAVE once more to overwrite), OCT+ loads it (with unsaved changes:
+  OCT+ once more), OCT− goes back. INIT and DEMO load as a project with no slot; an empty slot loads nothing.
+- **SAVE held** (0.6 s): quick save into the current slot (none: the PROJECT page asks for one). **SAVE held +
+  ALGORITHM** on EDIT: copy the selected voice (panel, name, patch rows) into the voice turned to, on release. **SAVE
+  held + black key 1–8**: copy the selected lane (its steps and settings; the target keeps its role, FOLLOW and mute)
+  into that lane.
+- **PRESETS turned on an EDIT page**: the VOICE PRESETS sheet (the voice's name, INIT, the 32 presets): OCT+ loads the
+  selected one into the voice, K4 brings its patch rows too (PATCH on), SAVE stores the voice in it (a used one: SAVE
+  once more); OCT− or EDIT closes it. A preset keeps its voice's patch rows; loaded into another voice, the sources that
+  were the voice's own (its outputs, its lanes, its MIDI channel) become the new voice's, the others stay.
+- Saving works while playing: the sound pauses for the flash erase (decision 21). A project loads between two blocks;
+  the panels glide to the new values and the lanes take their new steps from the next step.
+- **USB**: fm1-base's backup and restore, all or nothing: every project slot, the presets and the unit settings
+  (decision 22; `fm1-base/tools/fm1_backup.py --magic CSTL`).
+
 ## 11. Scope
 
-**v1 (playable):** 4 voices with normals, Slope tracking (Off/Cal/Lock), 8 lanes with length/division/direction/role, per-step gate/note/length/probability/MOD, ratchets, swing, drunk direction, PATCH + CABLES (with on/off per cable), Perform page, Macro pages with learn, projects and voice presets, MIDI clock in, MIDI notes playing voices 1–4, FX mixer page (the send effect once four voices' CPU is measured).
+**v1 (playable):** 4 voices with normals, Slope tracking (Off/Cal/Lock), 8 lanes with length/division/direction/role, per-step gate/note/length/probability/MOD, ratchets, swing, drunk direction, PATCH + CABLES (with on/off per cable), Perform page, Macro pages with learn, projects and voice presets, voice and lane copy, MIDI clock in, MIDI notes playing voices 1–4, FX mixer page (the send effect once four voices' CPU is measured).
 
-**v1.1:** lane reset rules, voice copy.
+**v1.1:** lane reset rules.
 
 **Later:** scenes/morph, MIDI into the B lanes (the 0-Coast's MIDI B idea), motion recording of macros, song/chain of lane patterns.
 
@@ -309,6 +333,10 @@ Decided Nov 15, 2026. Do not reopen them.
 17. **Learn adds a target for every parameter turned** (up to four; the same one again moves its MAX).
 18. **Labels and page names are automatic** in v1; a text editor comes with projects.
 19. **White keys on every HOME page mute** (1–8 lanes, 9–12 voices), as the Perform page's; they play there only in keyboard mode.
+20. **A project keeps its sound:** besides section 10's list, the global scale and root, OVERDRIVE, DRIFT, WOODINESS and the voice mutes. The unit keeps QUALITY, CORES, MIDI and clock settings, the keys and the pages.
+21. **Saving while playing is allowed:** the sound pauses for the flash erase (two objects a project), the lanes carry on.
+22. **Import/export over USB** is fm1-base's whole backup and restore (every project, the presets, the unit settings); single projects later if wanted.
+23. **Voice copy and lane copy are in v1** (milestone 6): SAVE held + ALGORITHM on EDIT, SAVE held + black key 1–8.
 
 ## 13. Firmwares worth studying for flow
 

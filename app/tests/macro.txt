@@ -143,8 +143,20 @@ expect q23n 1
 expect q23t0i 15
 expect q23t0l 850
 expect q23t0h 900
+# held 0.6 s with no knob turned: the sheet only, no learn
+press HOME
+key w3 down
+wait 600
+expect sheet 3
+key w3 up
+release HOME
+expect learn 0
 # kept across a restart
-tap SAVE
+# a quick save (SAVE held): into the current slot
+press SAVE
+wait 700
+release SAVE
+wait 100
 reboot
 wait 300
 expect q11n 1

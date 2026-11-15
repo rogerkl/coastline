@@ -11,7 +11,11 @@
  *   held, 0-based; -1 none), ssel (the sheet's target)
  *   qPSx      macro page P (1..8) slot S (1..4): n targets, m mode (0 REL, 1 ABS), p position x 1000;
  *   qPStTf    its target T (0-based) field f: k kind (1 parameter, 2 cable), v voice (4 ALL), i parameter or row,
- *             s cable slot, l MIN x 1000, h MAX x 1000 */
+ *             s cable slot, l MIN x 1000, h MAX x 1000
+ *   proj (the current slot, 0-based; -1 none), psel (PROJECT's entry: 8 INIT, 9 DEMO), slotN (1: slot N, 0-based, holds
+ *   a project), pchK (the project name's character K, as a number), vchVK (voice V's name), presetNN (1: preset NN,
+ *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), udirty (the unit's
+ *   settings changed) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -48,7 +52,7 @@ static int matrix_field(const char *w, int *got)
     const row_t *r;
     if (v < 0 || v >= (int)MX_VOICES || d < 0 || d >= NDST)
         return 0;
-    r = &set.mx.r[v][d];
+    r = &prj.mx.r[v][d];
     if (w[4] == 'n' && !w[5]) {
         *got = r->n;
         return 1;
@@ -98,20 +102,36 @@ int app_expect(const char *what, int *got)
         return matrix_field(what, got);
     if (what[0] == 'q' && what[1] >= '1' && what[1] <= '8')
         return macro_field(what, got);
+    if (!strncmp(what, "slot", 4) && what[4] >= '0' && what[4] < '0' + (int)NPROJ && !what[5]) {
+        *got = slot_used >> (what[4] - '0') & 1u;
+        return 1;
+    }
+    if (!strncmp(what, "pch", 3) && what[3]) {
+        *got = prj.name[atoi(what + 3) % NAME_LEN];
+        return 1;
+    }
+    if (!strncmp(what, "vch", 3) && what[3] >= '0' && what[3] <= '3' && what[4]) {
+        *got = prj.vname[what[3] - '0'][atoi(what + 4) % NAME_LEN];
+        return 1;
+    }
+    if (!strncmp(what, "preset", 6) && what[6]) {
+        *got = preset((uint32_t)atoi(what + 6) % NPRESETS)->used;
+        return 1;
+    }
     if (!strcmp(what, "prow") || !strcmp(what, "pslot") || !strcmp(what, "csel") || !strcmp(what, "ploop") ||
         !strcmp(what, "ncables")) {
         uint16_t list[MX_VOICES * NDST * 2];
         *got = !strcmp(what, "prow") ? pt.row : !strcmp(what, "pslot") ? pt.slot : !strcmp(what, "csel") ? pt.csel :
-               !strcmp(what, "ploop") ? matrix_loop(&set.mx, (int)set.voice, pt.row) :
-               matrix_list(&set.mx, list, (int)(sizeof list / sizeof list[0]));
+               !strcmp(what, "ploop") ? matrix_loop(&prj.mx, (int)set.voice, pt.row) :
+               matrix_list(&prj.mx, list, (int)(sizeof list / sizeof list[0]));
         return 1;
     }
     if (what[0] == 'v' && n >= 0 && n < (int)NVOICES && what[2] == 'p') {
-        *got = (int)roundi(set.panel[n].f[atoi(what + 3) % VP_N] * 1000.0f);
+        *got = (int)roundi(prj.panel[n].f[atoi(what + 3) % VP_N] * 1000.0f);
         return 1;
     }
     if (what[0] == 'v' && n >= 0 && n < (int)NVOICES && !strcmp(what + 2, "mode")) {
-        *got = mode_of(&set.panel[n]);
+        *got = mode_of(&prj.panel[n]);
         return 1;
     }
     if (what[0] == 'l' && n >= 0 && n < (int)NLANES && what[2])
@@ -128,11 +148,12 @@ int app_expect(const char *what, int *got)
         static const char *const K[] = {"voice", "lane", "group", "quality", "overdrive", "drift", "wood", "cores",
                                         "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
-                                        "sheet", "ssel"};
-        const int V[] = {set.voice, set.lane, set.group, set.quality, set.overdrive, set.drift, set.wood, set.cores,
-                         clk.running, set.octave, set.keyboard, kb.rec, set.gscale, set.groot, set.clock_src,
-                         set.bench_voices, set.worst, set_dirty, bench.on, bench.have, set.vmute,
-                         learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel};
+                                        "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "udirty"};
+        const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood, set.cores,
+                         clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot, set.clock_src,
+                         set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
+                         learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
+                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

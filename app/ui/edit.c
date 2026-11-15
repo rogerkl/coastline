@@ -151,8 +151,10 @@ static void knob_turn(voice_panel_t *p, const knob_t *k, int32_t e)
 }
 
 /* ------------------------------------------------------------------- input --- */
-static void edit_button(void)                    /* EDIT: the pages; again, the next one */
+static void edit_button(void)                    /* EDIT: the pages; again, the next one (the presets sheet: closes) */
 {
+    if (set.group == GRP_EDIT && presets_close())
+        return;
     if (set.group != GRP_EDIT)
         set.group = GRP_EDIT;
     else
@@ -198,12 +200,12 @@ static void edit_turn(uint32_t enc, int32_t e)
         float before;
         if (k->idx == K_NONE)
             return;
-        before = k->idx >= 0 ? set.panel[set.voice].f[k->idx] : 0.0f;
-        knob_turn(&set.panel[set.voice], k, e);
+        before = k->idx >= 0 ? prj.panel[set.voice].f[k->idx] : 0.0f;
+        knob_turn(&prj.panel[set.voice], k, e);
         set_dirty = 1;
         if (k->idx >= 0)                         /* (a macro learning takes it) */
-            learn_param(set.voice, k->idx, before, set.panel[set.voice].f[k->idx]);
-        if (k->idx == K_MODE && mode_of(&set.panel[set.voice]) >= MODE_CAL)
+            learn_param(set.voice, k->idx, before, prj.panel[set.voice].f[k->idx]);
+        if (k->idx == K_MODE && mode_of(&prj.panel[set.voice]) >= MODE_CAL)
             offer_osc(set.voice);
     }
 }
@@ -271,7 +273,7 @@ static void level_bar(float v, float full, uint16_t c)   /* a live level at the 
 
 static void draw_edit(void)
 {
-    const voice_panel_t *p = &set.panel[set.voice];
+    const voice_panel_t *p = &prj.panel[set.voice];
     uint16_t c = VOICE_RGB[set.voice];
     char t[40], u[24];
     uint32_t i;
@@ -367,6 +369,9 @@ static void draw_edit(void)
         break;
     }
     }
+    name_text(prj.vname[set.voice], t);          /* the voice's name (VOICE PRESETS) */
+    if (t[0])
+        cv_text(234 - text_w(&FONT_XS, t), 2, &FONT_XS, t, c);
     cv_blit(0, 22);
 
     cv_begin(240, 102, C_BLACK);

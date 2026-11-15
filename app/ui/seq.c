@@ -76,7 +76,7 @@ static void seq_step_up(uint32_t w)
 static void step_turn(step_t *s, uint32_t enc, int32_t e)
 {
     const lane_t *l = &lanes[set.lane];
-    int sc = l->scale == SCALE_GLOBAL ? set.gscale : (int)l->scale - 1, root = l->scale == SCALE_GLOBAL ? set.groot : l->root;
+    int sc = l->scale == SCALE_GLOBAL ? prj.gscale : (int)l->scale - 1, root = l->scale == SCALE_GLOBAL ? prj.groot : l->root;
     if (enc == EN_K1) {
         s->note = (uint8_t)clamp(scale_step(s->note, sc, root, e), 0, 127);
     } else if (enc == EN_K2) {                   /* 5..100 %, then TIE */

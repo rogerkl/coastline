@@ -33,16 +33,16 @@ static const knob_t *perform_knob(uint32_t i)    /* as the EDIT pages have them 
 static void perform_turn(uint32_t i, int32_t e)
 {
     const knob_t *k = perform_knob(i);
-    float before = set.panel[set.voice].f[k->idx];
-    knob_turn(&set.panel[set.voice], k, e);
+    float before = prj.panel[set.voice].f[k->idx];
+    knob_turn(&prj.panel[set.voice], k, e);
     set_dirty = 1;
-    learn_param(set.voice, k->idx, before, set.panel[set.voice].f[k->idx]);
+    learn_param(set.voice, k->idx, before, prj.panel[set.voice].f[k->idx]);
 }
 
 static void draw_perform(void)
 {
     static const char *const TAG[NVOICES] = {"V1", "V2", "V3", "V4"};
-    const voice_panel_t *p = &set.panel[set.voice];
+    const voice_panel_t *p = &prj.panel[set.voice];
     uint16_t c = VOICE_RGB[set.voice], dim = (uint16_t)((c >> 2) & 0x39E7u);
     char t[24];
     uint32_t i;
@@ -52,7 +52,7 @@ static void draw_perform(void)
     cv_rect(0, 0, 2, 116, c);                    /* the voice's colour frames the page */
     cv_rect(238, 0, 2, 116, c);
     for (i = 0; i < NVOICES; i++) {              /* the voices' mutes */
-        int m = set.vmute >> i & 1u;
+        int m = prj.vmute >> i & 1u;
         cv_rect(8 + (int32_t)i * 12, 4, 9, 9, m ? C_LINE : VOICE_RGB[i]);
         if (m)
             cv_text(10 + (int32_t)i * 12, 2, &FONT_T, "M", C_WHITE);

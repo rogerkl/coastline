@@ -78,7 +78,11 @@ expect page 0
 turn SELECT -1
 expect page 5
 # kept across a restart
-tap SAVE
+# a quick save (SAVE held): into the current slot
+press SAVE
+wait 700
+release SAVE
+wait 100
 wait 30
 expect dirty 0
 reboot

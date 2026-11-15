@@ -142,6 +142,7 @@ static void midi_ch_turn(uint32_t v, int32_t e)  /* 1..16, then OFF */
 
 static void glo_turn(uint32_t enc, int32_t e)
 {
+    int unit = 1;                                /* the unit's setting, or the project's (decision 20) */
     if (enc == EN_SELECT) {
         set.glo_page = (uint8_t)clamp((int32_t)set.glo_page + e, 0, GLO_PAGES - 1);
         return;
@@ -153,15 +154,15 @@ static void glo_turn(uint32_t enc, int32_t e)
         if (enc == EN_K1)
             set.quality = (uint8_t)clamp((int32_t)set.quality + e, 0, QUALITY_N - 1);
         else if (enc == EN_K2)
-            set.overdrive = e > 0;
+            prj.overdrive = e > 0, unit = 0;
         else if (enc == EN_K3)
-            set.drift = (uint8_t)clamp((int32_t)set.drift + accel(e), 0, 100);
+            prj.drift = (uint8_t)clamp((int32_t)prj.drift + accel(e), 0, 100), unit = 0;
         else
-            set.wood = (uint8_t)clamp((int32_t)set.wood + accel(e), 0, 100);
+            prj.wood = (uint8_t)clamp((int32_t)prj.wood + accel(e), 0, 100), unit = 0;
         break;
     case GP_CLOCK:
         if (enc == EN_K1)
-            set.bpm = clampf((float)roundi(set.bpm) + (float)accel(e), 20.0f, 300.0f);
+            prj.bpm = clampf((float)roundi(prj.bpm) + (float)accel(e), 20.0f, 300.0f), unit = 0;
         else if (enc == EN_K2)
             set.clock_src = e > 0 ? CLK_MIDI : CLK_INT;
         else
@@ -183,7 +184,10 @@ static void glo_turn(uint32_t enc, int32_t e)
             set.cores = (uint8_t)clamp((int32_t)set.cores + e, 1, 2);
         break;
     }
-    set_dirty = 1;
+    if (unit)
+        unit_dirty = 1;
+    else
+        set_dirty = 1;
 }
 
 /* ------------------------------------------------------------------- draw --- */
@@ -202,6 +206,14 @@ static void debug_line(int32_t y)                /* CPU, the last second's peak,
     fixed_text((int32_t)plat_xruns(), 0, 0, u);
     text_cat(t, u);
     cv_text(6, y, &FONT_XS, t, C_WHITE);
+    if (save_us) {                               /* the last save (the flash stops the sound meanwhile) */
+        t[0] = 0;
+        text_cat(t, "SAVE ");
+        fixed_text((int32_t)((save_us + 500u) / 1000u), 0, 0, u);
+        text_cat(t, u);
+        text_cat(t, " MS");
+        cv_text(234 - text_w(&FONT_T, t), y + 2, &FONT_T, t, C_GRAY);
+    }
     t[0] = 0;
     text_cat(t, "RENDER ");
     fixed_text((int32_t)cpu_us, 0, 0, u);
@@ -255,16 +267,16 @@ static void draw_glo(void)
         cv_begin(240, 102, C_BLACK);
         if (set.glo_page == GP_GLOBAL) {
             draw_knob(30, 28, (float)set.quality / 3.0f, 0, C_HI, "QUALITY", QUALITY_NAME[set.quality]);
-            draw_knob(90, 28, set.overdrive ? 1.0f : 0.0f, 0, C_HI, "OVERDRIVE", set.overdrive ? "ON" : "OFF");
-            fixed_text(set.drift, 0, 0, t);
+            draw_knob(90, 28, prj.overdrive ? 1.0f : 0.0f, 0, C_HI, "OVERDRIVE", prj.overdrive ? "ON" : "OFF");
+            fixed_text(prj.drift, 0, 0, t);
             text_cat(t, "%");
-            draw_knob(150, 28, (float)set.drift * 0.01f, 0, C_HI, "DRIFT", t);
-            fixed_text(set.wood, 0, 0, t);
+            draw_knob(150, 28, (float)prj.drift * 0.01f, 0, C_HI, "DRIFT", t);
+            fixed_text(prj.wood, 0, 0, t);
             text_cat(t, "%");
-            draw_knob(210, 28, (float)set.wood * 0.01f, 0, C_HI, "WOODINESS", t);
+            draw_knob(210, 28, (float)prj.wood * 0.01f, 0, C_HI, "WOODINESS", t);
         } else if (set.glo_page == GP_CLOCK) {
-            fixed_text(roundi(set.bpm), 0, 0, t);
-            draw_knob(30, 28, (set.bpm - 20.0f) / 280.0f, 0, C_HI, "BPM", t);
+            fixed_text(roundi(prj.bpm), 0, 0, t);
+            draw_knob(30, 28, (prj.bpm - 20.0f) / 280.0f, 0, C_HI, "BPM", t);
             draw_knob(90, 28, set.clock_src == CLK_MIDI ? 1.0f : 0.0f, 0, C_HI, "SOURCE",
                       set.clock_src == CLK_MIDI ? "MIDI" : "INT");
         } else {

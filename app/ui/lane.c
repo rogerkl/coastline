@@ -109,7 +109,7 @@ static void draw_lane(void)
         break;
     case LP_PITCH:
         lane_knob(0, "SCALE", l->scale == SCALE_GLOBAL ? "GLOBAL" : scale_name(l->scale - 1), (float)l->scale / (float)SC_N, 0);
-        lane_knob(1, "ROOT", l->scale == SCALE_GLOBAL ? note_name(set.groot) : note_name(l->root), (float)l->root / 11.0f, 0);
+        lane_knob(1, "ROOT", l->scale == SCALE_GLOBAL ? note_name(prj.groot) : note_name(l->root), (float)l->root / 11.0f, 0);
         fixed_text(l->transpose, 0, 1, t);
         lane_knob(2, "TRANSPOSE", t, ((float)l->transpose + 24.0f) / 48.0f, 1);
         fixed_text(l->octave, 0, 1, t);

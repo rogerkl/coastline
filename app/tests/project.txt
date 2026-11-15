@@ -1,0 +1,172 @@
+# COASTLINE, projects: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/project.txt app/build/host
+# SAVE tapped: PROJECT (group 6): K1 the entry (psel: slots 0..7, 8 INIT, 9 DEMO), K2 the name's cursor, K3 its
+# character (pchK: the name's characters as numbers, 'D' 68); SAVE again saves into the slot (another used one asks
+# first), OCT+ loads (unsaved changes ask first), OCT- goes back. SAVE held: a quick save into the current slot (proj,
+# -1 none); SAVE held + a black key: the selected lane copied there. It all survives a restart.
+wait 600
+expect proj 0
+expect slot0 0
+expect pch0 68
+expect dirty 0
+# the first start: DEMO in slot 1, not saved yet; SAVE: PROJECT at the current slot
+tap SAVE
+expect group 6
+expect psel 0
+wait 300
+shot project.png
+# name it SONG (D +15 S, E +10 O, M +1 N, O -8 G)
+turn K3 15
+turn K2 1
+turn K3 10
+turn K2 1
+turn K3 1
+turn K2 1
+turn K3 -8
+expect pch0 83
+expect pch1 79
+expect pch2 78
+expect pch3 71
+expect dirty 1
+shot project-name.png
+# into slot 2 (empty: no question); back to EDIT
+turn K1 1
+expect psel 1
+tap SAVE
+wait 100
+expect slot1 1
+expect proj 1
+expect dirty 0
+expect group 0
+# a change, then slot 1 (empty), INIT (unsaved: OCT+ twice), slot 2 again
+turn K1 5
+expect v0p0 5000
+expect dirty 1
+tap SAVE
+expect psel 1
+turn K1 -1
+tap OCT+
+expect proj 1
+turn K1 8
+expect psel 8
+tap OCT+
+expect proj 1
+expect v0p0 5000
+tap OCT+
+expect proj -1
+expect pch0 73
+expect v0p0 0
+expect dirty 0
+expect l0s00g 0
+turn K1 -7
+tap OCT+
+expect proj 1
+expect pch0 83
+expect v0p0 0
+expect l0s00g 1
+# DEMO into slot 1; then slot 2 overwritten (it asks first)
+turn K1 8
+expect psel 9
+tap OCT+
+expect proj -1
+expect pch0 68
+turn K1 -9
+tap SAVE
+wait 100
+expect slot0 1
+expect proj 0
+expect group 0
+tap SAVE
+turn K1 1
+tap SAVE
+wait 100
+expect proj 0
+expect group 6
+tap SAVE
+wait 100
+expect proj 1
+expect group 0
+# a quick save (SAVE held): the current slot; with none, PROJECT asks for one
+turn K1 3
+expect dirty 1
+press SAVE
+wait 700
+release SAVE
+wait 100
+expect dirty 0
+expect proj 1
+tap SAVE
+turn K1 7
+tap OCT+
+expect proj -1
+press SAVE
+wait 700
+release SAVE
+wait 100
+expect group 6
+expect proj -1
+tap OCT-
+expect group 0
+# lane copy (SAVE held + black key 7: 4A): DEMO's 1A (8 steps) into 4A (3 steps)
+tap SAVE
+expect psel 2
+turn K1 -1
+expect psel 1
+tap OCT+
+expect l6len 3
+tap OCT-
+press SAVE
+key b6 down
+key b6 up
+release SAVE
+wait 100
+expect l6len 8
+expect l6s00n 36
+expect group 0
+expect dirty 1
+expect proj 1
+# saving while playing: the lanes carry on
+expect playing 1
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect dirty 0
+expect playing 1
+# a restart: the current slot and its content
+turn K1 2
+reboot
+wait 300
+expect proj 1
+expect pch0 68
+expect l6len 8
+expect v0p0 3000
+expect slot0 1
+expect slot1 1
+expect slot2 0
+# a backup over USB (stopped), a change saved, the backup put back; refused while playing
+tap PLAY
+wait 30
+expect playing 0
+backup out:coastline.bak
+turn K1 -1
+press SAVE
+wait 700
+release SAVE
+wait 100
+expect v0p0 2000
+expect dirty 0
+tap PLAY
+wait 30
+restore out:coastline.bak
+expect restore_rc 10
+expect v0p0 2000
+tap PLAY
+wait 30
+restore out:coastline.bak
+expect restore_rc 0
+wait 100
+expect v0p0 3000
+expect proj 1
+expect slot0 1
+expect pch0 68

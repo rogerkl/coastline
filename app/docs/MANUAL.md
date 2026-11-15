@@ -3,10 +3,11 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight independent step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-**This is a development build (milestone 5).** It has the four voices and their EDIT pages, the eight lanes with the
+**This is a development build (milestone 6).** It has the four voices and their EDIT pages, the eight lanes with the
 SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
-CABLES pages, the Perform page and eight Macro pages with learn, and GLO with a BENCH page that measures what the voices
-cost. Saving projects and voice presets, and the FX, come in later milestones (DESIGN.md, CLAUDE.md).
+CABLES pages, the Perform page and eight Macro pages with learn, projects and voice presets (with names, voice and lane
+copy, and a backup over USB), and GLO with a BENCH page that measures what the voices cost. The FX come in the next
+milestone (DESIGN.md, CLAUDE.md).
 
 ![The OSC page of voice 1: the tabs, two periods of the Triangle at C2, and the PITCH, FINE and LIN FM knobs](img/screen-osc.png "OSC")
 
@@ -23,7 +24,7 @@ cost. Saving projects and voice presets, and the FX, come in later milestones (D
 7. The patch matrix: PATCH and CABLES
 8. HOME: Perform and Macro
 9. GLO
-10. Saving
+10. Projects and presets
 11. What is not there yet
 
 ---
@@ -93,6 +94,10 @@ knobs K1–K4.
 | EDIT again, or SELECT | The next (or previous) page |
 | ENV | Goes to SLOPE; again, CONTOUR; again, SLOPE |
 | K1–K4 | The page's four controls. Turned fast, they move 3 or 8 times as far a detent |
+| PRESETS | The VOICE PRESETS sheet (section 10) |
+| SAVE held + ALGORITHM | Copies the voice into the voice turned to, on release (section 10) |
+
+The voice's name, if it has one, is at the top right of the graph.
 
 | Page | K1 | K2 | K3 | K4 | Graph |
 | --- | --- | --- | --- | --- | --- |
@@ -173,6 +178,7 @@ from any page. Held this way, SEQ and ARP don't change the page.
   - while stopped (step record), at the cursor (shown on SEQ), which then moves on. PRESETS moves the cursor, for a
     rest.
 - **PLAY** starts the lanes from the start, or stops them.
+- **SAVE held + black key 1–8** copies the selected lane into that lane (section 10).
 
 ## 7. The patch matrix: PATCH and CABLES
 
@@ -285,7 +291,7 @@ turning it again moves its MAX. Four at most (`LEARN FULL`). Press **HOME** to c
 is done.
 
 **The MACRO EDIT sheet.** On a Macro page, hold HOME and **hold** white key 1–4: the slot's targets, while the key is
-held.
+held (a key released within 0.4 s with no knob turned is a tap: learn).
 
 | Control | Does |
 | --- | --- |
@@ -302,14 +308,18 @@ held.
 
 Press **GLO**; GLO again (or SELECT) for the next page. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
 **CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of a block's time), **XRUN** (blocks
-that came too late since power-on), then the last block's render time and the cores in use.
+that came too late since power-on), then the last block's render time and the cores in use. After a save, **SAVE** at the
+right is how long the flash took (the sound pauses meanwhile).
+
+OVERDRIVE, DRIFT, WOODINESS and the BPM belong to the project; QUALITY, the clock's source, the MIDI channels and the
+BENCH settings to the unit (section 10).
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
 | CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | – | – |
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
-| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them | CORES (1 or 2, from the next start: SAVE first) |
+| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them | CORES (1 or 2, from the next start: save first) |
 
 ![GLO's CLOCK page following MIDI clock](img/screen-clock.png "CLOCK")
 
@@ -320,11 +330,75 @@ How the qualities compare on the host (one voice at 2.5 kHz, Multiply at the top
 aliasing, ADAA −30 / −39 dB, 2X −54 / −65 dB, 4X −67 / −85 dB, at about 1, 1.1, 2 and 3.5 times the cost of NONE. A
 silent voice costs much less: it skips everything after its oscillator.
 
-## 10. Saving
+## 10. Projects and presets
 
-**SAVE** keeps the four voices, the eight lanes, the patch, the macros, the mutes and every setting. SAVE is lit while something has changed since the
-last save. (Projects and voice presets come in milestone 6.)
+A **project** is everything that makes the sound:
+- the four voices, with their names;
+- the patch, the eight lanes (with their mutes), the macro pages and the voice mutes;
+- the BPM, the global scale and root, OVERDRIVE, DRIFT and WOODINESS.
+
+The **unit** keeps the rest: QUALITY, CORES, the MIDI channels and clock source, the keys' octave and keyboard mode,
+the pages, and which slot is current. Its settings are saved with every project save and load.
+
+There are **8 project slots**. The first start plays DEMO, in slot 1, not yet saved. SAVE is lit while the project (or
+a unit setting) has changed since it was saved.
+
+| Gesture | Does |
+| --- | --- |
+| SAVE tapped | The PROJECT page |
+| SAVE held (0.6 s), released | Quick save into the current slot (with none, PROJECT asks for one) |
+| SAVE held + ALGORITHM, on EDIT | Copies the selected voice (panel, name, patch rows) into the voice turned to, on release |
+| SAVE held + black key 1–8 | Copies the selected lane (steps and settings) into that lane; it keeps its role, FOLLOW and mute |
+
+A save stops the sound for a moment (the flash is erased) and works while playing: the lanes carry on. A project loads
+between two blocks: the knobs glide to the new values and the lanes take their new steps from their next step.
+
+### PROJECT
+
+The working project's name, the 8 slots (the current one marked `<`), then **INIT** (a new project: four voices at the
+0-Coast default sound, the normals only, eight empty lanes of 16 steps) and **DEMO**.
+
+![PROJECT: DEMO saved in slot 1](img/screen-project.png "PROJECT")
+
+| Control | Does |
+| --- | --- |
+| K1, SELECT or PRESETS | The entry |
+| K2 | The name's cursor |
+| K3 | The character under it: space, A–Z, 0–9, `- + / & . # ' ! ?` |
+| SAVE | Saves into the slot and goes back. Another slot that is used asks first: SAVE once more to overwrite |
+| OCT+ | Loads the entry. With unsaved changes it asks first: OCT+ once more. INIT and DEMO load with no slot current |
+| OCT− | Back to the page before |
+
+### Voice presets
+
+On an EDIT page, turn **PRESETS**: the VOICE PRESETS sheet for the selected voice: its name, INIT and **32 presets**.
+A preset keeps the voice's panel, name and patch rows.
+
+![VOICE PRESETS: voice 1, BASS, in preset 1](img/screen-presets.png "VOICE PRESETS")
+
+| Control | Does |
+| --- | --- |
+| K1 or PRESETS | The preset |
+| K2, K3 | The voice's name: the cursor, the character |
+| K4 | PATCH off or on: loading brings the preset's patch rows too |
+| OCT+ | Loads the preset into the voice (ALGORITHM picks the voice) |
+| SAVE | Stores the voice in the preset (a used one asks first: SAVE once more) |
+| OCT− or EDIT | Closes the sheet |
+
+Patch rows loaded into another voice follow it: a cable from the preset's own voice (its outputs, its lanes, its MIDI
+channel) comes from the new voice's; cables from other voices, the clock and the offset stay as they were.
+
+### Backup over USB
+
+Every project slot, the presets and the unit's settings go to a file and back, all or nothing, with fm1-base's
+`tools/fm1_backup.py` (or its backup web page):
+
+    python3 fm1-base/tools/fm1_backup.py backup coastline.bak --magic CSTL
+    python3 fm1-base/tools/fm1_backup.py restore coastline.bak
+
+A backup takes what is saved (the working project's unsaved changes are not in it). A restore asks on the FM-1 first
+(SEL yes, HOME no), is refused while playing (STOP FIRST), and replaces everything.
 
 ## 11. What is not there yet
 
-Projects and voice presets (and names for macros and pages), lane reset rules, and the FX page.
+Single projects over USB, lane reset rules, and the FX page.

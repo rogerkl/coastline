@@ -13,10 +13,28 @@
 #define APP_LOG                          /* the BENCH table over USB-MIDI: tools/fm1_remote.py log */
 void app_log(void (*line)(const char *t));
 
-/* the store: the app's objects (the settings, the four voices and the patch; the eight lanes; the macros), the panel
- * calibration (the platform's) and Bluetooth's address and pairing, and their flash offsets (two 4 KiB sectors each) */
-enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_LANES, OBJ_MACROS, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u, 0xDA000u, 0xD8000u}
+/* the store: the unit's settings, the panel calibration (the platform's), Bluetooth's address and pairing, the voice
+ * presets (two objects of 16), and the eight project slots (two objects each: the project, its lanes; proj/project.h),
+ * and their flash offsets (two 4 KiB sectors each; the slots 0x97000..0xB6FFF) */
+#define APP_NPROJ_OBJ 16u                /* NPROJ x 2 */
+enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_PRESETS0, OBJ_PRESETS1, OBJ_PROJ0, OBJ_NOBJ = OBJ_PROJ0 + APP_NPROJ_OBJ };
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u, 0xDA000u, 0xD8000u, \
+    0x97000u, 0x99000u, 0x9B000u, 0x9D000u, 0x9F000u, 0xA1000u, 0xA3000u, 0xA5000u, \
+    0xA7000u, 0xA9000u, 0xAB000u, 0xAD000u, 0xAF000u, 0xB1000u, 0xB3000u, 0xB5000u}
+
+/* backup and restore over USB (fm1.toml backup = true; fm1-base tools/fm1_backup.py --magic CSTL): the settings, the
+ * presets and every project slot, all or nothing (DESIGN.md decision 22) */
+#define APP_BACKUP_OBJS {OBJ_SETTINGS, OBJ_PRESETS0, OBJ_PRESETS1, \
+    OBJ_PROJ0 + 0, OBJ_PROJ0 + 1, OBJ_PROJ0 + 2, OBJ_PROJ0 + 3, OBJ_PROJ0 + 4, OBJ_PROJ0 + 5, OBJ_PROJ0 + 6, \
+    OBJ_PROJ0 + 7, OBJ_PROJ0 + 8, OBJ_PROJ0 + 9, OBJ_PROJ0 + 10, OBJ_PROJ0 + 11, OBJ_PROJ0 + 12, OBJ_PROJ0 + 13, \
+    OBJ_PROJ0 + 14, OBJ_PROJ0 + 15}
+#define APP_BACKUP_MAGIC 0x4C545343u     /* "CSTL" */
+#define APP_BACKUP_VERSION 1u
+#define APP_BACKUP_WHAT "REPLACES ALL PROJECTS"
+int app_backup_playing(void);            /* 1: no restore now (STOP FIRST) */
+void app_backup_flush(void);             /* a backup starts: the unit's settings saved (projects are saved by hand) */
+void app_backup_hold(int on);            /* no saving while a backup streams */
+void app_backup_restored(void);          /* everything from the flash again */
 
 /* the contract: the platform calls these */
 void app_init(void);                     /* boot: the engine, then the saved settings (or defaults) */

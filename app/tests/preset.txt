@@ -1,0 +1,89 @@
+# COASTLINE, voice presets and voice copy: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/preset.txt app/build/host
+# PRESETS on an EDIT page opens the VOICE PRESETS sheet (vpon; vpsel 0 INIT, 1..32): K1 the preset, K2/K3 the voice's
+# name (vchVK), K4 PATCH; SAVE stores the voice (a used preset asks first; presetNN 0-based), OCT+ loads it into the
+# selected voice (PATCH on: its rows too, its own sources made the new voice's: mVDDas, 1 1.TRI, 19 3.TRI, 28 4.TRI),
+# OCT- or EDIT closes. SAVE held + ALGORITHM on EDIT: the voice copied into the voice turned to.
+wait 600
+# voice 1's LIN FM from its own Triangle (PATCH)
+tap LFO
+turn K1 1
+turn K2 1
+turn K3 1
+expect m001as 1
+tap EDIT
+# voice 1 (BASS) into preset 3
+turn PRESET 1
+expect vpon 1
+expect vpsel 0
+turn K1 3
+expect vpsel 3
+tap SAVE
+wait 100
+expect preset2 1
+expect preset0 0
+wait 300
+shot presets.png
+# into voice 3: PATCH off (its rows stay), then on (1.TRI becomes 3.TRI)
+turn ALGO 2
+expect voice 2
+expect vpon 1
+tap OCT+
+expect v2p5 350
+expect vch20 66
+expect m201as 0
+turn K4 1
+tap OCT+
+expect m201as 19
+expect dirty 1
+# a used preset asks before it is replaced: voice 3 renamed CASS, SAVE once (asked), voice 4 loads the old (BASS)
+turn K3 1
+expect vch20 67
+tap SAVE
+wait 100
+turn ALGO 1
+tap OCT+
+expect vch30 66
+turn ALGO -1
+tap SAVE
+wait 100
+tap SAVE
+wait 100
+turn ALGO 1
+tap OCT+
+expect vch30 67
+expect m301as 28
+# INIT; an empty preset loads nothing
+turn K1 -3
+expect vpsel 0
+tap OCT+
+expect vch30 73
+expect m301as 0
+turn K1 10
+tap OCT+
+expect vch30 73
+# OCT- closes; EDIT closes and keeps the page
+tap OCT-
+expect vpon 0
+turn PRESET 1
+expect vpon 1
+tap EDIT
+expect vpon 0
+expect page 0
+# voice copy: voice 3 into voice 4 (SAVE held, ALGORITHM to 4, release)
+turn ALGO -1
+expect voice 2
+press SAVE
+turn ALGO 1
+release SAVE
+wait 100
+expect voice 2
+expect vch30 67
+expect m301as 28
+expect v3p5 350
+expect proj 0
+# the presets are kept (the working project was not saved)
+reboot
+wait 300
+expect preset2 1
+expect vch20 80

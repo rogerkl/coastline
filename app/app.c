@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* COASTLINE, milestone 5: four voices of the 0-Coast model (dsp/voice.h) played by eight step-sequencer lanes (seq/lane.h:
+/* COASTLINE, milestone 6: four voices of the 0-Coast model (dsp/voice.h) played by eight step-sequencer lanes (seq/lane.h:
  * A and B per voice) on one master clock (seq/clock.h), the keys and MIDI, with the patch matrix (patch/: each input's
  * normal and two cables). The pages: the voice EDIT pages (ui/edit.c), SEQ and LANES (ui/seq.c), LANE (ui/lane.c), the
  * keys and recording (ui/keys.c), PATCH and CABLES (ui/patch.c), HOME's Perform and Macro pages (ui/perform.c,
- * ui/macro.c; macro/: the macros), and GLO with BENCH (ui/glo.c). Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c and
- * announce.c are in scope; the C files of dsp, seq, patch and macro are compiled apart at -O2 (fm1.toml o2). */
+ * ui/macro.c; macro/: the macros), PROJECT and VOICE PRESETS (ui/project.c; proj/: projects, presets, names, copies),
+ * and GLO with BENCH (ui/glo.c). Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c
+ * and announce.c are in scope; the C files of dsp, seq, patch, macro and proj are compiled apart at -O2 (fm1.toml o2). */
 #include "fastmath.h"
 #include "dsp/voice.h"
 #include "dsp/limiter.h"
@@ -16,51 +17,47 @@
 #include "patch/matrix.h"
 #include "patch/eval.h"
 #include "macro/macro.h"
+#include "proj/project.h"
 
 #define NVOICES 4u
 #define NOUT 7u                          /* a voice's output buffers (voice_out_t) */
 #define MAXCH 24u                        /* a lane's changes in a block at most */
 
 /* ------------------------------------------------------------------ settings --- */
-/* until milestone 6's projects: the four panels and the global settings (OBJ_SETTINGS), the eight lanes (OBJ_LANES) */
-#define SET_MAGIC 0x434C3035u            /* "CL05": another magic loads the defaults */
-#define MACROS_MAGIC 0x4D433031u         /* "MC01" */
-#define LANES_MAGIC 0x4C4E3031u          /* "LN01" */
-enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME };
+/* the unit's settings (OBJ_SETTINGS) and the working project (proj/project.h: prj and the lanes, two store objects a
+ * slot; DESIGN.md section 10, decision 20) */
+#define SET_MAGIC 0x434C3036u            /* "CL06": another magic loads the defaults */
+enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ };
 #define MIDI_OFF 16u                     /* settings_t.midi_ch: no channel */
+#define PROJ_NONE 0xFFu                  /* settings_t.proj: no slot (INIT or DEMO loaded) */
 typedef struct {
     uint32_t magic;
-    voice_panel_t panel[NVOICES];
-    float bpm;                           /* the internal clock's tempo, 20..300 */
     uint8_t voice, lane;                 /* the selected voice (ALGORITHM) and lane (0..7: voice x 2 + B) */
     uint8_t last_b[NVOICES];             /* each voice's last lane was its B: ALGORITHM picks it again */
     uint8_t group, page, glo_page, seq_page, lane_page, step_page;   /* GRP_*, and each group's page */
-    uint8_t quality, overdrive, drift, wood, cores;
+    uint8_t quality, cores;
     int8_t octave;                       /* the keys: -2..+2 */
     uint8_t keyboard;                    /* SCL: the keys play on SEQ and LANES too */
-    uint8_t gscale, groot;               /* the global scale (SC_*) and root (0..11) */
     uint8_t clock_src;                   /* CLK_INT, CLK_MIDI */
     uint8_t midi_ch[NVOICES];            /* each voice's MIDI channel, 0..15, MIDI_OFF */
     uint8_t bench_voices, worst;         /* BENCH */
     uint8_t patch_page;                  /* PATCH or CABLES */
     uint8_t home_page;                   /* HOME: 0 Perform, 1..8 MACRO 1..8 */
-    uint8_t vmute;                       /* bit v: voice v muted in the mix (Perform) */
-    uint8_t rsv[3];
-    matrix_t mx;                         /* the patch matrix */
+    uint8_t proj;                        /* the current project slot, 0..NPROJ-1, PROJ_NONE */
+    uint8_t rsv[7];
 } settings_t;
 static settings_t set;
-typedef struct {
-    uint32_t magic;
-    lane_t lane[NLANES];
-} lanes_store_t;
-static lanes_store_t ls;
+static proj_t prj;                       /* the working project */
+static lanes_store_t ls;                 /* its lanes */
 #define lanes (ls.lane)
-static macros_t mc;                      /* the macros (OBJ_MACROS) */
-static uint8_t set_dirty;
+#define mc (prj.mc)                      /* its macros */
+static uint8_t set_dirty;                /* the project changed since it was loaded or saved */
+static uint8_t unit_dirty;               /* the unit's settings changed since they were saved */
 static int two_cores;                    /* the second core took the job at this start */
 
-/* four voices that sound different from the start (a stand-in for presets): a bass; a Lock-tracked Slope an octave
- * up, blended in through Overtone (its B lane in OSC role, following A); a percussive AD; a high pluck */
+/* DEMO, the first start: four voices that sound different (a bass; a Lock-tracked Slope an octave up, blended in
+ * through Overtone (its B lane in OSC role, following A); a percussive AD; a high pluck), each A lane a short pattern in
+ * eighths (8, 5, 7 and 3 steps: they drift against each other) */
 static void voice_defaults(uint32_t v, voice_panel_t *p)
 {
     voice_panel_default(p);
@@ -97,20 +94,20 @@ static void voice_defaults(uint32_t v, voice_panel_t *p)
     }
 }
 
-/* the lanes at the first start: each voice's A lane plays a short pattern in eighths (8, 5, 7 and 3 steps: they drift
- * against each other); the B lanes are empty, voice 2's in OSC role (its Slope tracks its A lane) */
-static void lanes_defaults(void)
+static void demo_project(proj_t *p, lanes_store_t *l)
 {
     static const int8_t P0[8] = {-12, 0, -5, -2, -12, 3, -5, -7}, P1[5] = {7, 10, 12, 15, 10},
                         P2[7] = {12, 19, 15, 24, 17, 22, 14}, P3[3] = {24, 31, 27};
     static const int8_t *const P[NVOICES] = {P0, P1, P2, P3};
     static const uint8_t LEN[NVOICES] = {8, 5, 7, 3};
+    static const char *const NAME[NVOICES] = {"BASS", "LOCK OCTAVE", "PERC", "PLUCK"};
     uint32_t v, i;
-    ls.magic = LANES_MAGIC;
-    for (i = 0; i < NLANES; i++)
-        lane_default(&lanes[i]);
+    proj_init(p, l);
+    name_set(p->name, "DEMO");
     for (v = 0; v < NVOICES; v++) {
-        lane_t *a = &lanes[2 * v];
+        lane_t *a = &l->lane[2 * v];
+        voice_defaults(v, &p->panel[v]);
+        name_set(p->vname[v], NAME[v]);
         a->length = LEN[v];
         a->div = DIV_D2;
         for (i = 0; i < LEN[v]; i++) {
@@ -118,7 +115,7 @@ static void lanes_defaults(void)
             a->step[i].flags = STEP_GATE;
         }
     }
-    lanes[3].role = ROLE_OSC;
+    l->lane[3].role = ROLE_OSC;
 }
 
 static void settings_defaults(void)
@@ -126,64 +123,38 @@ static void settings_defaults(void)
     uint32_t v;
     set.magic = SET_MAGIC;
     for (v = 0; v < NVOICES; v++) {
-        voice_defaults(v, &set.panel[v]);
         set.last_b[v] = 0;
         set.midi_ch[v] = (uint8_t)v;
     }
-    set.bpm = 120.0f;
     set.voice = set.lane = 0;
     set.group = GRP_EDIT;
     set.page = set.glo_page = set.seq_page = set.lane_page = set.step_page = 0;
     set.quality = QUALITY_2X;
-    set.overdrive = 1;
-    set.drift = set.wood = 0;
     set.cores = 1;
     set.octave = 0;
     set.keyboard = 0;
-    set.gscale = SC_CHROMATIC;
-    set.groot = 0;
     set.clock_src = CLK_INT;
     set.bench_voices = NVOICES;
     set.worst = 0;
     set.patch_page = 0;
     set.home_page = 0;
-    set.vmute = 0;
-    matrix_init(&set.mx);                        /* the normals only, as a 0-Coast with no cables */
+    set.proj = 0;                                /* the first start: DEMO, in slot 1 (not saved) */
 }
 
 static int settings_ok(void)
 {
-    uint32_t v, i;
-    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_HOME ||
-        set.home_page > NMPAGES || set.vmute > 0x0Fu ||
-        set.patch_page > 1u || !matrix_ok(&set.mx) ||
+    uint32_t v;
+    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_PROJ ||
+        set.home_page > NMPAGES || set.patch_page > 1u || (set.proj >= NPROJ && set.proj != PROJ_NONE) ||
         set.page >= 6u || set.glo_page > 3u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
-        set.quality >= QUALITY_N || set.drift > 100u || set.wood > 100u || set.cores < 1u || set.cores > 2u ||
-        set.octave < -2 || set.octave > 2 || set.gscale >= SC_N || set.groot > 11u || set.clock_src > CLK_MIDI ||
-        !(set.bpm >= 20.0f && set.bpm <= 300.0f) || set.bench_voices < 1u || set.bench_voices > NVOICES)
+        set.quality >= QUALITY_N || set.cores < 1u || set.cores > 2u || set.octave < -2 || set.octave > 2 ||
+        set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES)
         return 0;
-    for (v = 0; v < NVOICES; v++) {
-        if (set.panel[v].track >= TRACK_N || set.midi_ch[v] > MIDI_OFF)
+    for (v = 0; v < NVOICES; v++)
+        if (set.midi_ch[v] > MIDI_OFF)
             return 0;
-        for (i = 0; i < VP_N; i++)
-            if (!(set.panel[v].f[i] >= -100.0f && set.panel[v].f[i] <= 100.0f))   /* (NaN fails too) */
-                return 0;
-    }
-    return 1;
-}
-
-static int lanes_ok(void)
-{
-    uint32_t i;
-    if (ls.magic != LANES_MAGIC)
-        return 0;
-    for (i = 0; i < NLANES; i++) {
-        const lane_t *l = &lanes[i];
-        if (l->length < 1u || l->length > LANE_STEPS || l->first >= LANE_STEPS || l->div >= DIV_N ||
-            l->dir >= DIR_N || l->swing < 50u || l->swing > 75u || l->scale > SC_N || l->root > 11u ||
-            l->role >= ROLE_N || l->transpose < -24 || l->transpose > 24 || l->octave < -3 || l->octave > 3)
-            return 0;
-    }
+    if (set.group == GRP_PROJ)                   /* (PROJECT is a dialog: the start is on EDIT) */
+        set.group = GRP_EDIT;
     return 1;
 }
 
@@ -248,15 +219,15 @@ static void render_voice(uint32_t v)
     uint32_t pos = 0;
     const float *lin = 0, *bal = 0;
     lane_out_t a;
-    if (eval_audio(&set.mx, v, D_LINFM, &ctx, audio_rows[v][0], block_n))   /* the audio rows, a sample each */
+    if (eval_audio(&prj.mx, v, D_LINFM, &ctx, audio_rows[v][0], block_n))   /* the audio rows, a sample each */
         lin = audio_rows[v][0];
-    if (eval_audio(&set.mx, v, D_BALIN, &ctx, audio_rows[v][1], block_n))
+    if (eval_audio(&prj.mx, v, D_BALIN, &ctx, audio_rows[v][1], block_n))
         bal = audio_rows[v][1];
     if (set.worst)                               /* BENCH: its own Slope (last block's) into Lin FM */
         lin = vbuf[vcur ^ 1u][v][2];
     while (pos < block_n) {                      /* cut where an input may change */
-        uint32_t next = eval_next_cut(&set.mx, v, &ctx, pos, block_n);
-        eval_inputs(&set.mx, v, &lanes[2u * v + 1u], &ctx, pos, &in);
+        uint32_t next = eval_next_cut(&prj.mx, v, &ctx, pos, block_n);
+        eval_inputs(&prj.mx, v, &lanes[2u * v + 1u], &ctx, pos, &in);
         in.linfm_audio = lin ? lin + pos : 0;
         in.balance_audio = bal ? bal + pos : 0;
         voice_render(&voices[v], &block_panel[v], &in, &out, pos, next - pos);
@@ -342,12 +313,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t t0 = plat_ticks24(), v, l, i, us, pct10, on2, sv;
     float gain = (float)master_q12 * (1.0f / 4096.0f), k, gl[NVOICES], gr[NVOICES], dl[NVOICES], dr[NVOICES];
-    int was = clk.running, gs = set.gscale, groot = set.groot;
+    int was = clk.running, gs = prj.gscale, groot = prj.groot;
     if (n > APP_BLOCK)
         n = APP_BLOCK;
     block_n = n;
     clk.source = set.clock_src;
-    clk.bpm = set.bpm;
+    clk.bpm = prj.bpm;
     midi_in(t0);
     if (tr_req && clk.source == CLK_INT) {       /* PLAY (with the internal clock: MIDI's transport is MIDI's) */
         if (tr_req == 1u)
@@ -386,7 +357,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 
     nvoices_now = set.bench_voices;
     for (v = 0; v < NVOICES; v++) {
-        block_panel[v] = set.panel[v];
+        block_panel[v] = prj.panel[v];
         if (set.worst) {                         /* BENCH: an audio-rate Slope into Lin FM and Overtone */
             block_panel[v].track = TRACK_LOCK;
             block_panel[v].f[VP_FALL] = 0.5f;
@@ -396,9 +367,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             block_panel[v].f[VP_LINFM] = 0.6f;
         }
         voices[v].quality = set.quality;
-        voices[v].overdrive = set.overdrive;
-        voices[v].drift_amt = (float)set.drift * 0.01f;
-        voices[v].wood_amt = (float)set.wood * 0.01f;
+        voices[v].overdrive = prj.overdrive;
+        voices[v].drift_amt = (float)prj.drift * 0.01f;
+        voices[v].wood_amt = (float)prj.wood * 0.01f;
     }
     on2 = two_cores && nvoices_now > 2u && plat_cpu2_on() && plat_cpu2_run(cpu2_job, 0);
     for (v = 0; v < (on2 ? 2u : nvoices_now); v++)
@@ -410,7 +381,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
      * voices rarely peak together: the defaults peak at -6 dBFS at full MASTER) */
     k = 0.5f / OSC_V;
     for (v = 0; v < NVOICES; v++) {
-        float lv = v < nvoices_now && !(set.vmute >> v & 1u) ? voices[v].sm.f[VP_LEVEL] : 0.0f;   /* (a mute ramps) */
+        float lv = v < nvoices_now && !(prj.vmute >> v & 1u) ? voices[v].sm.f[VP_LEVEL] : 0.0f;   /* (a mute ramps) */
         float a = (voices[v].sm.f[VP_PAN] + 1.0f) * (FM_PI * 0.25f), tl = lv * fm_cosf(a), tr = lv * fm_sinf(a);
         gl[v] = pan_l[v];
         gr[v] = pan_r[v];
@@ -483,36 +454,142 @@ void app_panic(void)
         ov_note[v] = -1;
     clk_stop(&clk);
     for (v = 0; v < NVOICES; v++)
-        voice_init(&voices[v], &set.panel[v], 1u + v);
+        voice_init(&voices[v], &prj.panel[v], 1u + v);
+}
+
+/* ------------------------------------------------------------------ the store --- */
+/* the voice presets, whole; a project read and checked before it replaces the working one; the slots' names */
+static presets_store_t pre[2] PLAT_POOL;
+static proj_t pbuf PLAT_POOL;
+static lanes_store_t lbuf PLAT_POOL;
+static char slot_name[NPROJ][NAME_LEN];
+static uint8_t slot_used;                        /* bit s: slot s holds a project */
+static uint8_t save_hold;                        /* a backup streams: no saves meanwhile */
+static uint32_t save_us;                         /* the last save took (for the device's number: GLO's debug line) */
+
+static vpreset_t *preset(uint32_t i) { return &pre[(i / PRESETS_PER_OBJ) & 1u].p[i % PRESETS_PER_OBJ]; }
+
+static void presets_load(void)
+{
+    uint32_t i;
+    for (i = 0; i < 2u; i++)
+        if (plat_store_load(OBJ_PRESETS0 + i, &pre[i], sizeof pre[i]) != (int)sizeof pre[i] || !presets_ok(&pre[i]))
+            presets_init(&pre[i]);
+}
+
+static void slots_scan(void)                     /* which slots hold a project, and their names */
+{
+    struct {
+        uint32_t magic;
+        char name[NAME_LEN];
+    } h;
+    uint32_t s, i;
+    slot_used = 0;
+    for (s = 0; s < NPROJ; s++) {
+        if (plat_store_head(OBJ_PROJ0 + 2u * s, &h, sizeof h) != (int)sizeof h || h.magic != PROJ_MAGIC ||
+            !name_ok(h.name))
+            continue;
+        slot_used |= (uint8_t)(1u << s);
+        for (i = 0; i < NAME_LEN; i++)
+            slot_name[s][i] = h.name[i];
+    }
+}
+
+static int proj_read(uint32_t s, proj_t *p, lanes_store_t *l)   /* slot s, whole and sound: 1 */
+{
+    return s < NPROJ && plat_store_load(OBJ_PROJ0 + 2u * s, p, sizeof *p) == (int)sizeof *p && proj_ok(p) &&
+           plat_store_load(OBJ_PROJ0 + 2u * s + 1u, l, sizeof *l) == (int)sizeof *l && lanes_ok(l);
+}
+
+static void proj_take(const proj_t *p, const lanes_store_t *l)  /* the working project replaced between two blocks:
+                                                                 * the panels glide there, the lanes take their new
+                                                                 * steps from the next step */
+{
+    uint32_t f = plat_lock();
+    prj = *p;
+    ls = *l;
+    plat_unlock(f);
+    set_dirty = 0;
+}
+
+static int settings_save(void)
+{
+    if (save_hold || plat_store_save(OBJ_SETTINGS, &set, sizeof set) != 0)
+        return 0;
+    unit_dirty = 0;
+    return 1;
+}
+
+static int proj_write(uint32_t s)                /* the working project into slot s, and the unit's settings */
+{
+    uint32_t t0 = plat_ticks24(), i;
+    int ok;
+    if (save_hold || s >= NPROJ)
+        return 0;
+    prj.magic = PROJ_MAGIC;
+    ls.magic = LANES_MAGIC;
+    ok = plat_store_save(OBJ_PROJ0 + 2u * s, &prj, sizeof prj) == 0 &&
+         plat_store_save(OBJ_PROJ0 + 2u * s + 1u, &ls, sizeof ls) == 0;
+    save_us = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
+    if (!ok)
+        return 0;
+    slot_used |= (uint8_t)(1u << s);
+    for (i = 0; i < NAME_LEN; i++)
+        slot_name[s][i] = prj.name[i];
+    set_dirty = 0;
+    set.proj = (uint8_t)s;
+    return settings_save();
+}
+
+static int presets_write(uint32_t i)             /* the object that holds preset i */
+{
+    uint32_t o = (i / PRESETS_PER_OBJ) & 1u, t0 = plat_ticks24();
+    int ok = !save_hold && plat_store_save(OBJ_PRESETS0 + o, &pre[o], sizeof pre[o]) == 0;
+    save_us = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
+    return ok;
+}
+
+static void load_all(void)                       /* the settings, the presets, the slots and the current project */
+{
+    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || !settings_ok())
+        settings_defaults();
+    presets_load();
+    slots_scan();
+    if (!proj_read(set.proj, &pbuf, &lbuf))      /* (none, empty or damaged: DEMO) */
+        demo_project(&pbuf, &lbuf);
+}
+
+/* backup and restore over USB (app.h, fm1-base device/backup.c) */
+int app_backup_playing(void) { return clk.running; }
+void app_backup_flush(void)
+{
+    if (unit_dirty)
+        settings_save();
+}
+void app_backup_hold(int on) { save_hold = (uint8_t)(on != 0); }
+void app_backup_restored(void)
+{
+    load_all();
+    proj_take(&pbuf, &lbuf);
+    unit_dirty = 0;
 }
 
 void app_init(void)
 {
     uint32_t v;
-    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || !settings_ok())
-        settings_defaults();
-    if (plat_store_load(OBJ_LANES, &ls, sizeof ls) != (int)sizeof ls || !lanes_ok())
-        lanes_defaults();
-    if (plat_store_load(OBJ_MACROS, &mc, sizeof mc) != (int)sizeof mc || mc.magic != MACROS_MAGIC || !macros_ok(&mc)) {
-        macros_init(&mc);
-        mc.magic = MACROS_MAGIC;
-    }
+    load_all();
+    prj = pbuf;
+    ls = lbuf;
     for (v = 0; v < NVOICES; v++)
-        voice_init(&voices[v], &set.panel[v], 1u + v);
+        voice_init(&voices[v], &prj.panel[v], 1u + v);
     for (v = 0; v < NLANES; v++)
         lane_run_init(&lrun[v], 0x9E3779B9u * (v + 1u));
-    clk_init(&clk, set.bpm);
+    clk_init(&clk, prj.bpm);
     clk.source = set.clock_src;
     if (clk.source == CLK_INT)
         clk_start(&clk);                         /* it plays from the start */
     if (set.cores == 2u && plat_cpu2_set(1) == 0)   /* (only now, at power-on, may it start) */
         two_cores = 1;
-}
-
-static int save_all(void)
-{
-    return plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0 && plat_store_save(OBJ_LANES, &ls, sizeof ls) == 0 &&
-           plat_store_save(OBJ_MACROS, &mc, sizeof mc) == 0;
 }
 
 #include "ui/common.c"
@@ -524,6 +601,7 @@ static int save_all(void)
 #include "ui/patch.c"
 #include "ui/perform.c"
 #include "ui/macro.c"
+#include "ui/project.c"
 
 /* a screen reader that starts listening (or asks) hears where it is */
 static void speak(void)
@@ -536,6 +614,8 @@ static void speak(void)
             text_cat(t, GLO_TABS[set.glo_page]);
         } else if (set.group == GRP_HOME) {
             text_cat(t, HOME_TABS[set.home_page]);
+        } else if (set.group == GRP_PROJ) {
+            text_cat(t, "PROJECT");
         } else if (set.group == GRP_PATCH) {
             text_cat(t, V[set.voice]);
             text_cat(t, set.patch_page ? "CABLES" : "PATCH");
@@ -546,7 +626,7 @@ static void speak(void)
             text_cat(t, set.group == GRP_SEQ ? SEQ_TABS[set.seq_page] : LANE_TABS[set.lane_page]);
         } else {
             text_cat(t, V[set.voice]);
-            text_cat(t, PAGE_NAME[set.page]);
+            text_cat(t, vp.on ? "VOICE PRESETS" : PAGE_NAME[set.page]);
         }
         ann_say(t, 0, ANN_NOW);
     }
@@ -579,19 +659,16 @@ static void input(void)
             } else if (k == B_PLAY) {
                 tr_req = clk.running ? 2u : 1u;
             } else if (k == B_SAVE) {
-                if (save_all()) {
-                    set_dirty = 0;
-                    app_say("SAVED", "");
-                } else {
-                    app_say("SAVE", "FAILED");
-                }
+                save_press();                    /* (acts on release: ui/project.c) */
             } else if (k == B_LFO) {
                 patch_button();
             } else if (k == B_HOME) {
                 home_used = 0;                   /* (acts on release: ui/perform.c) */
             } else if (k == B_OCTDN || k == B_OCTUP) {
                 oct_used &= (uint8_t)~(k == B_OCTUP ? 2u : 1u);
-                if (k == B_OCTUP && offer_take())        /* (the OSC offer, ui/edit.c) */
+                if (project_oct(k))                      /* (PROJECT, the VOICE PRESETS sheet: ui/project.c) */
+                    oct_used |= 3u;
+                else if (k == B_OCTUP && offer_take())   /* (the OSC offer, ui/edit.c) */
                     oct_used |= 2u;
                 else if (k == B_OCTDN && sheet_remove())  /* (the MACRO EDIT sheet, ui/macro.c) */
                     oct_used |= 1u;
@@ -606,6 +683,8 @@ static void input(void)
                 scl_release();
             else if (k == B_HOME && !home_used)
                 home_button();
+            else if (k == B_SAVE)
+                save_release();
             else if ((k == B_SEQ || k == B_ARP) && !(kb.mod_used & (k == B_SEQ ? 1u : 2u)))   /* (no modifier: the page) */
                 k == B_SEQ ? seq_button() : lane_button();
             else if ((k == B_OCTDN || k == B_OCTUP) && !(oct_used & (k == B_OCTUP ? 2u : 1u)))
@@ -620,9 +699,13 @@ static void input(void)
         ui.redraw = 1;
         if (k == EN_ALGO) {                      /* the voice, on every page; its lane follows */
             int32_t v = clamp((int32_t)set.voice + e, 0, NVOICES - 1);
-            if (v != set.voice)
+            if (save_algo(e))                    /* (SAVE held on EDIT: a voice copy's target) */
+                ;
+            else if (v != set.voice)
                 select_voice((uint32_t)v);
         } else if (sheet_turn(k, e)) {           /* the MACRO EDIT sheet while a slot key is held */
+            ;
+        } else if (presets_turn(k, e)) {         /* the VOICE PRESETS sheet (PRESETS on EDIT) */
             ;
         } else if (set.group == GRP_EDIT && ((btn >> B_OCTUP) & 1u) && k >= EN_K1 && k <= EN_K4) {
             patch_from_here(k);                  /* OCT+ held + a knob: that input's row in PATCH */
@@ -639,6 +722,8 @@ static void input(void)
             patch_turn(k, e);
         } else if (set.group == GRP_HOME) {
             home_turn(k, e);
+        } else if (set.group == GRP_PROJ) {
+            project_turn(k, e);
         } else if (set.group == GRP_EDIT) {
             edit_turn(k, e);
         }
@@ -662,6 +747,7 @@ void app_frame(void)
     static uint32_t last_seq;
     input();
     speak();
+    save_poll();                                 /* a save waiting for "SAVING" to be drawn (ui/project.c) */
     bench_step();
     rec_poll();                                  /* MIDI notes to record (ui/keys.c) */
     if (ui.msg_until && now >= ui.msg_until) {
@@ -685,8 +771,14 @@ void app_frame(void)
             draw_patch();
         else if (set.group == GRP_HOME)
             draw_home();
+        else if (set.group == GRP_PROJ)
+            draw_project();
+        else if (vp.on)
+            draw_presets();
         else
             draw_edit();
+        if (pend.what)
+            pend.drawn = 1;
     }
 }
 

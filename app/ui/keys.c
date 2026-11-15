@@ -129,7 +129,7 @@ static void scl_release(void)
     if (kb.scl_turned)
         return;
     set.keyboard = (uint8_t)!set.keyboard;
-    set_dirty = 1;
+    unit_dirty = 1;
     app_say("KEYBOARD", set.keyboard ? "ON" : "OFF");
 }
 
@@ -137,17 +137,17 @@ static void scl_turn(uint32_t enc, int32_t e)    /* SCL held: the global scale a
 {
     char t[24];
     if (enc == EN_K1)
-        set.gscale = (uint8_t)clamp((int32_t)set.gscale + e, 0, SC_N - 1);
+        prj.gscale = (uint8_t)clamp((int32_t)prj.gscale + e, 0, SC_N - 1);
     else if (enc == EN_K2)
-        set.groot = (uint8_t)(((int32_t)set.groot + e % 12 + 12) % 12);
+        prj.groot = (uint8_t)(((int32_t)prj.groot + e % 12 + 12) % 12);
     else
         return;
     kb.scl_turned = 1;
     set_dirty = 1;
     t[0] = 0;
-    text_cat(t, note_name(set.groot));
+    text_cat(t, note_name(prj.groot));
     text_cat(t, " ");
-    text_cat(t, scale_name(set.gscale));
+    text_cat(t, scale_name(prj.gscale));
     app_say("SCALE", t);
 }
 
@@ -170,7 +170,7 @@ static void keys_octave(uint32_t b)              /* OCT-/OCT+ (on release): the 
         char t[8];
         release_keys();
         set.octave = (int8_t)o;
-        set_dirty = 1;
+        unit_dirty = 1;
         fixed_text(o, 0, 1, t);
         app_say("OCTAVE", t);
     }
@@ -189,7 +189,9 @@ static void keys_input(uint32_t btn, uint32_t keys)
         if ((keys & bit) && !(ui.keys & bit)) {  /* down */
             ui.redraw = 1;
             kb.mod_used |= (uint8_t)(((btn >> B_SEQ) & 1u) | ((btn >> B_ARP) & 1u) << 1);
-            if (home) {                          /* HOME pages: mutes, and the macro slots (ui/macro.c) */
+            if (b >= 0 && ((btn >> B_SAVE) & 1u) && save_black(b)) {   /* SAVE held: a lane copy (ui/project.c) */
+                ;
+            } else if (home) {                   /* HOME pages: mutes, and the macro slots (ui/macro.c) */
                 home_key_down(k, w, btn);
             } else if (((btn >> B_ARP) & 1u) && w >= 0) {   /* ARP + white key: the lane ends there */
                 char t[8];
@@ -233,7 +235,7 @@ static void keys_input(uint32_t btn, uint32_t keys)
 static void keys_lights(uint32_t btn)
 {
     uint32_t lit = btn, dim_keys = 0, lit_keys = ui.keys, i;
-    lit |= set_dirty ? 1u << B_SAVE : 0u;
+    lit |= set_dirty || unit_dirty || set.group == GRP_PROJ ? 1u << B_SAVE : 0u;
     lit |= clk.running ? 1u << B_PLAY : 0u;
     lit |= kb.rec ? 1u << B_REC : 0u;
     lit |= set.keyboard ? 1u << B_SEL : 0u;
@@ -262,7 +264,7 @@ static void keys_lights(uint32_t btn)
             if (!lanes[i].mute)
                 dim_keys |= 1u << WHITE_K[i];
         for (i = 0; i < NVOICES; i++)
-            if (!(set.vmute >> i & 1u))
+            if (!(prj.vmute >> i & 1u))
                 dim_keys |= 1u << WHITE_K[8 + i];
     }
     plat_lights(lit, lit_keys, ~lit & ((1u << NB) - 1u), dim_keys, 1);

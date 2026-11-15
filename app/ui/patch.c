@@ -41,7 +41,7 @@ static void patch_button(void)                   /* LFO: PATCH; again, CABLES; a
     }
     {
         uint16_t list[MX_VOICES * NDST * 2];
-        int n = matrix_list(&set.mx, list, (int)(sizeof list / sizeof list[0]));
+        int n = matrix_list(&prj.mx, list, (int)(sizeof list / sizeof list[0]));
         if (n > 0 && pt.csel < n) {
             uint16_t c = list[pt.csel];
             select_voice(c >> 8);
@@ -104,7 +104,7 @@ static void patch_from_here(uint32_t enc)
 static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+: the cable off and on */
 {
     if (set.patch_page == 0u) {
-        row_t *r = &set.mx.r[set.voice][pt.row];
+        row_t *r = &prj.mx.r[set.voice][pt.row];
         cable_t *c = pt.slot ? &r->c[pt.slot - 1u] : 0;
         if (b == B_OCTDN) {
             if (c && c->src != SRC_NONE) {
@@ -122,10 +122,10 @@ static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+:
         }
     } else if (b == B_OCTUP) {
         uint16_t list[MX_VOICES * NDST * 2];
-        int n = matrix_list(&set.mx, list, (int)(sizeof list / sizeof list[0]));
+        int n = matrix_list(&prj.mx, list, (int)(sizeof list / sizeof list[0]));
         if (pt.csel < n) {
             uint16_t c = list[pt.csel];
-            set.mx.r[c >> 8][(c >> 1) & 0x7Fu].c[c & 1u].on ^= 1u;
+            prj.mx.r[c >> 8][(c >> 1) & 0x7Fu].c[c & 1u].on ^= 1u;
             set_dirty = 1;
         }
     }
@@ -135,21 +135,21 @@ static void patch_turn(uint32_t enc, int32_t e)
 {
     if (set.patch_page == 1u) {                  /* CABLES */
         uint16_t list[MX_VOICES * NDST * 2];
-        int n = matrix_list(&set.mx, list, (int)(sizeof list / sizeof list[0]));
+        int n = matrix_list(&prj.mx, list, (int)(sizeof list / sizeof list[0]));
         if (n == 0)
             return;
         if (enc == EN_SELECT || enc == EN_K1) {
             pt.csel = (uint16_t)clamp((int32_t)pt.csel + e, 0, n - 1);
         } else if (enc == EN_K4 && pt.csel < n) {
             uint16_t c = list[pt.csel];
-            cable_t *cb = &set.mx.r[c >> 8][(c >> 1) & 0x7Fu].c[c & 1u];
+            cable_t *cb = &prj.mx.r[c >> 8][(c >> 1) & 0x7Fu].c[c & 1u];
             cb->amt = (int8_t)clamp(cb->amt + accel(e), -100, 100);
             set_dirty = 1;
         }
         return;
     }
     {
-        row_t *r = &set.mx.r[set.voice][pt.row];
+        row_t *r = &prj.mx.r[set.voice][pt.row];
         cable_t *c = pt.slot ? &r->c[pt.slot - 1u] : 0;
         int audio = dst_kind(pt.row) == DK_AUDIO;
         switch (enc) {
@@ -165,7 +165,7 @@ static void patch_turn(uint32_t enc, int32_t e)
         case EN_PRESET:
             if (!c)
                 return;
-            matrix_set_src(&set.mx, set.voice, pt.row, pt.slot - 1,
+            matrix_set_src(&prj.mx, set.voice, pt.row, pt.slot - 1,
                            enc == EN_K3 ? src_pick(c->src, e, audio) : src_group_jump(c->src, e, audio));
             if (c->src == SRC_NONE) {
                 c->amt = 0;
@@ -227,14 +227,14 @@ static void draw_patch_rows(void)
     cv_text(160, 0, &FONT_T, "B", C_DIM);
     for (i = 0; i < PATCH_ROWS && pt.top + i < NDST; i++) {
         uint32_t d = pt.top + i, s;
-        const row_t *r = &set.mx.r[set.voice][d];
+        const row_t *r = &prj.mx.r[set.voice][d];
         int32_t y = 14 + (int32_t)i * 14, sel = d == pt.row;
         if (sel)
             cv_rect(0, y - 1, 240, 14, C_LINE);
         cv_text(4, y, &FONT_T, dst_name((int)d), sel ? C_WHITE : C_GRAY);
         if (dst_kind((int)d) == DK_GATE)
             gate_icon(54, y + 1, C_GRAY);
-        if (matrix_loop(&set.mx, (int)set.voice, (int)d))
+        if (matrix_loop(&prj.mx, (int)set.voice, (int)d))
             cv_text(54, y, &FONT_T, "@", C_AMB);
         if (dst_normal((int)d)) {                /* N: lit when on */
             cv_rect(66, y + 2, 9, 9, r->n ? vc : C_LINE);
@@ -253,7 +253,7 @@ static void draw_patch_rows(void)
     cv_blit(0, 22);
     cv_begin(240, 74, C_BLACK);                  /* the selected slot, in words */
     {
-        const row_t *r = &set.mx.r[set.voice][pt.row];
+        const row_t *r = &prj.mx.r[set.voice][pt.row];
         t[0] = 0;
         text_cat(t, dst_name(pt.row));
         text_cat(t, pt.slot == 0u ? "  N " : pt.slot == 1u ? "  A " : "  B ");
@@ -267,7 +267,7 @@ static void draw_patch_rows(void)
                 text_cat(t, " OFF");
         }
         cv_text(6, 2, &FONT_XS, t, C_WHITE);
-        if (matrix_loop(&set.mx, (int)set.voice, pt.row))
+        if (matrix_loop(&prj.mx, (int)set.voice, pt.row))
             cv_text(6, 20, &FONT_T, "@ A LOOP: ONE BLOCK LATE, AS EVERY VOICE'S OUTPUT", C_AMB);
         cv_text(6, 36, &FONT_T, "K1 ROW  K2 SLOT  K3 SOURCE  K4 AMOUNT", C_GRAY);
         cv_text(6, 50, &FONT_T, "PRESETS GROUP  OCT- CLEAR  OCT+ OFF/ON", C_DIM);
@@ -278,7 +278,7 @@ static void draw_patch_rows(void)
 static void draw_cables(void)
 {
     uint16_t list[MX_VOICES * NDST * 2];
-    int n = matrix_list(&set.mx, list, (int)(sizeof list / sizeof list[0])), i;
+    int n = matrix_list(&prj.mx, list, (int)(sizeof list / sizeof list[0])), i;
     char t[32], u[16];
     if (pt.csel >= n && n > 0)
         pt.csel = (uint16_t)(n - 1);
@@ -298,7 +298,7 @@ static void draw_cables(void)
         if (idx < n) {
             uint16_t c = list[idx];
             uint32_t v = c >> 8, d = (c >> 1) & 0x7Fu, s = c & 1u;
-            const cable_t *cb = &set.mx.r[v][d].c[s];
+            const cable_t *cb = &prj.mx.r[v][d].c[s];
             int sel = idx == pt.csel;
             if (sel)
                 cv_rect(0, y, 240, 16, C_LINE);
