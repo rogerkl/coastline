@@ -165,24 +165,74 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
     cv_blit(0, 0);
 }
 
-/* a knob: an arc of 270 degrees from 7:30 to 4:30, lit to f (0..1; bipolar: from 12:00), its name and value under it */
+/* a pixel of colour c blended over the canvas at coverage a (0..1), as gfx.c's text does (its canvas, unity build) */
+static inline void px_blend(int32_t x, int32_t y, uint16_t c, float a)
+{
+    uint32_t i, bg, k;
+    y += cv_oy;
+    if (a <= 0.004f || (uint32_t)x >= cv_w || y < cv_y0 || y >= cv_y1)
+        return;
+    i = (uint32_t)y * cv_w + (uint32_t)x;
+    if (a >= 0.996f) {
+        cv_px[i] = swap16(c);
+        return;
+    }
+    bg = swap16(cv_px[i]);
+    k = (uint32_t)(a * 256.0f);
+    cv_px[i] = swap16(((((uint32_t)c >> 11) * k + (bg >> 11) * (256u - k)) >> 8) << 11 |
+                      (((((uint32_t)c >> 5) & 63u) * k + ((bg >> 5) & 63u) * (256u - k)) >> 8) << 5 |
+                      ((((uint32_t)c & 31u) * k + (bg & 31u) * (256u - k)) >> 8));
+}
+
+static float atan2_(float y, float x)            /* -pi..pi (a minimax polynomial: under 1e-5 rad off) */
+{
+    float ax = fm_fabsf(x), ay = fm_fabsf(y), a, s, r;
+    if (ax == 0.0f && ay == 0.0f)
+        return 0.0f;
+    a = ax < ay ? ax / ay : ay / ax;
+    s = a * a;
+    r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
+    if (ay > ax)
+        r = 1.57079637f - r;
+    if (x < 0.0f)
+        r = 3.14159274f - r;
+    return y < 0.0f ? -r : r;
+}
+
+static inline float cov(float x) { return x <= 0.0f ? 0.0f : x >= 1.0f ? 1.0f : x; }
+
+/* a knob: an arc of 270 degrees from 7:30 to 4:30, 3 px wide, lit to f (0..1; bipolar: from 12:00), its name and value
+ * under it. Drawn a pixel at a time, each by how much of it the ring and the arc cover (smooth edges and ends) */
 static void draw_knob_r(int32_t cx, int32_t cy, int32_t r, float f, int bipolar, uint16_t c, const char *name,
                         const char *value)
 {
-    const float a0 = -0.75f * FM_PI, span = 1.5f * FM_PI;
-    float av = a0 + span * clampf(f, 0.0f, 1.0f), from = bipolar ? 0.0f : a0;
-    int32_t s, d;
-    for (s = 0; s < 27; s++) {                   /* the track, then the value over it */
-        float t0 = a0 + span * (float)s / 27.0f, t1 = a0 + span * (float)(s + 1) / 27.0f;
-        float lo = fm_minf(from, av), hi = fm_maxf(from, av);
-        uint16_t col = (t1 > lo + 0.01f && t0 < hi - 0.01f) ? c : C_LINE;
-        for (d = 0; d < 3; d++) {
-            float rr = (float)(r - d);
-            cv_line(cx + roundi(rr * fm_sinf(t0)), cy - roundi(rr * fm_cosf(t0)), cx + roundi(rr * fm_sinf(t1)),
-                    cy - roundi(rr * fm_cosf(t1)), col);
+    const float a0 = -0.75f * FM_PI, a1 = 0.75f * FM_PI, ro = (float)r + 0.5f, ri = (float)r - 2.5f;
+    float av = a0 + (a1 - a0) * clampf(f, 0.0f, 1.0f), from = bipolar ? 0.0f : a0;
+    float lo = fm_minf(from, av), hi = fm_maxf(from, av), dx0, dy0;
+    int32_t x, y, o2 = (r + 2) * (r + 2), i2 = (r - 4) * (r - 4);
+    for (y = -r - 1; y <= r + 1; y++)
+        for (x = -r - 1; x <= r + 1; x++) {
+            int32_t d2 = x * x + y * y;
+            float d, cr, t;
+            if (d2 > o2 || d2 < i2)
+                continue;
+            d = fm_sqrtf((float)d2);
+            cr = cov(ro - d + 0.5f) * cov(d - ri + 0.5f);   /* across the ring */
+            if (cr <= 0.0f)
+                continue;
+            t = atan2_((float)x, (float)-y);     /* clockwise from 12:00 */
+            px_blend(cx + x, cy + y, C_LINE, cr * cov((t - a0) * d + 0.5f) * cov((a1 - t) * d + 0.5f));   /* the track */
+            if (hi - lo > 0.001f)                /* the value, over it */
+                px_blend(cx + x, cy + y, c, cr * cov((t - lo) * d + 0.5f) * cov((hi - t) * d + 0.5f));
         }
-    }
-    cv_rect(cx + roundi((float)(r - 6) * fm_sinf(av)) - 1, cy - roundi((float)(r - 6) * fm_cosf(av)) - 1, 3, 3, C_WHITE);
+    dx0 = (float)(r - 6) * fm_sinf(av);          /* the pointer: a small round dot */
+    dy0 = -(float)(r - 6) * fm_cosf(av);
+    for (y = -3; y <= 3; y++)
+        for (x = -3; x <= 3; x++) {
+            int32_t px = (int32_t)fm_floorf(dx0 + 0.5f) + x, py = (int32_t)fm_floorf(dy0 + 0.5f) + y;
+            float ex = (float)px - dx0, ey = (float)py - dy0;
+            px_blend(cx + px, cy + py, C_WHITE, cov(1.9f - fm_sqrtf(ex * ex + ey * ey) + 0.5f));
+        }
     cv_text(cx - text_w(&FONT_T, name) / 2, cy + r + 4, &FONT_T, name, C_GRAY);
     cv_text(cx - text_w(&FONT_XS, value) / 2, cy + r + 16, &FONT_XS, value, C_WHITE);
 }
