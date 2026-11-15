@@ -1,7 +1,7 @@
-# COASTLINE milestone 2, GLO and BENCH: ./build.sh --host, then
+# COASTLINE, GLO's pages: ./build.sh --host, then
 #   app/build/host/coastline_host app/tests/glo.txt app/build/host
-# GLO's knobs (quality, Lin FM overdrive, drift, woodiness); woodiness leaves a tail after the notes stop; BENCH's
-# settings, and AUTO through every quality with 1..4 voices, then the settings as they were.
+# GLOBAL's knobs (quality, Lin FM overdrive, drift, woodiness, which leaves a tail after the notes stop); CLOCK (BPM,
+# MIDI clock in: start, tempo, stop); MIDI (each voice's channel); BENCH and AUTO, then the settings as they were.
 wait 600
 tap GLO
 expect group 1
@@ -13,7 +13,7 @@ turn K2 -1
 expect overdrive 0
 turn K3 10
 expect drift 10
-# woodiness: with it at 100 %, sound goes on after the patterns stop; at 0, it doesn't
+# woodiness: at 100 % sound goes on after the lanes stop; at 0, it doesn't
 turn K4 100 5
 expect wood 100
 tap PLAY
@@ -31,9 +31,134 @@ peakreset
 wait 100
 expect peak_db_max -90
 tap PLAY
-# BENCH: GLO again
+# CLOCK: BPM, then MIDI clock in (start, 48 ticks at about 119 BPM, stop)
 tap GLO
 expect page 1
+turn K1 -20
+expect bpm 1000
+turn K1 20
+expect bpm 1200
+turn K2 1
+expect clock_src 1
+midi FA
+wait 20
+expect playing 1
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+midi F8
+wait 19
+expect bpm >1120
+expect bpm <1260
+shot glo-clock.png
+midi FC
+wait 30
+expect playing 0
+turn K2 -1
+expect clock_src 0
+tap PLAY
+# MIDI: voice 1 on channel 2, voice 4 off
+tap GLO
+expect page 2
+turn K1 1
+expect ch0 1
+turn K4 13
+expect ch3 16
+shot glo-midi.png
+# BENCH
+tap GLO
+expect page 3
 turn K2 -2
 expect bench_voices 2
 turn K3 1
@@ -52,8 +177,7 @@ expect quality 1
 expect bench_voices 2
 expect worst 1
 shot bench-auto.png
-# SELECT back to GLO; EDIT leaves
-turn SELECT -1
+turn SELECT -3
 expect page 0
 tap EDIT
 expect group 0

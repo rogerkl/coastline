@@ -71,10 +71,10 @@ int main(void)
         run(&s, &p, N, trig_once);
         top = first(e, 11, N, is_low);            /* EOC low: the fall begins */
         end = first(y, top, N, is_zero);
-        CHECK(top > 0 && fabs((double)(top - 11) / (double)FS / tr - 1.0) < 0.01, "rise %.4f s, expected %.4f",
-              (double)(top - 11) / (double)FS, tr);
-        CHECK(end > 0 && fabs((double)(end - top) / (double)FS / tf - 1.0) < 0.01, "fall %.4f s, expected %.4f",
-              (double)(end - top) / (double)FS, tf);
+        CHECK(top > 0 && fabs((double)(top - 11) / (double)COAST_FS / tr - 1.0) < 0.01, "rise %.4f s, expected %.4f",
+              (double)(top - 11) / (double)COAST_FS, tr);
+        CHECK(end > 0 && fabs((double)(end - top) / (double)COAST_FS / tf - 1.0) < 0.01, "fall %.4f s, expected %.4f",
+              (double)(end - top) / (double)COAST_FS, tf);
         CHECK(first(e, end, N, is_low) < 0, "EOC low after the fall ended");
         CHECK(peak_abs(y, N) > 7.9 && peak_abs(y, N) < 8.05, "peak %.3f V, expected 8", peak_abs(y, N));
     }
@@ -90,7 +90,7 @@ int main(void)
     fresh(&s);
     trig2_at = 100;                               /* (the rise takes 0.0063 s = 279 samples) */
     run(&s, &p, N, trig_twice);
-    CHECK(fabs((double)(first(e, 11, N, is_low) - 11) / (double)FS / (double)slope_stage_time(0.3f) - 1.0) < 0.01,
+    CHECK(fabs((double)(first(e, 11, N, is_low) - 11) / (double)COAST_FS / (double)slope_stage_time(0.3f) - 1.0) < 0.01,
           "a trigger during the rise changed it");
     /* a trigger while falling: the rise again from where it is, no jump */
     fresh(&s);
@@ -121,7 +121,7 @@ int main(void)
         CHECK(ex > lin * 1.2, "expo (%.2f Hz) should be faster than linear (%.2f Hz)", ex, lin);
     }
     {
-        long tr = (long)(slope_stage_time(0.5f) * FS), mid = 11 + tr / 2;
+        long tr = (long)(slope_stage_time(0.5f) * COAST_FS), mid = 11 + tr / 2;
         fresh(&s);
         p = (set_t){0.5f, 0.5f, 1.0f, 0.0f, TRACK_OFF, 0};
         p.rise = 0.5f;

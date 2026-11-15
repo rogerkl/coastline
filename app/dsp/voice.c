@@ -239,7 +239,7 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     int silent;
     if (n == 0)
         return;
-    g = 1.0f - fm_expf(-(float)n * (1.0f / (GLIDE_S * FS)));
+    g = 1.0f - fm_expf(-(float)n * (1.0f / (GLIDE_S * COAST_FS)));
     for (i = 0; i < VP_N; i++)
         v->sm.f[i] += (target->f[i] - v->sm.f[i]) * g;
     v->sm.cycle = target->cycle;
@@ -252,16 +252,16 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     }
     g0 = v->glide_v;
     if (b->f[VP_GLIDE] > 0.001f)
-        v->glide_v += (in->voct - v->glide_v) * (1.0f - fm_expf(-(float)n / (voice_glide_time(b->f[VP_GLIDE]) * FS)));
+        v->glide_v += (in->voct - v->glide_v) * (1.0f - fm_expf(-(float)n / (voice_glide_time(b->f[VP_GLIDE]) * COAST_FS)));
     else
         v->glide_v = in->voct;
     d0 = v->drift_2 * v->drift_amt * DRIFT_CENTS;
     if (v->drift_amt > 0.0f) {                    /* heading somewhere new every 1/DRIFT_HZ s or so, smoothed twice */
-        float sm = 1.0f - fm_expf(-(float)n * (FM_TWO_PI * DRIFT_HZ / FS));
+        float sm = 1.0f - fm_expf(-(float)n * (FM_TWO_PI * DRIFT_HZ / COAST_FS));
         v->drift_left -= (int32_t)n;
         if (v->drift_left <= 0) {
             v->drift_t = (float)(rnd_next(&v->drift_rnd) >> 8) * (2.0f / 16777216.0f) - 1.0f;
-            v->drift_left = (int32_t)(FS / DRIFT_HZ * (0.5f + (float)(rnd_next(&v->drift_rnd) >> 8) *
+            v->drift_left = (int32_t)(COAST_FS / DRIFT_HZ * (0.5f + (float)(rnd_next(&v->drift_rnd) >> 8) *
                                                              (1.0f / 16777216.0f)));
         }
         v->drift_1 += (v->drift_t - v->drift_1) * sm;
@@ -273,8 +273,8 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     /* woodiness: per LPG_STEP, opening and closing */
     k.wood_rise = k.wood_fall = 0.0f;
     if (v->wood_amt > 0.0f) {
-        k.wood_rise = 1.0f - fm_expf(-(float)LPG_STEP / (WOOD_T_RISE * FS));
-        k.wood_fall = 1.0f - fm_expf(-(float)LPG_STEP / (v->wood_amt * WOOD_T_MAX * FS));
+        k.wood_rise = 1.0f - fm_expf(-(float)LPG_STEP / (WOOD_T_RISE * COAST_FS));
+        k.wood_fall = 1.0f - fm_expf(-(float)LPG_STEP / (v->wood_amt * WOOD_T_MAX * COAST_FS));
     }
 
     /* Overtone's partials: only those its knob's range this call needs (k is linear in both knobs: the ends) */
@@ -285,6 +285,9 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     k.need_even = kmax > OVT_ODD_END;
 
     slope_control(&v->slope, b->f[VP_RISE], b->f[VP_FALL], b->f[VP_SLOPE_RESP], b->track, in->slope_time);
+    if (in->sync >= GATE_ON && !v->sync_hi)
+        slope_sync(&v->slope);
+    v->sync_hi = in->sync >= GATE_ON;
     slope_gate(&v->slope, in->trig, b->cycle || in->cycle >= GATE_ON || b->track != TRACK_OFF);
     contour_control(&v->con, b->f[VP_ONSET], b->f[VP_SUSTAIN], b->f[VP_DECAY], b->f[VP_CONTOUR_RESP], in->decay_cv);
     contour_gate(&v->con, in->gate);

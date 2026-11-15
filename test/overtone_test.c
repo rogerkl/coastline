@@ -7,7 +7,7 @@
 #include "overtone.h"
 #include "multiply.h"
 
-#define PER 400L                       /* the oscillator's period in samples: f0 = FS / 400, about 110 Hz */
+#define PER 400L                       /* the oscillator's period in samples: f0 = COAST_FS / 400, about 110 Hz */
 #define N (PER * 100L)
 static float y[N];
 
@@ -26,7 +26,7 @@ static void run(float k, double ratio, float m)
 
 int main(void)
 {
-    double f0 = (double)FS / (double)PER, h1, h2, h3, harm, other;
+    double f0 = (double)COAST_FS / (double)PER, h1, h2, h3, harm, other;
     int h;
 
     run(0.0f, 0.0, -1.0f);                        /* odd */

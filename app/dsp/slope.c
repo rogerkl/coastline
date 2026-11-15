@@ -46,8 +46,17 @@ void slope_control(slope_t *s, float rise, float fall, float resp, int track, fl
         tr = slope_stage_time(rise) * sc;
         tf = slope_stage_time(fall) * sc;
     }
-    s->dpr = 1.0f / (fm_maxf(tr, T_TINY) * FS);
-    s->dpf = 1.0f / (fm_maxf(tf, T_TINY) * FS);
+    s->dpr = 1.0f / (fm_maxf(tr, T_TINY) * COAST_FS);
+    s->dpf = 1.0f / (fm_maxf(tf, T_TINY) * COAST_FS);
+}
+
+void slope_sync(slope_t *s)
+{
+    float y = slope_value(s), before = slope_rate(s);
+    s->stage = SLOPE_RISE;
+    s->p = 0.0f;
+    /* at the previous sample (d = 1): the step down to 0 V (its polyBLEP's half there) and the corner into the rise */
+    s->prev += -y * 0.5f + (slope_rate(s) - before) * (1.0f / 6.0f);
 }
 
 void slope_gate(slope_t *s, float trig, int cycle)

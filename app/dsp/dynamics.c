@@ -7,7 +7,7 @@ static void coefs(float c, float *a1, float *a2, float *a3, float *gain)
 {
     float fc, g;
     c = clampf(c, 0.0f, 1.0f);
-    fc = fm_minf(LPG_FC_MIN * fm_powf(LPG_FC_SPAN, c), 0.45f * FS);
+    fc = fm_minf(LPG_FC_MIN * fm_powf(LPG_FC_SPAN, c), 0.45f * COAST_FS);
     g = fm_tanf(FM_PI * fc * INV_FS);
     *a1 = 1.0f / (1.0f + g * (g + 2.0f));   /* k = 1 / Q = 2: no resonance */
     *a2 = g * *a1;

@@ -39,7 +39,7 @@ static long first_at(const float *x, long from, float level, int up)   /* first 
     return -1;
 }
 
-static double secs(long a, long b) { return (double)(b - a) / (double)FS; }
+static double secs(long a, long b) { return (double)(b - a) / (double)COAST_FS; }
 
 int main(void)
 {
@@ -48,7 +48,7 @@ int main(void)
 
     /* ADSR, linear: Onset, Decay to 4 V (half the range: half the Decay time), hold, release */
     gate_on = 100;
-    gate_off = 100 + (long)(1.0 * FS);
+    gate_off = 100 + (long)(1.0 * COAST_FS);
     run(0.3f, 0.5f, 0.4f, 0.0f, 0.0f);
     top = first_at(e, gate_on, 4.0f, 1);
     CHECK(fabs(secs(gate_on, top) / to - 1.0) < 0.02, "onset %.4f s, expected %.4f", secs(gate_on, top), to);
@@ -73,7 +73,7 @@ int main(void)
     CHECK(fabs(secs(top, zero) / td - 1.0) < 0.02, "AD: decay %.4f s, expected %.4f", secs(top, zero), td);
 
     /* ASR (Sustain at the top): stays at 8 V while held, EON high */
-    gate_off = 100 + (long)(1.0 * FS);
+    gate_off = 100 + (long)(1.0 * COAST_FS);
     run(0.3f, 1.0f, 0.4f, 0.0f, 0.0f);
     CHECK(fabs((double)y[gate_off - 1] - 8.0) < 0.01 && e[gate_off - 1] > 1.0f, "ASR: %.3f V at the gate's end",
           (double)y[gate_off - 1]);
@@ -101,7 +101,7 @@ int main(void)
 
     /* a new gate while decaying: the Onset again from where it is, no jump */
     gate_off = gate_on + 44;
-    gate2_on = gate_on + (long)((to + td * 0.5) * FS);
+    gate2_on = gate_on + (long)((to + td * 0.5) * COAST_FS);
     gate2_off = gate2_on + 44;
     run(0.3f, 0.0f, 0.4f, 0.0f, 0.0f);
     {
@@ -111,7 +111,7 @@ int main(void)
                 jumps++;
         CHECK(jumps == 0 && y[gate2_on] > 3.0f && y[gate2_on] < 5.0f, "retrigger at %.2f V: %ld jumps",
               (double)y[gate2_on], jumps);
-        CHECK(first_at(e, gate2_on, 4.0f, 1) - gate2_on < (long)(to * FS * 0.6), "retrigger: the Onset from half way");
+        CHECK(first_at(e, gate2_on, 4.0f, 1) - gate2_on < (long)(to * COAST_FS * 0.6), "retrigger: the Onset from half way");
     }
     return done("contour");
 }

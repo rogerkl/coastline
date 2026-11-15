@@ -7,6 +7,7 @@
  * from its BENCH page). Built and run by test/run.sh */
 #include "test.h"
 #include "voice.h"
+#include "route.h"
 
 #define N 131072L
 static float tri[N], sq[N], sl[N], eoc[N], con[N], eon[N], dyn[N];
@@ -115,8 +116,8 @@ int main(void)
         for (pos = 0; pos < N - 256 && t63 < 0.0; pos += 256) {
             voice_render(&v, &p, &in, &OUT, (uint32_t)pos, 256);
             if (v.glide_v >= 0.632f)
-                t63 = prev_t + (0.632 - prev_v) / ((double)v.glide_v - prev_v) * 256.0 / (double)FS;
-            prev_t = (double)(pos + 256) / (double)FS;
+                t63 = prev_t + (0.632 - prev_v) / ((double)v.glide_v - prev_v) * 256.0 / (double)COAST_FS;
+            prev_t = (double)(pos + 256) / (double)COAST_FS;
             prev_v = (double)v.glide_v;
         }
         CHECK(fabs(t63 / tau - 1.0) < 0.05, "Glide: 63 %% at %.4f s, time constant %.4f s", t63, tau);
@@ -186,11 +187,11 @@ int main(void)
                 if (fabs((double)dyn[i]) > 0.005)
                     quiet = i;                    /* the last sample above -60 dB (of 5 V) */
             printf("voice: woodiness %d%%: sound %.1f ms after the Contour ends\n", w * 100,
-                   1000.0 * (double)(quiet - end) / (double)FS);
+                   1000.0 * (double)(quiet - end) / (double)COAST_FS);
             if (w == 0)
-                CHECK(quiet - end < 220, "woodiness off: %.1f ms of tail", 1000.0 * (double)(quiet - end) / (double)FS);
+                CHECK(quiet - end < 220, "woodiness off: %.1f ms of tail", 1000.0 * (double)(quiet - end) / (double)COAST_FS);
             else
-                CHECK(quiet - end > 4400, "woodiness 100 %%: only %.1f ms of tail", 1000.0 * (double)(quiet - end) / (double)FS);
+                CHECK(quiet - end > 4400, "woodiness 100 %%: only %.1f ms of tail", 1000.0 * (double)(quiet - end) / (double)COAST_FS);
         }
     }
 
@@ -231,6 +232,60 @@ int main(void)
         CHECK(skipped > 100, "the silent voice skipped only %ld calls", skipped);
         CHECK(diff == 0, "skipping changed the oscillator, Slope or Contour at %ld samples", diff);
         CHECK(worst <= worst2 * 1.1, "waking: a step of %.3f V (never skipping: %.3f V)", worst, worst2);
+    }
+
+    /* Slope's sync (lane B's gate in OSC role): the rise again from 0 V, as a Slope started then would be */
+    {
+        static float vs[64L * 500];
+        voice_t w;
+        double worst = 0.0;
+        long pos, at = 64L * 300;
+        voice_panel_default(&p);
+        p.track = TRACK_LOCK;
+        p.f[VP_RISE] = 0.5f;
+        p.f[VP_FALL] = 0.5f;
+        voice_init(&v, &p, 1u);
+        memset(&in, 0, sizeof in);
+        for (pos = 0; pos < at + 64L * 200; pos += 64) {
+            in.sync = pos == at ? 8.0f : 0.0f;
+            voice_render(&v, &p, &in, &OUT, (uint32_t)pos, 64);
+        }
+        memcpy(vs, sl, sizeof(float) * (size_t)(at + 64L * 200));    /* v's Slope */
+        voice_init(&w, &p, 1u);
+        in.sync = 0.0f;
+        for (pos = at; pos < at + 64L * 200; pos += 64)
+            voice_render(&w, &p, &in, &OUT, (uint32_t)pos, 64);
+        for (pos = at + 2; pos < at + 64L * 200; pos++)
+            if (fabs((double)(vs[pos] - sl[pos])) > worst)
+                worst = fabs((double)(vs[pos] - sl[pos]));
+        CHECK(worst < 1e-3, "after a sync, Slope strays %.2e V from one started then", worst);
+        CHECK(vs[at + 1] < 0.5f, "sync: %.2f V just after it", (double)vs[at + 1]);
+    }
+
+    /* lanes into the voice: lane B in OSC role with FOLLOW A, Slope in Lock sounds A's note plus B's interval; without
+     * FOLLOW A, B's own note */
+    {
+        lane_out_t a = {0.5f, 8.0f, 0.0f, 0}, b = {7.0f / 12.0f, 0.0f, 0.0f, 0};
+        lane_t lb;
+        int f;
+        lane_default(&lb);
+        lb.role = ROLE_OSC;
+        for (f = 1; f >= 0; f--) {
+            double c, want = f ? 0.5 + 7.0 / 12.0 : 7.0 / 12.0;
+            lb.follow = (uint8_t)f;
+            voice_panel_default(&p);
+            p.track = TRACK_LOCK;
+            p.f[VP_FALL] = 0.5f;
+            voice_init(&v, &p, 1u);
+            memset(&in, 0, sizeof in);
+            lanes_to_voice(&a, &b, &lb, &in);
+            render(&v, &p, &in, 0, 88236, 0);
+            c = cents(freq_zc(sl + 4410, 88236 - 4410, 4.0), note_hz(want));
+            CHECK(fabs(c) < 1.0, "OSC role, FOLLOW A %s: %.3f cents off", f ? "on" : "off", c);
+        }
+        lb.role = ROLE_TRIG;
+        lanes_to_voice(&a, &b, &lb, &in);
+        CHECK(in.slope_time == 0.0f && in.sync == 0.0f && in.voct == 0.5f && in.gate == 8.0f, "TRIG role's normals");
     }
 
     /* aliasing and cost per quality: a 2.5 kHz drone through Multiply (all Overtone path), and the worst case */
@@ -282,7 +337,7 @@ int main(void)
                 voice_render(&v, &p, &in, &OUT, (uint32_t)pos, 256);
                 memcpy(prev, sl + pos, sizeof prev);
             }
-            cost[q] = (now_s() - t0) / ((double)N / (double)FS);
+            cost[q] = (now_s() - t0) / ((double)N / (double)COAST_FS);
             CHECK(all_finite(dyn, N) && peak_abs(dyn, N) < 5.5, "worst case, quality %d: peak %.2f V", q, peak_abs(dyn, N));
         }
         printf("voice: quality  aliasing (2.5 kHz, Multiply 1.0 / 0.5)  host time per second of sound\n");

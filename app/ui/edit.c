@@ -165,17 +165,28 @@ static void env_button(void)                     /* ENV: SLOPE, again CONTOUR, a
     set.group = GRP_EDIT;
 }
 
-static void edit_press(uint32_t b)
+/* MODE to CAL or LOCK while the voice's B lane is not in OSC role: OCT+ in the next 4 s puts it there (DESIGN.md
+ * section 5: "turning Track on also offers to set the Lane B role to OSC in one step") */
+static uint32_t offer_until;
+static uint8_t offer_lane;
+static void offer_osc(uint32_t v)
 {
-    if (b == B_OCTDN || b == B_OCTUP) {          /* the keys' octave */
-        int32_t o = clamp(set.octave + (b == B_OCTUP ? 1 : -1), -2, 2);
-        char t[8];
-        key_note = -1;                           /* a key held across the change would not find its note off */
-        set.octave = (int8_t)o;
-        set_dirty = 1;
-        fixed_text(o, 0, 1, t);
-        app_say("OCTAVE", t);
-    }
+    static const char *const LB[NVOICES] = {"1B TO OSC", "2B TO OSC", "3B TO OSC", "4B TO OSC"};
+    if (lanes[2u * v + 1u].role == ROLE_OSC)
+        return;
+    offer_lane = (uint8_t)(2u * v + 1u);
+    app_say("OCT+:", LB[v]);
+    offer_until = ui.msg_until = plat_ms() + 4000u;
+}
+static int offer_take(void)
+{
+    if (!offer_until || plat_ms() >= offer_until)
+        return 0;
+    offer_until = 0;
+    lanes[offer_lane].role = ROLE_OSC;
+    set_dirty = 1;
+    app_say("LANE B", "OSC");
+    return 1;
 }
 
 static void edit_turn(uint32_t enc, int32_t e)
@@ -188,6 +199,8 @@ static void edit_turn(uint32_t enc, int32_t e)
             return;
         knob_turn(&set.panel[set.voice], k, e);
         set_dirty = 1;
+        if (k->idx == K_MODE && mode_of(&set.panel[set.voice]) >= MODE_CAL)
+            offer_osc(set.voice);
     }
 }
 

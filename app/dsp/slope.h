@@ -34,6 +34,8 @@ typedef struct {
 void slope_control(slope_t *s, float rise, float fall, float resp, int track, float vtime);
 /* the trigger input's level (V) and whether it cycles; a rising edge (or Cycle turned on while idle) starts the rise */
 void slope_gate(slope_t *s, float trig, int cycle);
+/* a phase reset (hard sync: lane B's gate in OSC role): the rise again from 0 V, the step band-limited */
+void slope_sync(slope_t *s);
 /* for the screen: Cal's offset from the note in cents; Lock's interval in semitones */
 float slope_cal_cents(float rise, float fall, float resp);
 int slope_lock_interval(float fall);

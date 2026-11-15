@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Roger Klaveness */
+/* The host simulator's checks (host/plat_host.c "expect"; app.h APP_HOST_EXPECT). Part of app.c, host builds only.
+ *   vNpM      voice N's panel parameter M (dsp/voice.h VP_*) x 1000        vNmode   its Slope MODE (0..3)
+ *   noteN     what voice N sounds (MIDI number, -1 none)
+ *   lNx       lane N's setting x: len first div dir swing scale root trans oct role follow mute; lNnow its step
+ *   lNsSSf    lane N's step SS (two digits) field f: n note, g flags, l length, p probability, m MOD, r ratchet
+ *   and voice, lane, group, page, quality, overdrive, drift, wood, cores, playing, octave, keyboard, rec, gscale,
+ *   groot, bpm (x 10, as measured), clock_src, chN (voice N's MIDI channel), bench_voices, worst, dirty, auto,
+ *   auto_have */
+
+static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
+{
+    static const char *const F[] = {"len", "first", "div", "dir", "swing", "scale", "root", "trans", "oct", "role",
+                                    "follow", "mute", "now"};
+    const int v[] = {l->length, l->first, l->div, l->dir, l->swing, l->scale, l->root, l->transpose, l->octave,
+                     l->role, l->follow, l->mute, lane_now(l, r)};
+    uint32_t i;
+    for (i = 0; i < sizeof F / sizeof F[0]; i++)
+        if (!strcmp(f, F[i])) {
+            *got = v[i];
+            return 1;
+        }
+    if (f[0] == 's' && f[1] >= '0' && f[1] <= '9' && f[2] >= '0' && f[2] <= '9') {
+        const step_t *s = &l->step[((f[1] - '0') * 10 + (f[2] - '0')) % LANE_STEPS];
+        switch (f[3]) {
+        case 'n': *got = s->note; return 1;
+        case 'g': *got = s->flags; return 1;
+        case 'l': *got = s->len; return 1;
+        case 'p': *got = s->prob; return 1;
+        case 'm': *got = s->mod; return 1;
+        case 'r': *got = s->ratchet; return 1;
+        default: return 0;
+        }
+    }
+    return 0;
+}
+
+int app_expect(const char *what, int *got)
+{
+    int n = what[1] - '0';
+    if (what[0] == 'v' && n >= 0 && n < (int)NVOICES && what[2] == 'p') {
+        *got = (int)roundi(set.panel[n].f[atoi(what + 3) % VP_N] * 1000.0f);
+        return 1;
+    }
+    if (what[0] == 'v' && n >= 0 && n < (int)NVOICES && !strcmp(what + 2, "mode")) {
+        *got = mode_of(&set.panel[n]);
+        return 1;
+    }
+    if (what[0] == 'l' && n >= 0 && n < (int)NLANES && what[2])
+        return lane_field(&lanes[n], &lrun[n], what + 2, got);
+    if (!strncmp(what, "note", 4) && what[4] >= '0' && what[4] <= '3') {
+        *got = now_note[what[4] - '0'];
+        return 1;
+    }
+    if (!strncmp(what, "ch", 2) && what[2] >= '0' && what[2] <= '3') {
+        *got = set.midi_ch[what[2] - '0'];
+        return 1;
+    }
+    {
+        static const char *const K[] = {"voice", "lane", "group", "quality", "overdrive", "drift", "wood", "cores",
+                                        "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
+                                        "bench_voices", "worst", "dirty", "auto", "auto_have"};
+        const int V[] = {set.voice, set.lane, set.group, set.quality, set.overdrive, set.drift, set.wood, set.cores,
+                         clk.running, set.octave, set.keyboard, kb.rec, set.gscale, set.groot, set.clock_src,
+                         set.bench_voices, set.worst, set_dirty, bench.on, bench.have};
+        uint32_t i;
+        for (i = 0; i < sizeof K / sizeof K[0]; i++)
+            if (!strcmp(what, K[i])) {
+                *got = V[i];
+                return 1;
+            }
+    }
+    if (!strcmp(what, "page")) {
+        *got = set.group == GRP_GLO ? set.glo_page : set.group == GRP_SEQ ? set.seq_page :
+               set.group == GRP_LANE ? set.lane_page : set.page;
+        return 1;
+    }
+    if (!strcmp(what, "bpm")) {
+        *got = (int)roundi(clk_bpm_now(&clk) * 10.0f);
+        return 1;
+    }
+    return 0;
+}

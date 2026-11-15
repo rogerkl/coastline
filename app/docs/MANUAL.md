@@ -3,9 +3,10 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight independent step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-**This is a development build (milestone 2).** It has the four voices and their EDIT pages, the GLO page, and a BENCH
-page that measures what the voices cost. Four hard-coded patterns play the voices until the lanes arrive (milestone
-3). The matrix, the Perform and Macro pages and saving projects come in later milestones (DESIGN.md, CLAUDE.md).
+**This is a development build (milestone 3).** It has the four voices and their EDIT pages, the eight lanes with the
+SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, and GLO with a BENCH page that
+measures what the voices cost. The patch matrix, the Perform and Macro pages and saving projects come in later
+milestones (DESIGN.md, CLAUDE.md).
 
 ![The OSC page of voice 1: the tabs, two periods of the Triangle at C2, and the PITCH, FINE and LIN FM knobs](img/screen-osc.png "OSC")
 
@@ -15,11 +16,13 @@ page that measures what the voices cost. Four hard-coded patterns play the voice
 
 1. Install
 2. The voices
-3. The EDIT pages
-4. GLO and BENCH
-5. Playing it
-6. Saving
-7. What is not there yet
+3. The lanes
+4. The EDIT pages
+5. SEQ, LANES and LANE
+6. The keys, SCL and REC
+7. GLO
+8. Saving
+9. What is not there yet
 
 ---
 
@@ -40,10 +43,11 @@ Decay).
 
 What is wired inside each voice, as on the 0-Coast:
 
-- Its pattern's (or the keys') pitch goes to the oscillator, the gate to Contour. Glide smooths the pitch.
+- Lane A's pitch goes to the oscillator, its gate to Contour. Glide smooths the pitch.
+- Lane B reaches Slope by its role (section 3).
 - Slope modulates Multiply (through MULT CV) and is blended into the sound at the top of OVERTONE.
 - Contour opens Dynamics. The Triangle is the fundamental side of Balance.
-- The clock is Random's clock.
+- The clock (16ths) is Random's clock.
 
 Signals are modelled in volts, as on the hardware: Triangle and Square ±5 V, Slope and Contour 0–8 V.
 
@@ -54,18 +58,39 @@ low-pass gate's curve.
 The four voices start with different sounds: a bass (voice 1), a tracked Slope an octave up in the overtones (2), a
 percussive AD (3) and a high pluck (4).
 
-## 3. The EDIT pages
+## 3. The lanes
+
+Each voice has two lanes, **A** and **B** (1A, 1B … 4B): eight in all. A lane is a sequence of up to 64 steps that runs
+on its own: its own length, division, direction and swing, so lanes of different lengths drift against each other
+(polymeter). They all run from one clock, so they meet again exactly.
+
+- **Lane A** plays the voice: its notes are the pitch, its gates open Contour.
+- **Lane B** reaches Slope by its **ROLE**:
+  - **TRIG**: its gates trigger Slope.
+  - **OSC**: Slope follows pitch. With **FOLLOW A** on (the default), Slope tracks lane A's note plus B's note as an
+    interval (C3 is unison, so an empty B lane just tracks the voice). Off, B's own notes. B's gates reset Slope's
+    phase (hard sync).
+  - **FREE**: nothing (for the patch matrix, later).
+
+A step has a gate, a note, a length (5–100 % of the step, or **TIE**: held into the next step, no new attack), a
+probability, a ratchet (1–4 repeats in the step) and a **MOD** value (0–100 %, a modulation source later). A step is a
+16th note at ×1; divisions go from ×4 (64ths) to /16 (whole notes), with triplets. A lane's CV moves only on a step
+that plays. Notes are quantised to the lane's scale (or the global one), then transposed and shifted by octaves.
+
+At the first start, each A lane plays a short pattern in eighths (8, 5, 7 and 3 steps). The B lanes are empty; 2B is
+in OSC role, so voice 2's Slope tracks its melody.
+
+## 4. The EDIT pages
 
 Press **EDIT**. The top bar shows the voice in its colour and the six pages; the middle a graph; the bottom the four
 knobs K1–K4.
 
 | Control | Does |
 | --- | --- |
-| ALGORITHM | Picks the voice (1–4); the page stays |
+| ALGORITHM | Picks the voice (1–4); its lane follows (the A or B used last) |
 | EDIT again, or SELECT | The next (or previous) page |
 | ENV | Goes to SLOPE; again, CONTOUR; again, SLOPE |
 | K1–K4 | The page's four controls. Turned fast, they move 3 or 8 times as far a detent |
-| OCT− / OCT+ | Shift the keys an octave (−2 to +2) |
 
 | Page | K1 | K2 | K3 | K4 | Graph |
 | --- | --- | --- | --- | --- | --- |
@@ -80,66 +105,101 @@ knobs K1–K4.
 
 ### Slope's MODE
 
-- **ONE-SHOT**: Slope is an envelope (no trigger reaches it in this build).
+- **ONE-SHOT**: Slope is an envelope, triggered by lane B (TRIG role).
 - **CYCLE**: an LFO. RISE and FALL are times.
-- **CAL**: as the 0-Coast after its calibration. Slope sounds the note exactly when RISE is at its minimum, FALL at
-  50 % and RESPONSE linear. Moving them detunes it, and FALL reads how far off it is, in cents (about a cent a
-  detent).
+- **CAL**: as the 0-Coast after its calibration. Slope sounds the note on its Time input (lane B in OSC role) exactly
+  when RISE is at its minimum, FALL at 50 % and RESPONSE linear. Moving them detunes it, and FALL reads how far off it
+  is, in cents (about a cent a detent).
 - **LOCK**: Slope always sounds the note. RISE sets its shape, from a falling saw through a triangle to a rising
   ramp. FALL sets an interval from −24 to +24 semitones, a semitone a detent. RESPONSE only bends the shape.
 
-In CAL and LOCK Slope follows the voice's note. Turn OVERTONE towards the top to hear it in the sound.
+Turning MODE to CAL or LOCK while the voice's B lane is not in OSC role offers it: press **OCT+** within 4 seconds.
+Turn OVERTONE towards the top to hear a tracked Slope in the sound.
 
-![The CONTOUR page: Onset, Decay to Sustain, the hold and the release](img/screen-contour.png "CONTOUR")
+## 5. SEQ, LANES and LANE
 
-## 4. GLO and BENCH
+### SEQ
 
-Press **GLO** for the global settings, and **GLO** again (or SELECT) for BENCH.
+Press **SEQ**: the selected lane's steps, 16 at a time, as a small piano roll. Each gated step is a bar at its note's
+height (dimmer when it may not play); a tie joins it to the next; ratchets show as ticks; MOD is a bar underneath; the
+playhead's column is lit; dots mark steps past the lane's end.
 
-![The GLO page: the CPU line, and QUALITY, OVERDRIVE, DRIFT and WOODINESS](img/screen-glo.png "GLO")
+![SEQ: lane 1A's eight steps as a piano roll](img/screen-seq.png "SEQ")
 
-The top line is the debug line: **CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of
-a block's time), **XRUN** (blocks that came too late since power-on). Under it, how long the last block took, in
-microseconds, the mean and the cores in use.
-
-| GLO | Does |
+| Control | Does |
 | --- | --- |
-| K1 QUALITY | Alias control for all voices: NONE, ADAA, 2X (the default), 4X |
-| K2 OVERDRIVE | On: LIN FM above 80 % overdrives the FM, and the pitch stops tracking |
-| K3 DRIFT | Each voice's pitch wanders a little, slowly, on its own (up to ±6 cents at 100 %) |
-| K4 WOODINESS | Dynamics closes slowly, like a vactrol low-pass gate: a tail of up to about a second at 100 % |
+| White key, tapped | The step's gate on or off |
+| White key, held | K1 NOTE (in the lane's scale), K2 LENGTH (5–100 %, then TIE), K3 PROBABILITY, K4 RATCHET, PRESETS MOD. Hold two to set both |
+| Black keys 1–8 | The lane: 1A, 1B, 2A … 4B |
+| SELECT | The page of 16 (up to 4) |
+| SEQ again | LANES |
 
-| BENCH | Does |
-| --- | --- |
-| K1 QUALITY | As on GLO |
-| K2 VOICES | How many voices are rendered (1–4), to see what each costs |
-| K3 WORST CASE | An audio-rate Slope into Lin FM and Overtone, Multiply at the top, on every voice |
-| K4 CORES | 1 or 2. With 2, voices 3 and 4 run on the second core. It takes effect at the next start (SAVE first) |
-| OCT+ | **AUTO**: every quality with 1 to 4 voices, worst case on, 2 seconds each (about 40 seconds) |
+![SEQ with a step held: its note, length, probability, ratchet and MOD](img/screen-seq-held.png "A step held")
 
-AUTO fills the table at the bottom: peak and mean % of a block, quality down, voices across. The same table goes out
-over USB: `python3 fm1-base/tools/fm1_remote.py log`.
+### LANES
+
+Eight rows, one a lane: its cycle as a bar (as long as the lane takes, so lanes of different lengths show it), its
+moving playhead, and its division. **White keys 1–8** mute and unmute the lanes; **black keys 1–8** pick one.
+
+![LANES: the eight lanes' cycles and playheads](img/screen-lanes.png "LANES")
+
+### LANE
+
+Press **ARP** for the selected lane's settings; ARP again (or SELECT) for the next page.
+
+| Page | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| TIME | LENGTH (1–64) | FIRST step | DIVISION (×4 … /16, triplets) | DIRECTION (forward, reverse, ping-pong, random, drunk) |
+| PITCH | SCALE (GLOBAL, or one of 13) | ROOT | TRANSPOSE (±24) | OCTAVE (±3) |
+| MORE | SWING (50–75 %) | ROLE (B lanes) | FOLLOW A (OSC role) | – |
+
+Shortcuts: **ARP held + a white key** ends the lane at that step. **SEQ, ARP or SCL held + a black key** picks a lane
+from any page. Held this way, SEQ and ARP don't change the page.
+
+![LANE's MORE page for lane 2B: swing, role OSC, FOLLOW A](img/screen-lane.png "LANE")
+
+## 6. The keys, SCL and REC
+
+- On the EDIT, LANE and GLO pages the keys **play the selected lane**: a held key takes over its pitch and gate (the
+  lane runs on underneath). OCT− / OCT+ shift the keys an octave.
+- On SEQ and LANES the white keys are steps and mutes. **SCL** (tapped) turns **keyboard mode** on (lit), so they play
+  there too; tap again for off.
+- **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them).
+- **REC** arms recording (lit). Notes from the keys, or MIDI on the voice's channel (into its A lane), are written into
+  the lane:
+  - while playing, on the nearest step, with the gate as long as the note was held;
+  - while stopped (step record), at the cursor (shown on SEQ), which then moves on. PRESETS moves the cursor, for a
+    rest.
+- **PLAY** starts the lanes from the start, or stops them.
+
+## 7. GLO
+
+Press **GLO**; GLO again (or SELECT) for the next page. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
+**CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of a block's time), **XRUN** (blocks
+that came too late since power-on), then the last block's render time and the cores in use.
+
+| Page | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
+| CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | – | – |
+| MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
+| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them | CORES (1 or 2, from the next start: SAVE first) |
+
+![GLO's CLOCK page following MIDI clock](img/screen-clock.png "CLOCK")
+
+On BENCH, **OCT+** runs **AUTO**: every quality with 1 to 4 voices, worst case on, 2 seconds each (about 40 seconds).
+It fills a table (peak and mean % of a block) that also goes out over USB: `python3 fm1-base/tools/fm1_remote.py log`.
 
 How the qualities compare on the host (one voice at 2.5 kHz, Multiply at the top / at half): NONE −17 / −18 dB of
 aliasing, ADAA −30 / −39 dB, 2X −54 / −65 dB, 4X −67 / −85 dB, at about 1, 1.1, 2 and 3.5 times the cost of NONE. A
 silent voice costs much less: it skips everything after its oscillator.
 
-## 5. Playing it
+## 8. Saving
 
-- **PLAY** starts and stops the four patterns. They step together, in eighths at 120 BPM, but are 8, 5, 7 and 3
-  steps long, so they drift against each other.
-- **PLAY held + white keys 1–4** turn a voice's pattern off and on (PLAY then leaves the transport alone).
-- The **keys** play the selected voice (the last key pressed wins) and take over its pattern while held.
-- **MIDI** notes on any channel, from USB, the TRS jack or Bluetooth, play the selected voice the same way.
-- **MASTER** sets the volume. Each voice at full level peaks at about −6 dBFS; a soft clipper keeps the four together
-  under full scale.
+**SAVE** keeps the four voices, the eight lanes and every setting. SAVE is lit while something has changed since the
+last save. (Projects and voice presets come in milestone 6.)
 
-## 6. Saving
+## 9. What is not there yet
 
-**SAVE** keeps all four voices, the GLO and BENCH settings, the keys' octave and which patterns play. SAVE is lit
-while something has changed since the last save. (Projects and voice presets come in milestone 6.)
-
-## 7. What is not there yet
-
-The lanes and the clock, the patch matrix, the Perform and Macro pages, projects and presets, MIDI channels 1–4 for
-voices 1–4, and the FX page.
+The patch matrix (and with it the lanes' MOD and FREE role), the Perform and Macro pages, projects and presets, lane
+reset rules, and the FX page.

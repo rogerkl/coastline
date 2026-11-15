@@ -1,0 +1,72 @@
+# COASTLINE, the keys, SCL and REC: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/keys.txt app/build/host
+# Outside SEQ and LANES the keys play the selected lane; SCL turns keyboard mode on so they play on SEQ too; SCL held
+# sets the global scale and root; REC step records while stopped (PRESETS skips a step) and live records while playing;
+# MIDI channels play their voices.
+wait 600
+# EDIT: the keys play lane 1A
+key 0 down
+wait 30
+expect note0 53
+key 0 up
+wait 30
+# SEQ: the white keys are steps until SCL turns keyboard mode on
+tap SEQ
+tap SEL
+expect keyboard 1
+key 2 down
+wait 30
+expect note0 55
+key 2 up
+# SCL held: K1 the global scale, K2 its root (no keyboard toggle)
+press SEL
+turn K1 1
+turn K2 2
+release SEL
+expect gscale 1
+expect groot 2
+expect keyboard 1
+turn K1 -1 
+# step record (stopped): keys write from the cursor; PRESETS skips a step
+tap PLAY
+wait 30
+expect playing 0
+tap REC
+expect rec 1
+shot keys-rec.png
+key 0 down
+wait 30
+key 0 up
+key 2 down
+wait 30
+key 2 up
+turn PRESET 1
+key 4 down
+wait 30
+key 4 up
+expect l0s00n 53
+expect l0s01n 55
+expect l0s03n 57
+tap REC
+expect rec 0
+# live record: armed, then PLAY; a key early in the first step (a tap takes 80 ms; the step 250 ms), held half a step,
+# lands on step 1 with that length
+tap REC
+tap PLAY
+wait 10
+key 26 down
+wait 125
+key 26 up
+tap REC
+expect l0s00n 79
+expect l0s00l >35
+expect l0s00l <65
+# MIDI channel 3 plays voice 3 (the lanes stopped)
+tap PLAY
+wait 30
+midi 92 40 64
+wait 30
+expect note2 64
+midi 82 40 00
+wait 30
+expect note2 -1

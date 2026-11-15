@@ -1,13 +1,17 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* GLO: global settings, and BENCH (GLO again, or SELECT).
- *   GLO: the CPU debug line (CLAUDE.md); K1 QUALITY (alias control), K2 Lin FM OVERDRIVE, K3 DRIFT, K4 WOODINESS.
+/* GLO: global settings over four pages (GLO again, or SELECT, for the next):
+ *   GLOBAL: the CPU debug line (CLAUDE.md); K1 QUALITY (alias control), K2 Lin FM OVERDRIVE, K3 DRIFT, K4 WOODINESS.
+ *   CLOCK: K1 BPM (the internal clock), K2 SOURCE (INT, or MIDI clock in: tempo and transport from MIDI).
+ *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them, K4 cores (from the next start, SAVE first).
  *          OCT+ runs AUTO: every quality with 1..4 voices, worst case on, 2 s each, into a table (also over USB:
  *          tools/fm1_remote.py log).
  * Part of app.c (the unity build). */
 
-static const char *const GLO_TABS[2] = {"GLOBAL", "BENCH"};
+#define GLO_PAGES 4u
+enum { GP_GLOBAL, GP_CLOCK, GP_MIDI, GP_BENCH };
+static const char *const GLO_TABS[GLO_PAGES] = {"GLOBAL", "CLOCK", "MIDI", "BENCH"};
 static const char *const QUALITY_NAME[QUALITY_N] = {"NONE", "ADAA", "2X", "4X"};
 
 /* AUTO: every quality with 1..4 voices, the worst case on, 0.4 s to settle and 2 s measured each */
@@ -15,7 +19,7 @@ static struct {
     uint8_t on, q, c, measuring, have;
     uint32_t t;
     uint16_t peak10[QUALITY_N][NVOICES], avg10[QUALITY_N][NVOICES];
-    uint8_t keep_quality, keep_voices, keep_worst, keep_playing;
+    uint8_t keep_quality, keep_voices, keep_worst, keep_running;
 } bench;
 
 static void bench_apply(void)
@@ -34,16 +38,18 @@ static void bench_toggle(void)
         set.quality = bench.keep_quality;
         set.bench_voices = bench.keep_voices;
         set.worst = bench.keep_worst;
-        set.playing = bench.keep_playing;
+        if (!bench.keep_running)
+            tr_req = 2;
         app_say("AUTO", "STOPPED");
         return;
     }
     bench.keep_quality = set.quality;
     bench.keep_voices = set.bench_voices;
     bench.keep_worst = set.worst;
-    bench.keep_playing = set.playing;
+    bench.keep_running = clk.running;
     set.worst = 1;
-    set.playing = 1;
+    if (!clk.running)
+        tr_req = 1;
     bench.on = 1;
     bench.have = 0;
     bench.q = 0;
@@ -113,48 +119,69 @@ void app_log(void (*line)(const char *t))       /* the table over USB-MIDI (tool
 }
 
 /* ------------------------------------------------------------------- input --- */
-static void glo_button(void)                     /* GLO: the global page; again, BENCH */
+static void glo_button(void)                     /* GLO: the global pages; again, the next */
 {
     if (set.group != GRP_GLO)
         set.group = GRP_GLO;
     else
-        set.glo_page ^= 1u;
+        set.glo_page = (uint8_t)((set.glo_page + 1u) % GLO_PAGES);
 }
 
 static void glo_press(uint32_t b)
 {
-    if (b == B_OCTUP && set.glo_page == 1u)
+    if (b == B_OCTUP && set.glo_page == GP_BENCH)
         bench_toggle();
+    else
+        keys_octave(b);
+}
+
+static void midi_ch_turn(uint32_t v, int32_t e)  /* 1..16, then OFF */
+{
+    set.midi_ch[v] = (uint8_t)clamp((int32_t)set.midi_ch[v] + e, 0, MIDI_OFF);
 }
 
 static void glo_turn(uint32_t enc, int32_t e)
 {
     if (enc == EN_SELECT) {
-        set.glo_page = (uint8_t)clamp((int32_t)set.glo_page + e, 0, 1);
+        set.glo_page = (uint8_t)clamp((int32_t)set.glo_page + e, 0, GLO_PAGES - 1);
         return;
     }
-    if (set.glo_page == 0u) {
+    if (enc < EN_K1)
+        return;
+    switch (set.glo_page) {
+    case GP_GLOBAL:
         if (enc == EN_K1)
             set.quality = (uint8_t)clamp((int32_t)set.quality + e, 0, QUALITY_N - 1);
         else if (enc == EN_K2)
             set.overdrive = e > 0;
         else if (enc == EN_K3)
             set.drift = (uint8_t)clamp((int32_t)set.drift + accel(e), 0, 100);
-        else if (enc == EN_K4)
+        else
             set.wood = (uint8_t)clamp((int32_t)set.wood + accel(e), 0, 100);
+        break;
+    case GP_CLOCK:
+        if (enc == EN_K1)
+            set.bpm = clampf((float)roundi(set.bpm) + (float)accel(e), 20.0f, 300.0f);
+        else if (enc == EN_K2)
+            set.clock_src = e > 0 ? CLK_MIDI : CLK_INT;
         else
             return;
-    } else if (!bench.on) {
+        break;
+    case GP_MIDI:
+        midi_ch_turn(enc - EN_K1, e);
+        break;
+    default:
+        if (bench.on)
+            return;
         if (enc == EN_K1)
             set.quality = (uint8_t)clamp((int32_t)set.quality + e, 0, QUALITY_N - 1);
         else if (enc == EN_K2)
             set.bench_voices = (uint8_t)clamp((int32_t)set.bench_voices + e, 1, NVOICES);
         else if (enc == EN_K3)
             set.worst = e > 0;
-        else if (enc == EN_K4)
-            set.cores = (uint8_t)clamp((int32_t)set.cores + e, 1, 2);
         else
-            return;
+            set.cores = (uint8_t)clamp((int32_t)set.cores + e, 1, 2);
+        break;
     }
     set_dirty = 1;
 }
@@ -191,26 +218,62 @@ static void debug_line(int32_t y)                /* CPU, the last second's peak,
     cv_text(6, y + 16, &FONT_T, t, C_GRAY);
 }
 
+static void ch_text(uint32_t v, char *t)
+{
+    if (set.midi_ch[v] >= MIDI_OFF) {
+        t[0] = 0;
+        text_cat(t, "OFF");
+    } else {
+        fixed_text(set.midi_ch[v] + 1, 0, 0, t);
+    }
+}
+
 static void draw_glo(void)
 {
     char t[40], u[16];
     uint32_t q, c;
-    draw_top("GLO", C_HI, GLO_TABS, 2, set.glo_page);
-    if (set.glo_page == 0u) {
+    draw_top("GLO", C_HI, GLO_TABS, GLO_PAGES, set.glo_page);
+    if (set.glo_page != GP_BENCH) {
         cv_begin(240, 116, C_BLACK);
         debug_line(4);
-        cv_text(6, 48, &FONT_XS, "QUALITY: ALIAS CONTROL OF ALL VOICES", C_DIM);
-        cv_text(6, 64, &FONT_XS, "DRIFT, WOODINESS: CHARACTER", C_DIM);
+        if (set.glo_page == GP_GLOBAL) {
+            cv_text(6, 48, &FONT_XS, "QUALITY: ALIAS CONTROL OF ALL VOICES", C_DIM);
+            cv_text(6, 64, &FONT_XS, "DRIFT, WOODINESS: CHARACTER", C_DIM);
+        } else if (set.glo_page == GP_CLOCK) {
+            t[0] = 0;
+            text_cat(t, clk.running ? "PLAYING  " : "STOPPED  ");
+            fixed_text(roundi(clk_bpm_now(&clk) * 10.0f), 1, 0, u);
+            text_cat(t, u);
+            text_cat(t, " BPM");
+            cv_text(6, 48, &FONT_B, t, clk.running ? C_HI : C_GRAY);
+            cv_text(6, 72, &FONT_XS, set.clock_src == CLK_MIDI ? "MIDI CLOCK: TEMPO AND START/STOP FROM MIDI" :
+                                                               "PLAY STARTS AND STOPS", C_DIM);
+        } else {
+            cv_text(6, 48, &FONT_XS, "A NOTE ON A VOICE'S CHANNEL PLAYS ITS A LANE", C_DIM);
+        }
         cv_blit(0, 22);
         cv_begin(240, 102, C_BLACK);
-        draw_knob(30, 28, (float)set.quality / 3.0f, 0, C_HI, "QUALITY", QUALITY_NAME[set.quality]);
-        draw_knob(90, 28, set.overdrive ? 1.0f : 0.0f, 0, C_HI, "OVERDRIVE", set.overdrive ? "ON" : "OFF");
-        fixed_text(set.drift, 0, 0, t);
-        text_cat(t, "%");
-        draw_knob(150, 28, (float)set.drift * 0.01f, 0, C_HI, "DRIFT", t);
-        fixed_text(set.wood, 0, 0, t);
-        text_cat(t, "%");
-        draw_knob(210, 28, (float)set.wood * 0.01f, 0, C_HI, "WOODINESS", t);
+        if (set.glo_page == GP_GLOBAL) {
+            draw_knob(30, 28, (float)set.quality / 3.0f, 0, C_HI, "QUALITY", QUALITY_NAME[set.quality]);
+            draw_knob(90, 28, set.overdrive ? 1.0f : 0.0f, 0, C_HI, "OVERDRIVE", set.overdrive ? "ON" : "OFF");
+            fixed_text(set.drift, 0, 0, t);
+            text_cat(t, "%");
+            draw_knob(150, 28, (float)set.drift * 0.01f, 0, C_HI, "DRIFT", t);
+            fixed_text(set.wood, 0, 0, t);
+            text_cat(t, "%");
+            draw_knob(210, 28, (float)set.wood * 0.01f, 0, C_HI, "WOODINESS", t);
+        } else if (set.glo_page == GP_CLOCK) {
+            fixed_text(roundi(set.bpm), 0, 0, t);
+            draw_knob(30, 28, (set.bpm - 20.0f) / 280.0f, 0, C_HI, "BPM", t);
+            draw_knob(90, 28, set.clock_src == CLK_MIDI ? 1.0f : 0.0f, 0, C_HI, "SOURCE",
+                      set.clock_src == CLK_MIDI ? "MIDI" : "INT");
+        } else {
+            static const char *const V[NVOICES] = {"VOICE 1", "VOICE 2", "VOICE 3", "VOICE 4"};
+            for (c = 0; c < NVOICES; c++) {
+                ch_text(c, t);
+                draw_knob(30 + 60 * (int32_t)c, 28, (float)set.midi_ch[c] / (float)MIDI_OFF, 0, VOICE_RGB[c], V[c], t);
+            }
+        }
         cv_blit(0, 138);
         return;
     }

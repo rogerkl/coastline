@@ -1,0 +1,65 @@
+# COASTLINE, the LANE pages (ARP): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/lane.txt app/build/host
+# TIME, PITCH and MORE set the selected lane; B lanes have a role and, in OSC role, FOLLOW A; turning Slope's MODE to
+# LOCK while the B lane is not in OSC role offers it, and OCT+ takes the offer.
+wait 600
+tap ARP
+expect group 3
+expect page 0
+expect lane 0
+# TIME: LENGTH 8 -> 12, FIRST 1 -> 3, DIVISION /2 -> X1, DIRECTION -> PING-PONG
+turn K1 4
+expect l0len 12
+turn K2 2
+expect l0first 2
+turn K3 -2
+expect l0div 4
+turn K4 2
+expect l0dir 2
+shot lane-time.png
+# PITCH: SCALE MAJOR, ROOT D#, TRANSPOSE -5, OCTAVE +1
+tap ARP
+expect page 1
+turn K1 2
+expect l0scale 2
+turn K2 3
+expect l0root 3
+turn K3 -5
+expect l0trans -5
+turn K4 1
+expect l0oct 1
+shot lane-pitch.png
+# MORE: SWING 60 %; an A lane has no role
+tap ARP
+expect page 2
+turn K1 10
+expect l0swing 60
+turn K2 1
+expect l0role 0
+# lane 2B (SEQ held + black key 4: no page change, still LANE's MORE): OSC, FOLLOW A off, then FREE
+press SEQ
+key 8 down
+wait 30
+key 8 up
+release SEQ
+expect lane 3
+expect group 3
+expect page 2
+expect l3role 1
+expect l3follow 1
+turn K3 -1
+expect l3follow 0
+shot lane-more.png
+turn K2 1
+expect l3role 2
+# voice 1's Slope to LOCK while 1B is TRIG: the offer, taken
+tap EDIT
+turn ALGO -1
+expect voice 0
+tap ENV
+expect page 2
+expect l1role 0
+turn K4 2
+expect v0mode 3
+tap OCT+
+expect l1role 1

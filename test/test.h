@@ -49,13 +49,13 @@ static double freq_zc(const float *x, long n, double level)
             last = t;
             count++;
         }
-    return count > 1 ? (double)(count - 1) * (double)FS / (last - first) : 0.0;
+    return count > 1 ? (double)(count - 1) * (double)COAST_FS / (last - first) : 0.0;
 }
 
 /* the amplitude of the component at f (Hz) over n samples (a single DFT bin; exact when n holds whole periods of f) */
 static double amp_at(const float *x, long n, double f)
 {
-    double re = 0.0, im = 0.0, w = 2.0 * M_PI * f / (double)FS;
+    double re = 0.0, im = 0.0, w = 2.0 * M_PI * f / (double)COAST_FS;
     long i;
     for (i = 0; i < n; i++) {
         re += (double)x[i] * cos(w * (double)i);
@@ -142,7 +142,7 @@ static void power_spectrum(const float *x, long n, double *p)
  * Bins within +-6 of a harmonic below Nyquist count as the harmonic; below 20 Hz is left out. n a power of two. */
 static double alias_db(const float *x, long n, double f0)
 {
-    double *p = malloc(sizeof(double) * (size_t)(n / 2 + 1)), bin = (double)FS / (double)n, all = 0.0, off = 0.0;
+    double *p = malloc(sizeof(double) * (size_t)(n / 2 + 1)), bin = (double)COAST_FS / (double)n, all = 0.0, off = 0.0;
     long i;
     power_spectrum(x, n, p);
     for (i = 0; i <= n / 2; i++) {

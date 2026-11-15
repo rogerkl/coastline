@@ -3,6 +3,8 @@
 /* What the pages share: the UI's state, text, the voices' colours, encoder acceleration, the top bar with its tabs, and
  * a knob's arc. Part of app.c (the unity build). */
 
+static void keys_octave(uint32_t b);             /* (ui/keys.c) */
+
 static struct {
     uint32_t btn, keys;                  /* held at the last input */
     char msg[2][24];                     /* a short message over the top bar */

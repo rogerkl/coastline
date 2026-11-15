@@ -64,6 +64,7 @@ typedef struct {
     const float *balance_audio;   /* the Balance input a sample each, with IN_BAL_IN */
     float overtone_cv, multiply_cv, slope_time, decay_cv, balance_cv, dynamics_cv, math1, math2;   /* V */
     float gate, trig, cycle, clock;   /* Contour Gate, Slope Trigger and Cycle, Random's clock: levels (V) */
+    float sync;                   /* Slope's phase reset (lane B's gate in OSC role): a rising edge (V) */
     uint32_t patched;             /* IN_* */
 } voice_in_t;
 
@@ -100,6 +101,7 @@ typedef struct {
     uint8_t had_odd, had_even;    /* the Overtone partials were made last call (else their states are seeded) */
     uint8_t skipping;             /* silent last call: the audio path was skipped */
     uint8_t no_skip;              /* (tests: never skip) */
+    uint8_t sync_hi;              /* the sync input was high */
 } voice_t;
 
 void voice_panel_default(voice_panel_t *p);

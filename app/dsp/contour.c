@@ -17,8 +17,8 @@ void contour_control(contour_t *c, float onset, float sustain, float decay, floa
 {
     float r = clampf(resp, 0.0f, 1.0f), tf = fm_exp2f(r * fm_log2f(CONTOUR_EXPO_TIME));
     shape_set(&c->sh, r * CONTOUR_CURVE);
-    c->dpo = 1.0f / (contour_onset_time(onset) * tf * FS);
-    c->dpd = 1.0f / (contour_decay_time(decay) * tf * fm_exp2f(-decay_cv) * FS);
+    c->dpo = 1.0f / (contour_onset_time(onset) * tf * COAST_FS);
+    c->dpd = 1.0f / (contour_decay_time(decay) * tf * fm_exp2f(-decay_cv) * COAST_FS);
     c->sus = clampf(sustain, 0.0f, 1.0f) * SLOPE_V;
 }
 

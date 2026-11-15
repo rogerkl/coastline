@@ -7,8 +7,8 @@
 #include <stdint.h>
 #include "fastmath.h"
 
-#define FS 44117.647f                 /* the FM-1's rate: not 44.1 kHz (0.7 cents apart) */
-#define INV_FS (1.0f / FS)
+#define COAST_FS 44117.647f                 /* the FM-1's rate: not 44.1 kHz (0.7 cents apart) */
+#define INV_FS (1.0f / COAST_FS)
 #define VOICE_MAXN 256u               /* frames per voice_render call at most (app.h APP_BLOCK) */
 
 #define C3_HZ 130.812783f             /* 0 V on 1V/Oct with Pitch at 0: MIDI 48 */

@@ -1,0 +1,74 @@
+# COASTLINE, the SEQ page: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/seq.txt app/build/host
+# A tap toggles a step's gate; a held step's K1..K4 and PRESETS set its note, length (on to TIE), probability, ratchet
+# and MOD, two held at once both; black keys pick the lane; ARP + a white key ends the lane there; SELECT turns the
+# pages of 16. (lNsSSf: lane N's step SS, field n note, g flags (1 gate, 2 tie), l length, p prob, r ratchet, m MOD.)
+wait 600
+tap PLAY
+tap SEQ
+expect group 2
+expect page 0
+expect lane 0
+shot seq.png
+# step 1 (white key 1: key 0) is on: a tap turns it off, another on
+expect l0s00g 1
+key 0 down
+wait 30
+key 0 up
+expect l0s00g 0
+key 0 down
+wait 30
+key 0 up
+expect l0s00g 1
+# step 2 held (key 2): NOTE +2 (chromatic), LENGTH +2 (50 -> 60 %), PROB -4 (80 %), RATCHET +1, MOD +3 (15 %)
+key 2 down
+turn K1 2
+turn K2 2
+turn K3 -4
+turn K4 1
+turn PRESET 3
+shot seq-held.png
+key 2 up
+expect l0s01n 50
+expect l0s01l 60
+expect l0s01p 80
+expect l0s01r 2
+expect l0s01m 15
+expect l0s01g 1
+# steps 3 and 4 held together (keys 4, 6): both ratchets +2
+key 4 down
+key 6 down
+turn K4 2
+key 6 up
+key 4 up
+expect l0s02r 3
+expect l0s03r 3
+# LENGTH past 100 %: a TIE
+key 0 down
+turn K2 20
+key 0 up
+expect l0s00g 3
+# black key 4 (key 8): lane 2B
+key 8 down
+wait 30
+key 8 up
+expect lane 3
+expect voice 1
+# ARP held + white key 12 (key 19): lane 2B ends at step 12
+press ARP
+key 19 down
+wait 30
+key 19 up
+release ARP
+expect l3len 12
+# a lane of 40 steps has three pages of 16: SELECT (ARP held for a key turned no page; ARP alone: LANE's TIME)
+expect group 2
+tap ARP
+expect group 3
+turn K1 28
+expect l3len 40
+tap SEQ
+turn SELECT 2
+shot seq-page3.png
+turn SELECT 5
+expect page 0

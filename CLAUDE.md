@@ -42,7 +42,7 @@ Python tools in `.venv` (Pillow, numpy, mido), as in SM-87.
 
 ## Hardware and platform limits
 
-- Audio: 44,117.6 Hz (not 44.1 kHz: 0.7 cents apart; use `FS` in `app/dsp/coast.h`), `APP_BLOCK` frames per `app_render` call (template: 256 = 5.8 ms). UI in `app_frame` (~60/s).
+- Audio: 44,117.6 Hz (not 44.1 kHz: 0.7 cents apart; use `COAST_FS` in `app/dsp/coast.h`), `APP_BLOCK` frames per `app_render` call (template: 256 = 5.8 ms). UI in `app_frame` (~60/s).
   Never draw or touch flash in the render; never do DSP in the frame.
 - CPU: 360 MHz, single-precision FPU only. No `double` anywhere: no double literals (`0.5f`, not `0.5`), no
   `sin`/`exp`/`pow` (use `sinf`/`expf`/`powf` or tables). The build flags a soft-double routine in the image.

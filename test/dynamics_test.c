@@ -17,7 +17,7 @@ static double gain_at(float c, double f)
     memset(&l, 0, sizeof l);
     lpg_reset(&l, c);
     for (i = 0; i < N; i++)
-        y[i] = lpg_tick(&l, (float)sin(2.0 * M_PI * f * (double)i / (double)FS));
+        y[i] = lpg_tick(&l, (float)sin(2.0 * M_PI * f * (double)i / (double)COAST_FS));
     return amp_at(y + N / 2, N / 2, f);
 }
 

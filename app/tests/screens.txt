@@ -10,19 +10,33 @@ tap ENV
 turn ALGO -1
 wait 1200
 shot screen-contour.png
-tap EDIT
-tap EDIT
-turn ALGO 2
-wait 1200
-shot screen-util.png
-turn ALGO -2
-turn SELECT -4
+turn SELECT -2
 wait 1200
 shot screen-timbre.png
+tap SEQ
+wait 1300
+shot screen-seq.png
+key 2 down
+turn K4 1
+wait 300
+shot screen-seq-held.png
+key 2 up
+turn K4 -1
+tap SEQ
+wait 1300
+shot screen-lanes.png
+press SEQ
+key 8 down
+key 8 up
+release SEQ
+tap ARP
+tap ARP
+tap ARP
+wait 600
+shot screen-lane.png
 tap GLO
 wait 1200
 shot screen-glo.png
 tap GLO
-turn K3 1
-wait 1500
-shot screen-bench.png
+wait 600
+shot screen-clock.png

@@ -17,7 +17,7 @@ static void run(double volts, long n, float fm_v, float fm_hz, float level, int 
     long i;
     memset(&o, 0, sizeof o);
     for (i = 0; i < n; i++) {
-        float x = fm_v * (float)sin(2.0 * M_PI * (double)fm_hz * (double)i / (double)FS);
+        float x = fm_v * (float)sin(2.0 * M_PI * (double)fm_hz * (double)i / (double)COAST_FS);
         float bus = linfm_bus(linfm_ac(&o, x), level, overdrive);
         float t, s;
         osc_tick_bl(&o, clampf(inc * (1.0f + bus), 0.0f, 0.5f), &t, &s);

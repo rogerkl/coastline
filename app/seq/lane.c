@@ -1,0 +1,209 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Roger Klaveness */
+/* A lane (lane.h) */
+#include "lane.h"
+#include "scale.h"
+#include "../dsp/coast.h"
+
+#define GAP_SAMPLES 22.0f               /* a gate ends at least this long (0.5 ms) before the next one begins */
+
+static const uint16_t TICKS[DIV_N] = {6, 8, 12, 16, 24, 32, 48, 64, 96, 192, 384};
+static const char *const DIV_NAME[DIV_N] = {"X4", "X3", "X2", "16T", "X1", "8T", "/2", "4T", "/4", "/8", "/16"};
+static const char *const DIR_NAME[DIR_N] = {"FWD", "REV", "PING-PONG", "RANDOM", "DRUNK"};
+static const char *const ROLE_NAME[ROLE_N] = {"TRIG", "OSC", "FREE"};
+
+int lane_step_ticks(int div) { return TICKS[(unsigned)div < DIV_N ? div : DIV_X1]; }
+const char *lane_div_name(int div) { return DIV_NAME[(unsigned)div < DIV_N ? div : DIV_X1]; }
+const char *lane_dir_name(int dir) { return DIR_NAME[(unsigned)dir < DIR_N ? dir : 0]; }
+const char *lane_role_name(int role) { return ROLE_NAME[(unsigned)role < ROLE_N ? role : 0]; }
+
+void lane_default(lane_t *l)
+{
+    uint8_t *b = (uint8_t *)l;
+    uint32_t i;
+    for (i = 0; i < sizeof *l; i++)
+        b[i] = 0;
+    for (i = 0; i < LANE_STEPS; i++) {
+        l->step[i].note = 48;
+        l->step[i].len = 50;
+        l->step[i].prob = 100;
+        l->step[i].ratchet = 1;
+    }
+    l->length = 16;
+    l->div = DIV_X1;
+    l->dir = DIR_FWD;
+    l->swing = 50;
+    l->scale = SCALE_GLOBAL;
+    l->role = ROLE_TRIG;
+    l->follow = 1;
+}
+
+void lane_run_init(lane_run_t *r, uint32_t seed)
+{
+    uint8_t *b = (uint8_t *)r;
+    uint32_t i;
+    for (i = 0; i < sizeof *r; i++)
+        b[i] = 0;
+    r->k = -1;
+    r->way = 1;
+    r->rng = seed | 1u;
+    r->epoch = 0xFFFFFFFFu;             /* (the first block starts it) */
+}
+
+static uint32_t rnd(lane_run_t *r)
+{
+    uint32_t x = r->rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return r->rng = x;
+}
+
+float lane_note_volts(const lane_t *l, int note, int gscale, int groot)
+{
+    int sc = l->scale == SCALE_GLOBAL ? gscale : (int)l->scale - 1, root = l->scale == SCALE_GLOBAL ? groot : l->root;
+    int n = scale_quantize(note + l->transpose, sc, root) + 12 * l->octave;
+    return (float)(n - 48) * (1.0f / 12.0f);
+}
+
+int lane_now(const lane_t *l, const lane_run_t *r)
+{
+    return r->k < 0 ? -1 : (int)((l->first + (uint32_t)r->k) % LANE_STEPS);
+}
+
+/* the next position in the lane, by its direction; *wrap: its cycle begins there */
+static void advance(const lane_t *l, lane_run_t *r, uint8_t *wrap)
+{
+    int L = l->length ? l->length : 1;
+    switch (l->dir) {
+    case DIR_REV:
+        r->k = (int16_t)(r->k <= 0 || r->k >= L ? L - 1 : r->k - 1);
+        *wrap = r->k == L - 1;
+        break;
+    case DIR_PINGPONG: {                        /* 0 .. L-1 .. 1, the ends once */
+        int p = L > 1 ? 2 * L - 2 : 1, pos = (int)(r->count % (uint32_t)p);
+        r->k = (int16_t)(pos < L ? pos : p - pos);
+        *wrap = pos == 0;
+        break;
+    }
+    case DIR_RANDOM:
+        r->k = (int16_t)(rnd(r) % (uint32_t)L);
+        *wrap = r->count % (uint32_t)L == 0;
+        break;
+    case DIR_DRUNK:                             /* one step either way, bouncing at the ends */
+        if (r->k < 0 || L == 1) {
+            r->k = 0;
+        } else {
+            r->k = (int16_t)(r->k + ((rnd(r) & 1u) ? 1 : -1));
+            if (r->k < 0)
+                r->k = 1;
+            if (r->k >= L)
+                r->k = (int16_t)(L - 2);
+        }
+        *wrap = r->count % (uint32_t)L == 0;
+        break;
+    default:
+        r->k = (int16_t)(r->k + 1 >= L ? 0 : r->k + 1);
+        *wrap = r->k == 0;
+        break;
+    }
+}
+
+/* a step begins: where it is, whether it plays, and its events (ticks after its start) */
+static void start_step(const lane_t *l, lane_run_t *r, float st, float gap, int gscale, int groot)
+{
+    const step_t *s;
+    uint8_t wrap = 0;
+    int play;
+    float d;
+    advance(l, r, &wrap);
+    s = &l->step[(l->first + (uint32_t)r->k) % LANE_STEPS];
+    play = (s->flags & STEP_GATE) && (s->prob >= 100u || rnd(r) % 100u < s->prob);
+    d = (r->count & 1u) && l->swing > 50u ? (float)(l->swing > 75u ? 25 : l->swing - 50u) * (1.0f / 50.0f) * st : 0.0f;
+    r->nev = r->iev = 0;
+    r->o.wrap = wrap;
+    if (!play) {                                /* a rest: the gate down (a tie into it ends) */
+        r->ev_t[0] = 0.0f;
+        r->ev_g[0] = 0;
+        r->nev = 1;
+    } else {
+        uint32_t rat = s->ratchet < 1u ? 1u : s->ratchet > 4u ? 4u : s->ratchet, j;
+        float part = (st - d) / (float)rat;
+        int tie = rat == 1u && (s->flags & STEP_TIE);
+        r->step_cv = lane_note_volts(l, s->note, gscale, groot);
+        r->step_mod = (float)(s->mod > 100u ? 100u : s->mod) * (SLOPE_V / 100.0f);
+        for (j = 0; j < rat; j++) {
+            float on = d + (float)j * part, len = (float)(s->len < 5u ? 5u : s->len > 100u ? 100u : s->len) * 0.01f * part;
+            if (len > part - gap)
+                len = part - gap;
+            if (len < gap)
+                len = gap;
+            r->ev_t[r->nev] = on;
+            r->ev_g[r->nev++] = 1;
+            if (!tie) {
+                r->ev_t[r->nev] = on + len;
+                r->ev_g[r->nev++] = 0;
+            }
+        }
+    }
+    r->count++;
+}
+
+uint32_t lane_block(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, int gscale, int groot,
+                    lane_change_t *ch, uint32_t max)
+{
+    uint32_t cnt = 0, st = (uint32_t)lane_step_ticks(l->div);
+    float gap = GAP_SAMPLES * c->tps;
+    if (r->epoch != c->epoch) {                 /* the transport started (or moved): from the step it is at */
+        uint32_t steps = (c->tick + st - 1u) / st;
+        r->epoch = c->epoch;
+        r->count = steps;
+        r->k = (int16_t)(steps && l->dir == DIR_FWD ? (int)((steps - 1u) % (l->length ? l->length : 1u)) : -1);
+        r->way = 1;
+        r->nev = r->iev = 0;
+        r->next_tick = steps * st;
+        r->step_tick = r->next_tick - st;
+        r->st = st;
+        if (r->o.gate > 0.0f && cnt < max) {
+            r->o.gate = 0.0f;
+            ch[cnt].off = 0;
+            ch[cnt++].o = r->o;
+        }
+    }
+    if (!c->running)
+        return cnt;
+    if (r->st != st) {                          /* the division changed: on its grid from the next step */
+        r->next_tick = (c->tick / st + 1u) * st;
+        r->st = st;
+    }
+    while (cnt < max) {
+        float te = r->iev < r->nev ? clk_samples_to(c, r->step_tick, r->ev_t[r->iev]) : 1e30f;
+        float ts = clk_samples_to(c, r->next_tick, 0.0f), t = te <= ts ? te : ts;
+        uint32_t off;
+        if (t >= (float)n)
+            break;
+        off = t <= 0.0f ? 0u : (uint32_t)t;
+        if (t > 0.0f && (float)off < t)
+            off++;                              /* the first sample at or after it */
+        if (off >= n)
+            break;
+        if (te <= ts) {                         /* the step's next event */
+            if (r->ev_g[r->iev]) {
+                r->o.gate = GATE_V;
+                r->o.cv = r->step_cv;
+                r->o.mod = r->step_mod;
+            } else {
+                r->o.gate = 0.0f;
+            }
+            r->iev++;
+            ch[cnt].off = (uint16_t)off;
+            ch[cnt++].o = r->o;
+            r->o.wrap = 0;
+        } else {                                /* the next step */
+            r->step_tick = r->next_tick;
+            r->next_tick += st;
+            start_step(l, r, (float)st, gap, gscale, groot);
+        }
+    }
+    return cnt;
+}

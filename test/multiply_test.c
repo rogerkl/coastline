@@ -18,7 +18,7 @@ static int harmonics(float m)                 /* the harmonics of a folded sine 
     for (i = 0; i < N; i++)
         y[i] = folder(mult_gain(m) * (float)sin(2.0 * M_PI * (double)(i % PER) / (double)PER));
     for (h = 1; h < 64; h++) {
-        a[h] = amp_at(y, N, (double)h * (double)FS / (double)PER);
+        a[h] = amp_at(y, N, (double)h * (double)COAST_FS / (double)PER);
         if (a[h] > top)
             top = a[h];
     }
