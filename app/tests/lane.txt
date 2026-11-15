@@ -54,7 +54,7 @@ turn K2 1
 expect l3role 2
 # voice 1's Slope to LOCK while 1B is TRIG: the offer, taken
 tap EDIT
-turn ALGO -1
+turn ALGO -2
 expect voice 0
 tap ENV
 expect page 2
@@ -64,8 +64,8 @@ expect v0mode 3
 tap OCT+
 expect l1role 1
 # the black keys pick lanes on LANE as on SEQ, by themselves (key bN: lane N); the selected lane's key again solos its
-# voice; ALGORITHM changes the voice only; in keyboard mode (SCL) the black keys play (black key 6: note 66), and ARP
-# held picks
+# voice; ALGORITHM steps through the lanes, the voice with them; in keyboard mode (SCL) the black keys play (black key
+# 6: note 66), and ARP held picks
 tap ARP
 expect group 3
 key b2 down
@@ -73,8 +73,13 @@ key b2 up
 expect lane 2
 expect voice 1
 expect solo 0
-turn ALGO 2
-expect voice 3
+turn ALGO 1
+expect lane 3
+expect voice 1
+turn ALGO 1
+expect lane 4
+expect voice 2
+turn ALGO -2
 expect lane 2
 key b2 down
 key b2 up

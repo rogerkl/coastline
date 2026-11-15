@@ -92,7 +92,7 @@ knobs K1–K4.
 
 | Control | Does |
 | --- | --- |
-| ALGORITHM | Picks the voice (1–4). It never changes the selected lane: the black keys pick lanes (section 5) |
+| ALGORITHM | Steps through the lanes 1A, 1B, 2A … 4B, and the voice is always the lane's: two detents a voice (section 5) |
 | EDIT again, or SELECT | The next (or previous) page |
 | ENV | Goes to SLOPE; again, CONTOUR; again, SLOPE |
 | K1–K4 | The page's four controls. Turned fast, they move 3 or 8 times as far a detent |
@@ -186,8 +186,10 @@ on, always shorter than the lane's step (at x1, a 16th step, up to 1/16T; at x4 
 pitch and MOD move together. If DIVISION makes the step shorter, OFFSET shortens with it. Against another lane it makes
 flams and pushes.
 
-**Lanes and voices.** Picking a lane also picks its voice (2B: voice 2). ALGORITHM picks only the voice, for the EDIT,
-PATCH, Perform and FX pages, and leaves the lane where it is, so SEQ can show 1B while EDIT shows voice 3.
+**Lanes and voices.** One thing is selected: a lane, and with it its voice (2B: voice 2). The EDIT, PATCH, Perform and
+FX pages show that voice, and the keys play that lane. **ALGORITHM** steps through the lanes, 1A, 1B, 2A … 4B (two
+detents a voice); where the page doesn't show the lane, it says which (`LANE 1B  VOICE 1`). The black keys pick a lane
+directly.
 
 ![LANE's MORE page for lane 2B: swing, role OSC, FOLLOW A](img/screen-lane.png "LANE")
 
@@ -241,7 +243,7 @@ LIN FM and BAL IN are read a sample at a time; the other rows at every lane or c
 
 ### PATCH
 
-Press **LFO**: the selected voice's rows. ALGORITHM picks the voice.
+Press **LFO**: the selected voice's rows (the selected lane's voice; ALGORITHM moves through the lanes).
 
 ![PATCH: voice 3's rows, LIN FM from its own Triangle marked as a loop, MULT CV from 1.RND](img/screen-patch.png "PATCH")
 

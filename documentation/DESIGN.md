@@ -256,7 +256,7 @@ Two snapshots of all four voices' panel settings and a macro that morphs between
 | FX | Mixer: level, pan and send for the four voices; the send effect (section 12, decision 4) |
 | SAVE | Save project; hold = quick save |
 | PLAY / REC | Transport; REC records into the selected lane |
-| ALGORITHM | Select voice 1–4; the selected lane stays (black keys pick lanes; decision 27) |
+| ALGORITHM | Select the lane 1A, 1B, 2A … 4B; the voice is always the selected lane's (two detents a voice; decision 27) |
 | SELECT | Pages within the current section |
 | PRESETS | Browse lists (sources, voice presets, projects) |
 | OCT+ / OCT− | Confirm/enter · back/clear; OCT+ held on EDIT = patch from here |
@@ -365,7 +365,7 @@ Decided Nov 15, 2026. Do not reopen them.
 24. **The send effect is built before the device measurement** (milestone 7), kept cheap, measured by BENCH (AUTO's "4 + FX" runs) when the FM-1 comes: my own plate reverb (Dattorro's topology, float with 16-bit lines), and a 1 s ping-pong delay, both at half rate (22 kHz). Not SM-87's MIDIVerb programs: continuous knobs that macros can learn.
 25. **PATCH shows and sets the inputs' own knobs** (LIN FM, OVT CV, MULT CV, MATH CH2: they scale the cables, and three start at 0, so a cable there was silent with no sign of why): K4 on the N slot sets the knob, OCT+ on N switches the normal; the hardware's behaviour stays.
 26. **Solo** (SEQ, LANES and LANE): the selected lane's black key tapped again solos that lane's voice (the others silent in the mix, still running for the matrix); `SOLO Vn` on every page until tapped off; not saved.
-27. **Lanes and ALGORITHM:** on SEQ, LANES and LANE alike a black key picks a lane by itself (unless in keyboard mode, where SEQ, ARP or SCL held picks, as on every other page); on LANE the white keys still play. ALGORITHM picks only the voice and never the lane (a lane picks its voice), so the selected lane and voice can differ. Replaces "lane follows: last used A or B".
+27. **Lanes and ALGORITHM:** on SEQ, LANES and LANE alike a black key picks a lane by itself (unless in keyboard mode, where SEQ, ARP or SCL held picks, as on every other page); on LANE the white keys still play. ALGORITHM steps through the lanes 1A, 1B, 2A … 4B and the voice is always the selected lane's (two detents a voice; off the SEQ and LANE pages it says which lane). One selection, so the keys, the EDIT pages and SEQ always agree. Replaces "lane follows: last used A or B", and the short-lived "ALGORITHM picks only the voice" (the keys then played a lane of another voice than EDIT showed).
 28. **Lane OFFSET and DUPLICATE:** OFFSET on LANE MORE's K4, in note values shorter than a step (the step grid moves, so nothing is lost or doubled); DUPLICATE with ARP held + OCT+. FIRST stays as it is (no wrap-around), DUPLICATE covers that.
 
 ## 13. Firmwares worth studying for flow

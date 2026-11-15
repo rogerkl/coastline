@@ -18,7 +18,7 @@ turn K3 5
 expect v0p9 100
 turn K4 -10
 expect v0p13 400
-turn ALGO 1
+turn ALGO 2
 expect voice 1
 turn K1 -5
 expect v1p14 500
@@ -72,13 +72,13 @@ key w1 down
 key w1 up
 expect l0mute 0
 expect l1mute 0
-# keyboard mode (SCL): the keys play the selected lane (still 1A: ALGORITHM picks no lane), nothing mutes
+# keyboard mode (SCL): the keys play the selected lane (2A: ALGORITHM picked it, and voice 2 with it), nothing mutes
 tap SEL
 expect keyboard 1
 key w0 down
 wait 30
-expect lane 0
-expect note0 53
+expect lane 2
+expect note1 53
 expect l0mute 0
 key w0 up
 tap SEL

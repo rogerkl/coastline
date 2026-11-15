@@ -32,14 +32,30 @@ static void select_lane(uint32_t l)
         return;
     ov_note[set.lane] = -1;                      /* (a key held on the old lane would not find its note off) */
     set.lane = (uint8_t)l;
-    set.voice = (uint8_t)(l / 2u);               /* (a lane picks its voice; ALGORITHM never picks a lane) */
+    set.voice = (uint8_t)(l / 2u);               /* (the voice is always the selected lane's) */
     sq.held = 0;
     sq.cursor = 0;
 }
 
-static void select_voice(uint32_t v)             /* ALGORITHM: the voice only; the lane stays (decision 27) */
+static void select_voice(uint32_t v)             /* another voice: its lane on the same side (A or B) */
 {
-    set.voice = (uint8_t)v;
+    select_lane(2u * v + (set.lane & 1u));
+}
+
+static void algo_lane(int32_t e)                 /* ALGORITHM: the lanes 1A, 1B, 2A .. 4B; the voice follows (decision 27) */
+{
+    static const char *const V[NVOICES] = {"VOICE 1", "VOICE 2", "VOICE 3", "VOICE 4"};
+    int32_t l = clamp((int32_t)set.lane + e, 0, NLANES - 1);
+    char t[16];
+    if ((uint32_t)l == set.lane)
+        return;
+    select_lane((uint32_t)l);
+    if (set.group != GRP_SEQ && set.group != GRP_LANE) {   /* (those show the lane in their top bar) */
+        t[0] = 0;
+        text_cat(t, "LANE ");
+        text_cat(t, LANE_TAG[l]);
+        app_say(t, V[l / 2]);
+    }
 }
 
 static void seq_button(void)                     /* SEQ: the steps; again, LANES; again, the steps */

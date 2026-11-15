@@ -35,7 +35,7 @@ enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ, GRP_
 typedef struct {
     uint32_t magic;
     uint8_t voice, lane;                 /* the selected voice (ALGORITHM) and lane (0..7: voice x 2 + B) */
-    uint8_t last_b[NVOICES];             /* (no longer used: ALGORITHM picks no lane, decision 27) */
+    uint8_t last_b[NVOICES];             /* (no longer used: ALGORITHM steps through the lanes, decision 27) */
     uint8_t group, page, glo_page, seq_page, lane_page, step_page;   /* GRP_*, and each group's page */
     uint8_t quality, cores;
     int8_t octave;                       /* the keys: -2..+2 */
@@ -753,12 +753,9 @@ static void input(void)
             continue;
         enc_speed(k, e);
         ui.redraw = 1;
-        if (k == EN_ALGO) {                      /* the voice, on every page (the lane stays: black keys pick it) */
-            int32_t v = clamp((int32_t)set.voice + e, 0, NVOICES - 1);
-            if (save_algo(e))                    /* (SAVE held on EDIT: a voice copy's target) */
-                ;
-            else if (v != set.voice)
-                select_voice((uint32_t)v);
+        if (k == EN_ALGO) {                      /* the lane, on every page, and with it its voice */
+            if (!save_algo(e))                   /* (SAVE held on EDIT: a voice copy's target) */
+                algo_lane(e);
         } else if (sheet_turn(k, e)) {           /* the MACRO EDIT sheet while a slot key is held */
             ;
         } else if (presets_turn(k, e)) {         /* the VOICE PRESETS sheet (PRESETS on EDIT) */

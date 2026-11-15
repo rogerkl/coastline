@@ -34,7 +34,7 @@ peakreset
 wait 300
 expect peak_db_max -90
 # the keys play the selected lane outside SEQ and LANES: voice 3's A lane (SEQ held + black key 5: on EDIT the keys
-# play); ALGORITHM changes the voice, not the lane
+# play); ALGORITHM steps through the lanes (3A, 3B: the same voice), the voice with them
 tap EDIT
 press SEQ
 key b4 down
@@ -44,9 +44,12 @@ expect group 0
 expect voice 2
 expect lane 4
 turn ALGO 1
+expect voice 2
+expect lane 5
+turn ALGO 1
 expect voice 3
-expect lane 4
-turn ALGO -1
+expect lane 6
+turn ALGO -2
 key 0 down
 wait 50
 expect note2 53

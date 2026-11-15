@@ -70,7 +70,7 @@ expect v0p2 400
 shot patch-knob.png
 turn K2 1
 # ALGORITHM: voice 2's rows
-turn ALGO 1
+turn ALGO 2
 expect voice 1
 expect m101as 0
 # patch from here: TIMBRE's MULTIPLY (K3) with OCT+ held: PATCH at MULT CV, slot A; OCT- on the empty slot: back

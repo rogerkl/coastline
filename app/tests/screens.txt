@@ -2,12 +2,14 @@
 #   app/build/host/coastline_host app/tests/screens.txt app/docs/img
 wait 1200
 shot screen-osc.png
-turn ALGO 1
+turn ALGO 2
+wait 1400
 tap ENV
 wait 1200
 shot screen-slope.png
 tap ENV
-turn ALGO -1
+turn ALGO -2
+wait 1400
 wait 1200
 shot screen-contour.png
 turn SELECT -2
@@ -40,7 +42,8 @@ shot screen-glo.png
 tap GLO
 wait 600
 shot screen-clock.png
-turn ALGO 1
+turn ALGO 2
+wait 1400
 tap LFO
 turn K1 3
 turn K2 1
@@ -52,7 +55,8 @@ shot screen-patch.png
 tap LFO
 wait 600
 shot screen-cables.png
-turn ALGO -1
+turn ALGO -2
+wait 1400
 tap HOME
 wait 900
 shot screen-perform.png
@@ -64,7 +68,8 @@ release HOME
 tap EDIT
 turn SELECT 3
 turn K1 30
-turn ALGO -1
+turn ALGO -2
+wait 1400
 turn K1 30
 tap HOME
 turn K1 -12
@@ -102,7 +107,8 @@ wait 1500
 shot screen-presets.png
 tap OCT-
 tap EDIT
-turn ALGO -3
+turn ALGO -6
+wait 1400
 tap FX
 tap FX
 turn K2 40
@@ -117,7 +123,8 @@ turn SELECT 1
 wait 600
 shot screen-reverb.png
 tap LFO
-turn ALGO -3
+turn ALGO -6
+wait 1400
 turn K1 -20
 turn K1 1
 turn K2 -2

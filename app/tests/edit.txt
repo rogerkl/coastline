@@ -16,13 +16,13 @@ expect v0p1 -5000
 turn K3 10
 expect v0p2 100
 # ALGORITHM: voice 2 has its own
-turn ALGO 1
+turn ALGO 2
 expect voice 1
 expect v1p0 0
 turn K1 -2
 expect v1p0 -2000
 expect v0p0 3000
-turn ALGO -1
+turn ALGO -2
 expect voice 0
 # a fast turn (detents 5 ms apart, several a frame) goes further than its detents
 turn K1 6 5

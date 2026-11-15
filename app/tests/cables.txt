@@ -10,7 +10,7 @@ turn K2 1
 turn K3 8
 expect m002as 8
 # voice 3's DYN CV (row 11), slot B: 3A.MOD (55)
-turn ALGO 2
+turn ALGO 4
 turn K1 9
 expect prow 11
 turn K2 1
@@ -30,7 +30,7 @@ tap OCT+
 expect m211bo 0
 shot cables-off.png
 # LFO: PATCH at the selected cable
-turn ALGO -2
+turn ALGO -4
 expect voice 0
 tap LFO
 expect page 0

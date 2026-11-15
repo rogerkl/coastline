@@ -28,7 +28,7 @@ wait 1500
 shot macro-learning.png
 turn K1 35
 expect v0p14 700
-turn ALGO 1
+turn ALGO 2
 turn K1 -35
 expect v1p14 200
 expect q11n 2

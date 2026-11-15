@@ -25,7 +25,7 @@ expect preset0 0
 wait 300
 shot presets.png
 # into voice 3: PATCH off (its rows stay), then on (1.TRI becomes 3.TRI)
-turn ALGO 2
+turn ALGO 4
 expect voice 2
 expect vpon 1
 tap OCT+
@@ -41,15 +41,15 @@ turn K3 1
 expect vch20 67
 tap SAVE
 wait 100
-turn ALGO 1
+turn ALGO 2
 tap OCT+
 expect vch30 66
-turn ALGO -1
+turn ALGO -2
 tap SAVE
 wait 100
 tap SAVE
 wait 100
-turn ALGO 1
+turn ALGO 2
 tap OCT+
 expect vch30 67
 expect m301as 28
@@ -71,7 +71,7 @@ tap EDIT
 expect vpon 0
 expect page 0
 # voice copy: voice 3 into voice 4 (SAVE held, ALGORITHM to 4, release)
-turn ALGO -1
+turn ALGO -2
 expect voice 2
 press SAVE
 turn ALGO 1
