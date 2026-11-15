@@ -9,7 +9,8 @@
 
 static voice_panel_t pan[MX_VOICES];
 static matrix_t mx;
-static const macro_ctx_t C = {pan, &mx};
+static float fxp[FXP_N];
+static const macro_ctx_t C = {pan, &mx, fxp};
 
 static void fresh(void)
 {
@@ -101,6 +102,21 @@ int main(void)
     for (i = 0; i < 10; i++)
         macro_turn(&s, &C, -1);
     CHECK(mx.r[2][D_DYN].c[0].amt == 60, "REL cable back: %d", mx.r[2][D_DYN].c[0].amt);
+
+    /* an FX parameter: the plate's DECAY 0.6 -> 0.9, ABS; the label */
+    memset(&s, 0, sizeof s);
+    fxp[FXP_RDECAY] = 0.6f;
+    macro_learn(&s, MT_FX, 0, FXP_RDECAY, 0, 0.6f, 0.9f);
+    s.mode = MM_ABS;
+    macro_turn(&s, &C, 50);
+    CHECK(fabsf(fxp[FXP_RDECAY] - 0.75f) < 1e-5f, "an FX target: %.3f", (double)fxp[FXP_RDECAY]);
+    macro_turn(&s, &C, 1000);
+    CHECK(fxp[FXP_RDECAY] == 0.9f, "FX in its range");
+    macro_label(&s, t);
+    CHECK(!strcmp(t, "REV DEC"), "label %s", t);
+    s.mode = MM_REL;
+    macro_turn(&s, &C, -10);
+    CHECK(fabsf(fxp[FXP_RDECAY] - 0.87f) < 1e-5f, "REL on FX: %.3f", (double)fxp[FXP_RDECAY]);
 
     /* four at most; remove */
     memset(&s, 0, sizeof s);

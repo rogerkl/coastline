@@ -101,3 +101,18 @@ tap SAVE
 wait 1500
 shot screen-presets.png
 tap OCT-
+tap EDIT
+turn ALGO -3
+tap FX
+tap FX
+turn K2 40
+turn K4 25
+turn SELECT -1
+wait 900
+shot screen-mixer.png
+turn SELECT 3
+wait 600
+shot screen-delay.png
+turn SELECT 1
+wait 600
+shot screen-reverb.png

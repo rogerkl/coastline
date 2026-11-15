@@ -15,7 +15,8 @@
  *   proj (the current slot, 0-based; -1 none), psel (PROJECT's entry: 8 INIT, 9 DEMO), slotN (1: slot N, 0-based, holds
  *   a project), pchK (the project name's character K, as a number), vchVK (voice V's name), presetNN (1: preset NN,
  *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), udirty (the unit's
- *   settings changed) */
+ *   settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the delay in SYNC), fxran (the send
+ *   effect ran in the last block) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -102,6 +103,10 @@ int app_expect(const char *what, int *got)
         return matrix_field(what, got);
     if (what[0] == 'q' && what[1] >= '1' && what[1] <= '8')
         return macro_field(what, got);
+    if (!strncmp(what, "fx", 2) && what[2] >= '0' && what[2] < '0' + FXP_N && !what[3]) {
+        *got = (int)roundi(prj.fx[what[2] - '0'] * 1000.0f);
+        return 1;
+    }
     if (!strncmp(what, "slot", 4) && what[4] >= '0' && what[4] < '0' + (int)NPROJ && !what[5]) {
         *got = slot_used >> (what[4] - '0') & 1u;
         return 1;
@@ -148,12 +153,13 @@ int app_expect(const char *what, int *got)
         static const char *const K[] = {"voice", "lane", "group", "quality", "overdrive", "drift", "wood", "cores",
                                         "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
-                                        "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "udirty"};
+                                        "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "udirty", "dsync",
+                                        "fxran"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood, set.cores,
                          clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot, set.clock_src,
                          set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
                          learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
-                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty};
+                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty, prj.dsync, fx_ran};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {
@@ -164,7 +170,7 @@ int app_expect(const char *what, int *got)
     if (!strcmp(what, "page")) {
         *got = set.group == GRP_GLO ? set.glo_page : set.group == GRP_SEQ ? set.seq_page :
                set.group == GRP_LANE ? set.lane_page : set.group == GRP_PATCH ? set.patch_page :
-               set.group == GRP_HOME ? set.home_page : set.page;
+               set.group == GRP_HOME ? set.home_page : set.group == GRP_FX ? set.fx_page : set.page;
         return 1;
     }
     if (!strcmp(what, "bpm")) {

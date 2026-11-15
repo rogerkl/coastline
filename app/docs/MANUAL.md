@@ -3,11 +3,12 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight independent step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-**This is a development build (milestone 6).** It has the four voices and their EDIT pages, the eight lanes with the
+**This is a development build (milestone 7).** It has the four voices and their EDIT pages, the eight lanes with the
 SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
 CABLES pages, the Perform page and eight Macro pages with learn, projects and voice presets (with names, voice and lane
-copy, and a backup over USB), and GLO with a BENCH page that measures what the voices cost. The FX come in the next
-milestone (DESIGN.md, CLAUDE.md).
+copy, and a backup over USB), the FX mixer with a shared delay and plate reverb, and GLO with a BENCH page that measures
+what it all costs. It has not run on an FM-1 yet: the CPU numbers come from BENCH when one does (DESIGN.md,
+CLAUDE.md).
 
 ![The OSC page of voice 1: the tabs, two periods of the Triangle at C2, and the PITCH, FINE and LIN FM knobs](img/screen-osc.png "OSC")
 
@@ -25,7 +26,8 @@ milestone (DESIGN.md, CLAUDE.md).
 8. HOME: Perform and Macro
 9. GLO
 10. Projects and presets
-11. What is not there yet
+11. FX: the mixer, the delay and the reverb
+12. What is not there yet
 
 ---
 
@@ -271,8 +273,9 @@ mutes.
 ### Macro 1–8
 
 Each page has four slots, turned by K1–K4. A slot drives up to four **targets**: a voice's parameter (any knob on the
-EDIT pages but MODE, or a Perform knob) or a cable's amount, each with a range from **MIN** to **MAX** (MIN above MAX
-turns it the other way), on one voice or **ALL** four. The page lists the targets of the slot turned last; under each
+EDIT pages but MODE, a Perform knob, or its LEVEL, SEND or PAN on FX), a cable's amount, or an FX knob (`REV DEC`), each
+with a range from **MIN** to **MAX** (MIN above MAX turns it the other way), on one voice or **ALL** four (an FX knob
+has no voice). The page lists the targets of the slot turned last; under each
 knob are its name (made from its targets: `BAL 1+2`, `MULT ALL`, `C3 DYN CV` for a cable, a `+` when there are other
 targets), REL or ABS, and where it is.
 
@@ -285,7 +288,8 @@ targets), REL or ABS, and where it is.
 ![MACRO 1: K1 moves Balance on voices 1 and 2, K2 Multiply on voice 1](img/screen-macro.png "MACRO")
 
 **Learn.** On a Macro page, hold HOME and **tap** white key 1–4: that slot learns (`LEARN M1 K2` flashes at the top of
-every page; tap again for off). Then turn knobs anywhere: on the EDIT pages, on Perform, or K4 on a cable in PATCH. Each
+every page; tap again for off). Then turn knobs anywhere: on the EDIT pages, on Perform, on FX, or K4 on a cable in
+PATCH. Each
 parameter turned becomes a target, on the voice it was turned on, with its value before as MIN and after as MAX;
 turning it again moves its MAX. Four at most (`LEARN FULL`). Press **HOME** to come back to the slot's page; the learn
 is done.
@@ -319,11 +323,12 @@ BENCH settings to the unit (section 10).
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
 | CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | – | – |
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
-| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them | CORES (1 or 2, from the next start: save first) |
+| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate) | CORES (1 or 2, from the next start: save first) |
 
 ![GLO's CLOCK page following MIDI clock](img/screen-clock.png "CLOCK")
 
-On BENCH, **OCT+** runs **AUTO**: every quality with 1 to 4 voices, worst case on, 2 seconds each (about 40 seconds).
+On BENCH, **OCT+** runs **AUTO**: every quality with 1 to 4 voices, worst case on, then 4 voices with the FX, 2 seconds
+each (about 50 seconds).
 It fills a table (peak and mean % of a block) that also goes out over USB: `python3 fm1-base/tools/fm1_remote.py log`.
 
 How the qualities compare on the host (one voice at 2.5 kHz, Multiply at the top / at half): NONE −17 / −18 dB of
@@ -399,6 +404,46 @@ Every project slot, the presets and the unit's settings go to a file and back, a
 A backup takes what is saved (the working project's unsaved changes are not in it). A restore asks on the FM-1 first
 (SEL yes, HOME no), is refused while playing (STOP FIRST), and replaces everything.
 
-## 11. What is not there yet
+## 11. FX: the mixer, the delay and the reverb
 
-Single projects over USB, lane reset rules, and the FX page.
+Press **FX**; FX again (or SELECT) for the next page. The send is mono and comes after the voice's level and mute (a
+muted voice sends nothing). Its effect is a stereo **ping-pong delay** that feeds a **plate reverb**. Both run at half
+the FM-1's rate, so the repeats are a little dark, like tape. While nothing is sent and the tails have died away they
+cost nothing. The FX settings are the project's; the sends are the voices' (voice presets keep them). Every FX knob can
+be learned into a macro.
+
+| Page | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| LEVEL | Voice 1's level | Voice 2's | Voice 3's | Voice 4's |
+| SEND | Voice 1's send | Voice 2's | Voice 3's | Voice 4's |
+| PAN | Voice 1's pan | Voice 2's | Voice 3's | Voice 4's |
+| DELAY | TIME | FEEDBACK (up to 95 %) | TONE (dark to bright) | LEVEL (its return) |
+| REVERB | DECAY (RT60 0.3–15 s) | TONE (damping) | FROM DELAY (the repeats into the plate) | LEVEL (its return) |
+
+LEVEL and PAN are the same as the OUT page's. On LEVEL, SEND and PAN four strips show each voice's level (the white
+line) with its meter, its send and its pan.
+
+![FX LEVEL: the four voices' levels and meters, sends and pans](img/screen-mixer.png "FX LEVEL")
+
+**DELAY**: **PRESETS** switches TIME between **SYNC** and **FREE**.
+- SYNC: a division of the clock, a detent at a time: 1/32, 1/16T, 1/16, 1/8T, 1/16D, 1/8, 1/4T, 1/8D, 1/4, 1/2T, 1/4D,
+  1/2. It follows the tempo, MIDI clock too.
+- FREE: 10 ms to 1 s.
+- The longest time is 1 s; a longer division says MAX.
+- When the time changes, the repeats glide to it like tape (the pitch bends, at most from half to one and a half).
+
+The graph shows the repeats: left above the line, right below, each FEEDBACK times the one before. Every repeat comes
+0.9 ms after its beat (the rate converters); the repeats are exactly the time apart.
+
+![FX DELAY: 1/8 dotted at 120 BPM, the repeats left and right](img/screen-delay.png "FX DELAY")
+
+**REVERB**: the graph shows the plate's decay to −60 dB over 8 seconds, and its RT60.
+
+![FX REVERB: DECAY, TONE, FROM DELAY and LEVEL](img/screen-reverb.png "FX REVERB")
+
+On the host the delay and the plate together cost about half of a voice at 2X; BENCH's AUTO measures them on the FM-1
+(the "4+FX" column).
+
+## 12. What is not there yet
+
+Single projects over USB and lane reset rules (v1.1).

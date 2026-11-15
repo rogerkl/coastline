@@ -240,7 +240,7 @@ static void keys_lights(uint32_t btn)
     lit |= kb.rec ? 1u << B_REC : 0u;
     lit |= set.keyboard ? 1u << B_SEL : 0u;
     lit |= set.group == GRP_GLO ? 1u << B_GLO : set.group == GRP_SEQ ? 1u << B_SEQ : set.group == GRP_LANE ?
-           1u << B_ARP : set.group == GRP_PATCH ? 1u << B_LFO : set.group == GRP_HOME ? 1u << B_HOME :
+           1u << B_ARP : set.group == GRP_PATCH ? 1u << B_LFO : set.group == GRP_HOME ? 1u << B_HOME : set.group == GRP_FX ? 1u << B_FX :
            (set.page == PG_SLOPE || set.page == PG_CONTOUR) ? (1u << B_EDIT | 1u << B_ENV) : 1u << B_EDIT;
     if (set.group == GRP_SEQ && !set.keyboard) {
         if (set.seq_page == 0u) {

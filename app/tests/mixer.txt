@@ -1,0 +1,77 @@
+# COASTLINE, the FX mixer pages: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/mixer.txt app/build/host
+# FX (group 7): LEVEL, SEND, PAN, DELAY, REVERB (FX again or SELECT). On LEVEL, SEND and PAN, K1..K4 are voice 1..4's
+# (vNp17 LEVEL, vNp18 PAN, vNp20 SEND, x 1000). A send starts the effect (fxran); a muted voice sends nothing, and the
+# effect idles once its tails are over. SEND can be learned into a macro; it is all kept by a save.
+wait 600
+tap FX
+expect group 7
+expect page 0
+expect fxran 0
+wait 600
+shot mixer.png
+turn K1 -10
+expect v0p17 700
+turn K4 5
+expect v3p17 550
+# SEND: voice 2 at 50 %, heard
+tap FX
+expect page 1
+turn K2 50
+expect v1p20 500
+wait 100
+expect fxran 1
+wav mixer-send.wav
+wait 3000
+wavstop
+shot mixer-send.png
+# PAN
+turn SELECT 1
+expect page 2
+turn K1 10
+expect v0p18 200
+shot mixer-pan.png
+# voice 2 muted (HOME's white key 10): nothing sent, the tails die away, the effect idles
+tap HOME
+key w9 down
+key w9 up
+expect vmute 2
+wait 8000
+expect fxran 0
+key w9 down
+key w9 up
+expect vmute 0
+wait 100
+expect fxran 1
+# voice 3's SEND learned into MACRO 1's first slot (0 -> 20 %)
+turn SELECT 1
+expect page 1
+press HOME
+key w0 down
+key w0 up
+release HOME
+expect learn 11
+tap FX
+turn SELECT -1
+expect page 1
+turn K3 20
+expect v2p20 200
+tap HOME
+expect learn 0
+expect q11n 1
+expect q11t0k 1
+expect q11t0v 2
+expect q11t0i 20
+expect q11t0h 200
+# kept by a quick save and a restart
+press SAVE
+wait 700
+release SAVE
+wait 100
+reboot
+wait 300
+expect v0p17 700
+expect v1p20 500
+expect v0p18 200
+expect v2p20 200
+expect q11t0i 20

@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* COASTLINE, milestone 6: four voices of the 0-Coast model (dsp/voice.h) played by eight step-sequencer lanes (seq/lane.h:
+/* COASTLINE, milestone 7: four voices of the 0-Coast model (dsp/voice.h) played by eight step-sequencer lanes (seq/lane.h:
  * A and B per voice) on one master clock (seq/clock.h), the keys and MIDI, with the patch matrix (patch/: each input's
  * normal and two cables). The pages: the voice EDIT pages (ui/edit.c), SEQ and LANES (ui/seq.c), LANE (ui/lane.c), the
  * keys and recording (ui/keys.c), PATCH and CABLES (ui/patch.c), HOME's Perform and Macro pages (ui/perform.c,
  * ui/macro.c; macro/: the macros), PROJECT and VOICE PRESETS (ui/project.c; proj/: projects, presets, names, copies),
- * and GLO with BENCH (ui/glo.c). Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c
- * and announce.c are in scope; the C files of dsp, seq, patch, macro and proj are compiled apart at -O2 (fm1.toml o2). */
+ * FX's mixer, delay and plate (ui/fx.c; fx/: the send effect), and GLO with BENCH (ui/glo.c). Part of the unity build
+ * (device/unity.c, host/plat_host.c), after the platform: gfx.c and announce.c are in scope; the C files of dsp, seq,
+ * patch, macro, proj and fx are compiled apart at -O2 (fm1.toml o2). */
 #include "fastmath.h"
 #include "dsp/voice.h"
 #include "dsp/limiter.h"
@@ -18,6 +19,7 @@
 #include "patch/eval.h"
 #include "macro/macro.h"
 #include "proj/project.h"
+#include "fx/fx.h"
 
 #define NVOICES 4u
 #define NOUT 7u                          /* a voice's output buffers (voice_out_t) */
@@ -27,7 +29,7 @@
 /* the unit's settings (OBJ_SETTINGS) and the working project (proj/project.h: prj and the lanes, two store objects a
  * slot; DESIGN.md section 10, decision 20) */
 #define SET_MAGIC 0x434C3036u            /* "CL06": another magic loads the defaults */
-enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ };
+enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ, GRP_FX };
 #define MIDI_OFF 16u                     /* settings_t.midi_ch: no channel */
 #define PROJ_NONE 0xFFu                  /* settings_t.proj: no slot (INIT or DEMO loaded) */
 typedef struct {
@@ -44,7 +46,8 @@ typedef struct {
     uint8_t patch_page;                  /* PATCH or CABLES */
     uint8_t home_page;                   /* HOME: 0 Perform, 1..8 MACRO 1..8 */
     uint8_t proj;                        /* the current project slot, 0..NPROJ-1, PROJ_NONE */
-    uint8_t rsv[7];
+    uint8_t fx_page;                     /* FX: LEVEL, SEND, PAN, DELAY, REVERB */
+    uint8_t rsv[6];
 } settings_t;
 static settings_t set;
 static proj_t prj;                       /* the working project */
@@ -139,16 +142,17 @@ static void settings_defaults(void)
     set.patch_page = 0;
     set.home_page = 0;
     set.proj = 0;                                /* the first start: DEMO, in slot 1 (not saved) */
+    set.fx_page = 0;
 }
 
 static int settings_ok(void)
 {
     uint32_t v;
-    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_PROJ ||
+    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_FX || set.fx_page > 4u ||
         set.home_page > NMPAGES || set.patch_page > 1u || (set.proj >= NPROJ && set.proj != PROJ_NONE) ||
         set.page >= 6u || set.glo_page > 3u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
         set.quality >= QUALITY_N || set.cores < 1u || set.cores > 2u || set.octave < -2 || set.octave > 2 ||
-        set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES)
+        set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES || set.worst > 2u)
         return 0;
     for (v = 0; v < NVOICES; v++)
         if (set.midi_ch[v] > MIDI_OFF)
@@ -252,7 +256,14 @@ static void cpu2_job(uint32_t arg)               /* the second core: voices 3 an
 static volatile uint32_t cpu_us, cpu_peak10, cpu_avg10;
 static volatile uint32_t meas_peak10, meas_sum10, meas_n, meas_reset;
 static uint32_t win_n, win_peak, win_sum;
-static float gain_now, pan_l[NVOICES], pan_r[NVOICES];
+static float gain_now, pan_l[NVOICES], pan_r[NVOICES], send_g[NVOICES];
+/* the send effect (fx/fx.h): its lines in the pool; the mix and the send a block */
+static fx_t fxs;
+static int16_t fx_dline[2u * FX_DLEN] PLAT_POOL, fx_rline[FX_RLEN] PLAT_POOL;
+static float mix_l[APP_BLOCK] PLAT_POOL, mix_r[APP_BLOCK] PLAT_POOL, mix_s[APP_BLOCK] PLAT_POOL;
+static volatile float vmeter[NVOICES];           /* each voice's peak after its level (V), the mixer's meters: the UI
+                                                  * takes it and lets it fall */
+static volatile uint8_t fx_ran;                  /* the effect ran in the last block */
 
 /* the selected voice's recent sound, for the EDIT pages' graphs (the frame only draws them): a ring long enough for two
  * periods of a low note, its Triangle and its output; and its Slope, Contour, Random and Math now */
@@ -377,31 +388,63 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     if (on2 && plat_cpu2_wait() != 0)
         cpu2_job(0);                             /* it dropped the job (cpu2_fallback): here */
 
-    /* the mix: 5 V = -6 dBFS a voice, level and pan ramped across the block, x MASTER, then the soft clipper (four
-     * voices rarely peak together: the defaults peak at -6 dBFS at full MASTER) */
+    /* the mix: 5 V = -6 dBFS a voice, level, pan and the FX send (after the level and the mute) ramped across the
+     * block; the send effect's returns; x MASTER, then the soft clipper (four voices rarely peak together: the defaults
+     * peak at -6 dBFS at full MASTER) */
     k = 0.5f / OSC_V;
-    for (v = 0; v < NVOICES; v++) {
-        float lv = v < nvoices_now && !(prj.vmute >> v & 1u) ? voices[v].sm.f[VP_LEVEL] : 0.0f;   /* (a mute ramps) */
-        float a = (voices[v].sm.f[VP_PAN] + 1.0f) * (FM_PI * 0.25f), tl = lv * fm_cosf(a), tr = lv * fm_sinf(a);
-        gl[v] = pan_l[v];
-        gr[v] = pan_r[v];
-        dl[v] = (tl - gl[v]) / (float)n;
-        dr[v] = (tr - gr[v]) / (float)n;
-        pan_l[v] = tl;
-        pan_r[v] = tr;
+    {
+        float sg[NVOICES], sd[NVOICES], vp[NVOICES], fxp[FXP_N], speak = 0.0f;
+        for (v = 0; v < NVOICES; v++) {
+            float lv = v < nvoices_now && !(prj.vmute >> v & 1u) ? voices[v].sm.f[VP_LEVEL] : 0.0f;   /* (a mute
+                                                                                                     * ramps) */
+            float a = (voices[v].sm.f[VP_PAN] + 1.0f) * (FM_PI * 0.25f), tl = lv * fm_cosf(a), tr = lv * fm_sinf(a);
+            float ts = lv * (set.worst == 2u ? 1.0f : voices[v].sm.f[VP_SEND]);   /* (BENCH's +FX: every send full) */
+            gl[v] = pan_l[v];
+            gr[v] = pan_r[v];
+            sg[v] = send_g[v];
+            dl[v] = (tl - gl[v]) / (float)n;
+            dr[v] = (tr - gr[v]) / (float)n;
+            sd[v] = (ts - sg[v]) / (float)n;
+            pan_l[v] = tl;
+            pan_r[v] = tr;
+            send_g[v] = ts;
+            vp[v] = 0.0f;
+        }
+        for (i = 0; i < n; i++) {
+            float sl = 0.0f, sr = 0.0f, ss = 0.0f;
+            for (v = 0; v < nvoices_now; v++) {
+                float y = vbuf[vcur][v][6][i];
+                sl += y * gl[v];
+                sr += y * gr[v];
+                ss += y * sg[v];
+                vp[v] = fm_maxf(vp[v], fm_fabsf(y));
+                gl[v] += dl[v];
+                gr[v] += dr[v];
+                sg[v] += sd[v];
+            }
+            mix_l[i] = sl;
+            mix_r[i] = sr;
+            mix_s[i] = ss;
+            speak = fm_maxf(speak, fm_fabsf(ss));
+        }
+        for (v = 0; v < NVOICES; v++)            /* the meters: after the level */
+            vmeter[v] = fm_maxf(vmeter[v], vp[v] * fm_sqrtf(pan_l[v] * pan_l[v] + pan_r[v] * pan_r[v]));
+        for (i = 0; i < FXP_N; i++)
+            fxp[i] = prj.fx[i];
+        if (set.worst == 2u) {                   /* BENCH's +FX: long feedback, a long plate */
+            fxp[FXP_DFB] = fxp[FXP_RDECAY] = 0.9f;
+            fxp[FXP_RFROMD] = 0.5f;
+            fxp[FXP_DLEVEL] = fxp[FXP_RLEVEL] = 1.0f;
+        }
+        fx_set(&fxs, fxp, fx_delay_s(fxp[FXP_DTIME], prj.dsync, clk_bpm_now(&clk), 0));
+        fx_ran = (uint8_t)(speak >= FX_QUIET_V || !fx_idle(&fxs));
+        if (fx_ran)                              /* (nothing sent and nothing left to hear: no CPU) */
+            fx_render(&fxs, mix_s, mix_l, mix_r, n);
     }
     for (i = 0; i < n; i++) {
-        float sl = 0.0f, sr = 0.0f;
         gain_now += (gain - gain_now) * 0.004f;  /* ~5 ms: turning MASTER does not click */
-        for (v = 0; v < nvoices_now; v++) {
-            float y = vbuf[vcur][v][6][i];
-            sl += y * gl[v];
-            sr += y * gr[v];
-            gl[v] += dl[v];
-            gr[v] += dr[v];
-        }
-        lr[2 * i] = (int32_t)(soft_clip(sl * k * gain_now) * 8388607.0f);
-        lr[2 * i + 1] = (int32_t)(soft_clip(sr * k * gain_now) * 8388607.0f);
+        lr[2 * i] = (int32_t)(soft_clip(mix_l[i] * k * gain_now) * 8388607.0f);
+        lr[2 * i + 1] = (int32_t)(soft_clip(mix_r[i] * k * gain_now) * 8388607.0f);
     }
 
     sv = set.voice;                              /* the graphs' ring */
@@ -584,6 +627,7 @@ void app_init(void)
         voice_init(&voices[v], &prj.panel[v], 1u + v);
     for (v = 0; v < NLANES; v++)
         lane_run_init(&lrun[v], 0x9E3779B9u * (v + 1u));
+    fx_init(&fxs, fx_dline, fx_rline);
     clk_init(&clk, prj.bpm);
     clk.source = set.clock_src;
     if (clk.source == CLK_INT)
@@ -602,6 +646,7 @@ void app_init(void)
 #include "ui/perform.c"
 #include "ui/macro.c"
 #include "ui/project.c"
+#include "ui/fx.c"
 
 /* a screen reader that starts listening (or asks) hears where it is */
 static void speak(void)
@@ -616,6 +661,9 @@ static void speak(void)
             text_cat(t, HOME_TABS[set.home_page]);
         } else if (set.group == GRP_PROJ) {
             text_cat(t, "PROJECT");
+        } else if (set.group == GRP_FX) {
+            text_cat(t, "FX ");
+            text_cat(t, FX_TABS[set.fx_page]);
         } else if (set.group == GRP_PATCH) {
             text_cat(t, V[set.voice]);
             text_cat(t, set.patch_page ? "CABLES" : "PATCH");
@@ -662,6 +710,8 @@ static void input(void)
                 save_press();                    /* (acts on release: ui/project.c) */
             } else if (k == B_LFO) {
                 patch_button();
+            } else if (k == B_FX) {
+                fx_button();
             } else if (k == B_HOME) {
                 home_used = 0;                   /* (acts on release: ui/perform.c) */
             } else if (k == B_OCTDN || k == B_OCTUP) {
@@ -724,6 +774,8 @@ static void input(void)
             home_turn(k, e);
         } else if (set.group == GRP_PROJ) {
             project_turn(k, e);
+        } else if (set.group == GRP_FX) {
+            fx_turn(k, e);
         } else if (set.group == GRP_EDIT) {
             edit_turn(k, e);
         }
@@ -773,6 +825,8 @@ void app_frame(void)
             draw_home();
         else if (set.group == GRP_PROJ)
             draw_project();
+        else if (set.group == GRP_FX)
+            draw_fx();
         else if (vp.on)
             draw_presets();
         else

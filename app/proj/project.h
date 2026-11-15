@@ -10,14 +10,15 @@
 #include "../patch/matrix.h"
 #include "../macro/macro.h"
 #include "../seq/lane.h"
+#include "../fx/fxpar.h"
 
 #define NPROJ 8u                                /* project slots */
 #define NPRESETS 32u                            /* voice presets, */
 #define PRESETS_PER_OBJ 16u                     /* in two store objects */
 #define NAME_LEN 12u                            /* a name: padded with spaces, no NUL */
-#define PROJ_MAGIC 0x504A3031u                  /* "PJ01" */
+#define PROJ_MAGIC 0x504A3032u                  /* "PJ02" */
 #define LANES_MAGIC 0x4C4E3031u                 /* "LN01" */
-#define PRESETS_MAGIC 0x56503031u               /* "VP01" */
+#define PRESETS_MAGIC 0x56503032u               /* "VP02" */
 
 typedef struct {
     uint32_t magic;
@@ -28,7 +29,9 @@ typedef struct {
     uint8_t gscale, groot;                      /* the global scale (SC_*) and root (0..11) */
     uint8_t overdrive, drift, wood;             /* GLO's character: 0/1, 0..100 %, 0..100 % */
     uint8_t vmute;                              /* bit v: voice v muted in the mix */
-    uint8_t rsv[2];
+    uint8_t dsync;                              /* the delay's time: 1 a division of the clock, 0 free */
+    uint8_t rsv;
+    float fx[FXP_N];                            /* the send effect's parameters (fx/fxpar.h) */
     matrix_t mx;
     macros_t mc;
 } proj_t;

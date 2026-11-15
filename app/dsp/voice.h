@@ -40,6 +40,7 @@ enum {
     VP_MATH_ATT,                  /* Voltage Math channel 2's attenuverter (-1..1) */
     VP_LEVEL, VP_PAN,             /* the output (new): level 0..1, pan -1..1 */
     VP_GLIDE,                     /* lane A's pitch glides: 0 off, else a time constant (tune.h GLIDE_T_*) */
+    VP_SEND,                      /* the FX send, 0..1 (the mix's: after LEVEL and the mute; fx/fx.h) */
     VP_N
 };
 typedef struct {

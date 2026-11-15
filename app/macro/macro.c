@@ -10,16 +10,20 @@ static const float PHI[VP_N] = {[VP_PITCH] = PITCH_RANGE, [VP_FINE] = FINE_RANGE
                                 [VP_RISE] = 1.0f, [VP_FALL] = 1.0f, [VP_SLOPE_RESP] = 1.0f, [VP_ONSET] = 1.0f,
                                 [VP_SUSTAIN] = 1.0f, [VP_DECAY] = 1.0f, [VP_CONTOUR_RESP] = 1.0f, [VP_BALANCE] = 1.0f,
                                 [VP_DYNAMICS] = 1.0f, [VP_MATH_ATT] = 1.0f, [VP_LEVEL] = 1.0f, [VP_PAN] = 1.0f,
-                                [VP_GLIDE] = 1.0f};
+                                [VP_GLIDE] = 1.0f, [VP_SEND] = 1.0f};
 static const char *const PNAME[VP_N] = {"PITCH", "FINE", "LIN FM", "OVERTONE", "OVT CV", "MULTIPLY", "MULT CV", "RISE",
                                         "FALL", "SLOPE RESP", "ONSET", "SUSTAIN", "DECAY", "CONT RESP", "BALANCE",
-                                        "DYNAMICS", "MATH CH2", "LEVEL", "PAN", "GLIDE"};
+                                        "DYNAMICS", "MATH CH2", "LEVEL", "PAN", "GLIDE", "SEND"};
 static const char *const PSHORT[VP_N] = {"PIT", "FINE", "LFM", "OVT", "OVTC", "MULT", "MLTC", "RISE", "FALL", "SRSP",
-                                         "ONS", "SUS", "DEC", "CRSP", "BAL", "DYN", "MATH", "LEV", "PAN", "GLID"};
+                                         "ONS", "SUS", "DEC", "CRSP", "BAL", "DYN", "MATH", "LEV", "PAN", "GLID",
+                                         "SND"};
+static const char *const FXNAME[FXP_N] = {"DLY TIME", "DLY FB", "DLY TONE", "DLY LEV", "REV DEC", "REV TONE",
+                                          "REV<DLY", "REV LEV"};
 
 float macro_param_lo(int vp) { return PLO[(unsigned)vp < VP_N ? vp : 0]; }
 float macro_param_hi(int vp) { return PHI[(unsigned)vp < VP_N ? vp : 0]; }
 const char *macro_param_name(int vp) { return PNAME[(unsigned)vp < VP_N ? vp : 0]; }
+const char *macro_fx_name(int i) { return FXNAME[(unsigned)i < FXP_N ? i : 0]; }
 
 void macros_init(macros_t *m)
 {
@@ -39,22 +43,25 @@ int macros_ok(const macros_t *m)
                 return 0;
             for (t = 0; t < sl->n; t++) {
                 const mtarget_t *g = &sl->t[t];
-                if (g->kind < MT_PARAM || g->kind > MT_CABLE || g->voice > MV_ALL || g->slot > 1u ||
-                    (g->kind == MT_PARAM ? g->idx >= VP_N : g->idx >= NDST) || !(g->lo == g->lo) || !(g->hi == g->hi))
+                if (g->kind < MT_PARAM || g->kind > MT_FX || g->voice > MV_ALL || g->slot > 1u ||
+                    g->idx >= (g->kind == MT_PARAM ? VP_N : g->kind == MT_CABLE ? NDST : FXP_N) || !(g->lo == g->lo) ||
+                    !(g->hi == g->hi))
                     return 0;
             }
         }
     return 1;
 }
 
-static float lo_of(const mtarget_t *t) { return t->kind == MT_CABLE ? -100.0f : PLO[t->idx]; }
-static float hi_of(const mtarget_t *t) { return t->kind == MT_CABLE ? 100.0f : PHI[t->idx]; }
+static float lo_of(const mtarget_t *t) { return t->kind == MT_CABLE ? -100.0f : t->kind == MT_FX ? 0.0f : PLO[t->idx]; }
+static float hi_of(const mtarget_t *t) { return t->kind == MT_CABLE ? 100.0f : t->kind == MT_FX ? 1.0f : PHI[t->idx]; }
 static float clampx(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 
 float mt_get(const macro_ctx_t *c, const mtarget_t *t, uint32_t v)
 {
     if (t->kind == MT_CABLE)
         return (float)c->mx->r[v][t->idx].c[t->slot & 1u].amt;
+    if (t->kind == MT_FX)
+        return c->fx[t->idx];
     return c->panel[v].f[t->idx];
 }
 
@@ -63,13 +70,18 @@ void mt_set(const macro_ctx_t *c, const mtarget_t *t, uint32_t v, float x)
     x = clampx(x, lo_of(t), hi_of(t));
     if (t->kind == MT_CABLE)
         c->mx->r[v][t->idx].c[t->slot & 1u].amt = (int8_t)(x < 0.0f ? x - 0.5f : x + 0.5f);
+    else if (t->kind == MT_FX)
+        c->fx[t->idx] = x;
     else
         c->panel[v].f[t->idx] = x;
 }
 
 /* the voices a target reaches */
-static uint32_t first_v(const mtarget_t *t) { return t->voice == MV_ALL ? 0u : t->voice; }
-static uint32_t last_v(const mtarget_t *t) { return t->voice == MV_ALL ? MX_VOICES - 1u : t->voice; }
+static uint32_t first_v(const mtarget_t *t) { return t->kind == MT_FX ? 0u : t->voice == MV_ALL ? 0u : t->voice; }
+static uint32_t last_v(const mtarget_t *t)
+{
+    return t->kind == MT_FX ? 0u : t->voice == MV_ALL ? MX_VOICES - 1u : t->voice;
+}
 
 void macro_turn(mslot_t *s, const macro_ctx_t *c, int32_t d)
 {
@@ -169,7 +181,10 @@ void macro_label(const mslot_t *s, char *t)
         cat(t, "-");
         return;
     }
-    if (f->kind == MT_CABLE) {
+    if (f->kind == MT_FX) {
+        cat(t, FXNAME[f->idx]);
+        others = s->n > 1u;
+    } else if (f->kind == MT_CABLE) {
         v[0] = 'C';
         v[1] = f->voice == MV_ALL ? 'A' : (char)('1' + f->voice);
         cat(t, v);

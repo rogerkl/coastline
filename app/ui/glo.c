@@ -4,8 +4,9 @@
  *   GLOBAL: the CPU debug line (CLAUDE.md); K1 QUALITY (alias control), K2 Lin FM OVERDRIVE, K3 DRIFT, K4 WOODINESS.
  *   CLOCK: K1 BPM (the internal clock), K2 SOURCE (INT, or MIDI clock in: tempo and transport from MIDI).
  *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
- *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them, K4 cores (from the next start, SAVE first).
- *          OCT+ runs AUTO: every quality with 1..4 voices, worst case on, 2 s each, into a table (also over USB:
+ *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
+ *          delay's and the plate's longest), K4 cores (from the next start, save first). OCT+ runs AUTO: every quality
+ *          with 1..4 voices, worst case on, then 4 with the FX, 2 s each, into a table (also over USB:
  *          tools/fm1_remote.py log).
  * Part of app.c (the unity build). */
 
@@ -14,18 +15,20 @@ enum { GP_GLOBAL, GP_CLOCK, GP_MIDI, GP_BENCH };
 static const char *const GLO_TABS[GLO_PAGES] = {"GLOBAL", "CLOCK", "MIDI", "BENCH"};
 static const char *const QUALITY_NAME[QUALITY_N] = {"NONE", "ADAA", "2X", "4X"};
 
-/* AUTO: every quality with 1..4 voices, the worst case on, 0.4 s to settle and 2 s measured each */
+/* AUTO: every quality with 1..4 voices, the worst case on, then 4 + FX; 0.4 s to settle and 2 s measured each */
+#define NBC (NVOICES + 1u)                       /* the table's columns: 1..4 voices, 4 + FX */
 static struct {
     uint8_t on, q, c, measuring, have;
     uint32_t t;
-    uint16_t peak10[QUALITY_N][NVOICES], avg10[QUALITY_N][NVOICES];
+    uint16_t peak10[QUALITY_N][NBC], avg10[QUALITY_N][NBC];
     uint8_t keep_quality, keep_voices, keep_worst, keep_running;
 } bench;
 
 static void bench_apply(void)
 {
     set.quality = bench.q;
-    set.bench_voices = (uint8_t)(bench.c + 1u);
+    set.bench_voices = (uint8_t)(bench.c < NVOICES ? bench.c + 1u : NVOICES);
+    set.worst = bench.c < NVOICES ? 1u : 2u;
     bench.measuring = 0;
     bench.t = plat_ms();
     ui.redraw = 1;
@@ -76,7 +79,7 @@ static void bench_step(void)
     bench.peak10[bench.q][bench.c] = (uint16_t)meas_peak10;
     bench.avg10[bench.q][bench.c] = (uint16_t)(meas_n ? meas_sum10 / meas_n : 0u);
     bench.have++;
-    if (++bench.c >= NVOICES) {
+    if (++bench.c >= NBC) {
         bench.c = 0;
         bench.q++;
     }
@@ -100,14 +103,16 @@ void app_log(void (*line)(const char *t))       /* the table over USB-MIDI (tool
     text_cat(t, ", worst case, quality x voices");
     line(t);
     for (q = 0; q < QUALITY_N; q++)
-        for (c = 0; c < NVOICES; c++) {
-            if (q * NVOICES + c >= bench.have)
+        for (c = 0; c < NBC; c++) {
+            if (q * NBC + c >= bench.have)
                 return;
             t[0] = 0;
             text_cat(t, QUALITY_NAME[q]);
             text_cat(t, " x");
-            fixed_text((int32_t)c + 1, 0, 0, u);
+            fixed_text(c < NVOICES ? (int32_t)c + 1 : (int32_t)NVOICES, 0, 0, u);
             text_cat(t, u);
+            if (c == NVOICES)
+                text_cat(t, " + FX");
             text_cat(t, ": ");
             fixed_text(bench.peak10[q][c], 1, 0, u);
             text_cat(t, u);
@@ -179,7 +184,7 @@ static void glo_turn(uint32_t enc, int32_t e)
         else if (enc == EN_K2)
             set.bench_voices = (uint8_t)clamp((int32_t)set.bench_voices + e, 1, NVOICES);
         else if (enc == EN_K3)
-            set.worst = e > 0;
+            set.worst = (uint8_t)clamp((int32_t)set.worst + e, 0, 2);
         else
             set.cores = (uint8_t)clamp((int32_t)set.cores + e, 1, 2);
         break;
@@ -301,7 +306,7 @@ static void draw_glo(void)
             else if (q == 1)
                 fixed_text(set.bench_voices, 0, 0, t);
             else if (q == 2)
-                text_cat(t, set.worst ? "ON" : "OFF");
+                text_cat(t, set.worst == 2u ? "ON + FX" : set.worst ? "ON" : "OFF");
             else {
                 fixed_text(set.cores, 0, 0, t);
                 if (set.cores != (two_cores ? 2u : 1u))
@@ -316,27 +321,32 @@ static void draw_glo(void)
     if (bench.on) {
         text_cat(t, QUALITY_NAME[bench.q]);
         text_cat(t, " X");
-        fixed_text(bench.c + 1, 0, 0, u);
+        fixed_text(bench.c < NVOICES ? bench.c + 1 : NVOICES, 0, 0, u);
         text_cat(t, u);
+        if (bench.c == NVOICES)
+            text_cat(t, " + FX");
     }
     cv_text(6, 112, &FONT_XS, t, bench.on ? C_WHITE : C_GRAY);
     cv_text(6, 130, &FONT_T, "PEAK / MEAN % OF A BLOCK, WORST CASE", C_DIM);
     cv_blit(0, 22);
     cv_begin(240, 74, C_BLACK);                  /* the table: quality down, voices across */
-    for (c = 0; c < NVOICES; c++) {
-        fixed_text((int32_t)c + 1, 0, 0, u);
-        cv_text(52 + (int32_t)c * 47, 4, &FONT_T, u, C_GRAY);
+    for (c = 0; c < NBC; c++) {
+        if (c < NVOICES)
+            fixed_text((int32_t)c + 1, 0, 0, u);
+        else
+            u[0] = '4', u[1] = '+', u[2] = 'F', u[3] = 'X', u[4] = 0;
+        cv_text(42 + (int32_t)c * 39, 4, &FONT_T, u, C_GRAY);
     }
     for (q = 0; q < QUALITY_N; q++) {
         cv_text(6, 18 + (int32_t)q * 13, &FONT_T, QUALITY_NAME[q], C_GRAY);
-        for (c = 0; c < NVOICES; c++) {
-            if (q * NVOICES + c >= bench.have)
+        for (c = 0; c < NBC; c++) {
+            if (q * NBC + c >= bench.have)
                 continue;
             fixed_text(bench.peak10[q][c] / 10u, 0, 0, t);
             text_cat(t, "/");
             fixed_text(bench.avg10[q][c] / 10u, 0, 0, u);
             text_cat(t, u);
-            cv_text(52 + (int32_t)c * 47, 18 + (int32_t)q * 13, &FONT_T, t, C_HI);
+            cv_text(42 + (int32_t)c * 39, 18 + (int32_t)q * 13, &FONT_T, t, C_HI);
         }
     }
     cv_blit(0, 166);

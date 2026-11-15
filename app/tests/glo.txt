@@ -161,18 +161,20 @@ tap GLO
 expect page 3
 turn K2 -2
 expect bench_voices 2
-turn K3 1
+turn K3 2
+expect worst 2
+turn K3 -1
 expect worst 1
 turn K4 1
 expect cores 2
 shot bench.png
-# AUTO: 16 measurements of 2.4 s, then the settings as they were
+# AUTO: 20 measurements of 2.4 s (1..4 voices, then 4 + FX, each quality), then the settings as they were
 tap OCT+
 wait 30
 expect auto 1
-wait 40000
+wait 50000
 expect auto 0
-expect auto_have 16
+expect auto_have 20
 expect quality 1
 expect bench_voices 2
 expect worst 1

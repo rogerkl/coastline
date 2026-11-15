@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* Macros (DESIGN.md section 8): eight pages of four knob slots, each driving up to four targets: a voice panel
- * parameter or a cable's amount, on one voice or ALL, over a range (MIN > MAX turns it the other way).
+ * parameter or a cable's amount, on one voice or ALL, or an FX parameter, over a range (MIN > MAX turns it the other
+ * way).
  *   ABS: the slot keeps a position 0..1; turning sets each target to MIN + position x (MAX - MIN).
  *   REL: each detent adds 1 % of each target's range; inside its range a target stays in it, outside it walks in.
  * The targets are moved in the panels and the matrix a macro_ctx_t points at (the app's settings). */
@@ -9,19 +10,20 @@
 #include <stdint.h>
 #include "../dsp/voice.h"
 #include "../patch/matrix.h"
+#include "../fx/fxpar.h"
 
 #define NMPAGES 8u
 #define NMSLOTS 4u
 #define NMTARGETS 4u
 #define MV_ALL 4u                               /* mtarget_t.voice: every voice */
 
-enum { MT_NONE, MT_PARAM, MT_CABLE };
+enum { MT_NONE, MT_PARAM, MT_CABLE, MT_FX };   /* MT_FX: an FX parameter (fx/fxpar.h FXP_*), no voice */
 enum { MM_REL, MM_ABS };
 
 typedef struct {
     uint8_t kind;                               /* MT_* */
     uint8_t voice;                              /* 0..3, MV_ALL */
-    uint8_t idx;                                /* MT_PARAM: VP_*; MT_CABLE: the row (D_*) */
+    uint8_t idx;                                /* MT_PARAM: VP_*; MT_CABLE: the row (D_*); MT_FX: FXP_* */
     uint8_t slot;                               /* MT_CABLE: 0 A, 1 B */
     float lo, hi;                               /* MIN and MAX: the parameter's own units; a cable's amount -100..100 */
 } mtarget_t;
@@ -43,6 +45,7 @@ typedef struct {
 typedef struct {
     voice_panel_t *panel;                       /* the four voices' panels */
     matrix_t *mx;                               /* the matrix */
+    float *fx;                                  /* the FX parameters (FXP_N) */
 } macro_ctx_t;
 
 void macros_init(macros_t *m);                  /* (the magic is the caller's) */
@@ -59,3 +62,4 @@ int macro_learn(mslot_t *s, uint8_t kind, uint8_t voice, uint8_t idx, uint8_t sl
 void macro_remove(mslot_t *s, uint32_t i);
 void macro_label(const mslot_t *s, char *t);    /* "BAL 1+2", "MULT ALL", "C3 DYN CV", "-" (16 bytes) */
 const char *macro_param_name(int vp);           /* "BALANCE" */
+const char *macro_fx_name(int i);               /* "DLY FB" */

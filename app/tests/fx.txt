@@ -1,0 +1,94 @@
+# COASTLINE, the send effect's pages: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/fx.txt app/build/host
+# DELAY (FX page 3): K1 TIME (dsync 1: a division a detent, 1/8D = 7/11; PRESETS left: FREE, 1 % a detent), K2 FEEDBACK,
+# K3 TONE, K4 LEVEL. REVERB (page 4): K1 DECAY, K2 TONE, K3 FROM DELAY, K4 LEVEL. fxN: FX parameter N x 1000 (0 TIME,
+# 1 FB, 2 TONE, 3 LEVEL, 4 DECAY, 5 TONE, 6 FROM DELAY, 7 LEVEL). A tail rings on after STOP, then the effect idles
+# (silence). DECAY learned into a macro (kind 3, MT_FX). BENCH's worst case + FX runs it.
+wait 600
+tap FX
+turn SELECT 3
+expect page 3
+expect dsync 1
+expect fx0 636
+turn K1 -1
+expect fx0 545
+turn K1 1
+turn PRESET -1
+expect dsync 0
+turn K1 -5
+expect fx0 586
+turn PRESET 1
+expect dsync 1
+turn K2 20
+expect fx1 550
+turn K3 -10
+expect fx2 400
+turn K4 10
+expect fx3 800
+wait 300
+shot fx-delay.png
+# voice 1 sends 60 %; PLAY stops: the tail rings on, then silence once the effect idles
+turn SELECT -2
+expect page 1
+turn K1 60
+expect v0p20 600
+wav fx-delay.wav
+wait 4000
+tap PLAY
+wait 30
+expect playing 0
+wait 1000
+peakreset
+wait 300
+expect peak_db_min -80
+wait 12000
+wavstop
+expect fxran 0
+peakreset
+wait 300
+expect peak_db_max -90
+# REVERB
+turn SELECT 3
+expect page 4
+turn K1 20
+expect fx4 800
+turn K2 -20
+expect fx5 300
+turn K3 10
+expect fx6 400
+turn K4 -10
+expect fx7 600
+wait 300
+shot fx-reverb.png
+# DECAY learned into MACRO 1's second slot (0.8 -> 0.7), then the macro turned back (REL, 10 detents: +0.01)
+tap HOME
+turn SELECT 1
+press HOME
+key w1 down
+key w1 up
+release HOME
+expect learn 12
+tap FX
+expect page 4
+turn K1 -10
+expect fx4 700
+tap HOME
+expect learn 0
+expect q12t0k 3
+expect q12t0i 4
+expect q12t0l 800
+expect q12t0h 700
+turn K2 10
+expect fx4 700
+turn K2 -10
+expect fx4 710
+# BENCH's worst case with the FX, playing: every send full, the effect runs
+tap PLAY
+tap GLO
+turn SELECT 3
+turn K3 2
+expect worst 2
+wait 300
+expect fxran 1
+turn K3 -2
+expect worst 0

@@ -269,6 +269,25 @@ Two snapshots of all four voices' panel settings and a macro that morphs between
 
 SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Cal and Lock always cycle).
 
+**FX** (milestone 7, decisions 4 and 24): FX, then FX again or SELECT, goes through five pages:
+
+| Page | K1 | K2 | K3 | K4 | Graph |
+| --- | --- | --- | --- | --- | --- |
+| LEVEL | voice 1's level | voice 2's | voice 3's | voice 4's | four strips: level and meter, send, pan |
+| SEND | voice 1's send | … | … | … | the same |
+| PAN | voice 1's pan | … | … | … | the same |
+| DELAY | TIME (PRESETS: SYNC or FREE) | FEEDBACK | TONE | LEVEL | the repeats, left and right |
+| REVERB | DECAY | TONE | FROM DELAY | LEVEL | the decay, RT60 |
+
+- The send is mono, after the voice's level and mute. LEVEL and PAN are the OUT page's.
+- The **delay** is a stereo ping-pong of up to 1 s. Its time is a division of the clock (1/32 … 1/2, dotted and
+  triplet) or free (10 ms – 1 s); a time change glides like tape. TONE darkens the repeats.
+- The **reverb** is a plate. FROM DELAY feeds the delay's repeats into it.
+- Both run at half rate (22 kHz) and cost nothing while nothing is sent (the sends at 0, or their voices silent) and
+  their tails have died away.
+- The FX settings belong to the project, the sends to the voices (so voice presets keep them). Every FX knob can be
+  learned into a macro.
+
 ## 10. Saving
 
 - **Project** = 4 voices + matrix + 8 lanes + macro pages + tempo. A handful of slots, plus import/export over USB.
@@ -337,6 +356,7 @@ Decided Nov 15, 2026. Do not reopen them.
 21. **Saving while playing is allowed:** the sound pauses for the flash erase (two objects a project), the lanes carry on.
 22. **Import/export over USB** is fm1-base's whole backup and restore (every project, the presets, the unit settings); single projects later if wanted.
 23. **Voice copy and lane copy are in v1** (milestone 6): SAVE held + ALGORITHM on EDIT, SAVE held + black key 1–8.
+24. **The send effect is built before the device measurement** (milestone 7), kept cheap, measured by BENCH (AUTO's "4 + FX" runs) when the FM-1 comes: my own plate reverb (Dattorro's topology, float with 16-bit lines), and a 1 s ping-pong delay, both at half rate (22 kHz). Not SM-87's MIDIVerb programs: continuous knobs that macros can learn.
 
 ## 13. Firmwares worth studying for flow
 
