@@ -92,7 +92,7 @@ knobs K1–K4.
 
 | Control | Does |
 | --- | --- |
-| ALGORITHM | Picks the voice (1–4); its lane follows (the A or B used last) |
+| ALGORITHM | Picks the voice (1–4). It never changes the selected lane: the black keys pick lanes (section 5) |
 | EDIT again, or SELECT | The next (or previous) page |
 | ENV | Goes to SLOPE; again, CONTOUR; again, SLOPE |
 | K1–K4 | The page's four controls. Turned fast, they move 3 or 8 times as far a detent |
@@ -139,7 +139,7 @@ playhead's column is lit; dots mark steps past the lane's end.
 | --- | --- |
 | White key, tapped | The step's gate on or off |
 | White key, held | K1 NOTE (in the lane's scale), K2 LENGTH (5–100 %, then TIE), K3 PROBABILITY, K4 RATCHET, PRESETS MOD. Hold two to set both |
-| Black keys 1–8 | The lane: 1A, 1B, 2A … 4B |
+| Black keys 1–8 | The lane: 1A, 1B, 2A … 4B. The selected lane's key again: **solo** its voice (below) |
 | SELECT | The page of 16 (up to 4) |
 | SEQ again | LANES |
 
@@ -152,25 +152,49 @@ moving playhead, and its division. **White keys 1–8** mute and unmute the lane
 
 ![LANES: the eight lanes' cycles and playheads](img/screen-lanes.png "LANES")
 
+**Solo.** On SEQ, LANES or LANE, tap the selected lane's black key once more:
+- Only that lane's voice is heard. Its other lane keeps playing, so its Slope and modulation stay as they are.
+- The other voices are silent in the mix but keep running, so cables from them still work.
+- The top bar says `SOLO V2` on every page, and the voice's two black keys blink.
+- Tapping again switches it off. On another lane's key, the first tap picks the lane and the second moves the solo to
+  its voice.
+- A solo isn't saved.
+
 ### LANE
 
-Press **ARP** for the selected lane's settings; ARP again (or SELECT) for the next page.
+Press **ARP** for the selected lane's settings; ARP again (or SELECT) for the next page. As on SEQ and LANES, the
+**black keys 1–8 pick the lane** by themselves (and the selected lane's key again solos its voice); the white keys
+play it.
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
 | TIME | LENGTH (1–64) | FIRST step | DIVISION (×4 … /16, triplets) | DIRECTION (forward, reverse, ping-pong, random, drunk) |
 | PITCH | SCALE (GLOBAL, or one of 13) | ROOT | TRANSPOSE (±24) | OCTAVE (±3) |
-| MORE | SWING (50–75 %) | ROLE (B lanes) | FOLLOW A (OSC role) | – |
+| MORE | SWING (50–75 %) | ROLE (B lanes) | FOLLOW A (OSC role) | OFFSET (0, 1/64 … shorter than a step) |
 
-Shortcuts: **ARP held + a white key** ends the lane at that step. **SEQ, ARP or SCL held + a black key** picks a lane
-from any page. Held this way, SEQ and ARP don't change the page.
+PITCH also shows the global scale and root, lit when the lane follows them (SCALE at GLOBAL). They are set with
+**SCL held**: K1 the scale, K2 the root (section 6), and kept with the project.
+
+Shortcuts: **ARP held + a white key** ends the lane at that step. **ARP held + OCT+** duplicates the lane: the steps it
+plays (from FIRST, LENGTH of them) are copied right after themselves and LENGTH doubles (8 steps become 16; refused past
+64). Set LENGTH back and the copy is still there, so moving FIRST then wraps round. **SEQ, ARP or SCL held + a black
+key** picks a lane from any page, and in keyboard mode, where the black keys play. Held this way, SEQ and ARP don't
+change the page.
+
+**OFFSET** moves every step of the lane later by a note value: 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/16D, 1/8 and so
+on, always shorter than the lane's step (at x1, a 16th step, up to 1/16T; at x4 there is none). The gates, ratchets,
+pitch and MOD move together. If DIVISION makes the step shorter, OFFSET shortens with it. Against another lane it makes
+flams and pushes.
+
+**Lanes and voices.** Picking a lane also picks its voice (2B: voice 2). ALGORITHM picks only the voice, for the EDIT,
+PATCH, Perform and FX pages, and leaves the lane where it is, so SEQ can show 1B while EDIT shows voice 3.
 
 ![LANE's MORE page for lane 2B: swing, role OSC, FOLLOW A](img/screen-lane.png "LANE")
 
 ## 6. The keys, SCL and REC
 
-- On the EDIT, PATCH, LANE and GLO pages the keys **play the selected lane**: a held key takes over its pitch and gate
-  (the lane runs on underneath). OCT− / OCT+ shift the keys an octave.
+- On the EDIT, PATCH, GLO and FX pages the keys **play the selected lane**, and on LANE the white keys do: a held key
+  takes over its pitch and gate (the lane runs on underneath). OCT− / OCT+ shift the keys an octave.
 - On SEQ, LANES and the HOME pages the white keys are steps and mutes. **SCL** (tapped) turns **keyboard mode** on
   (lit), so they play there too; tap again for off.
 - **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them).
@@ -227,13 +251,22 @@ Press **LFO**: the selected voice's rows. ALGORITHM picks the voice.
 | K2 | The slot: N, A, B |
 | K3 | The slot's source (on LIN FM and BAL IN the audio sources come first: TRI, SQR, SLP, DYN of each voice) |
 | PRESETS | The source a group at a time (a voice's outputs, a voice's lanes, the clock and offset, MIDI) |
-| K4 | The amount; on N, the normal on or off |
+| K4 | The amount. On N: the input's own knob on LIN FM, OVT CV, MULT CV and MATH CH2 (below); on the other rows, the normal on or off |
 | OCT− | Clears the slot |
-| OCT+ | Switches the slot's cable off and on (it keeps its source and amount) |
+| OCT+ | Switches the slot's cable off and on (it keeps its source and amount); on N, the normal |
 | LFO again | CABLES |
 
 A small pulse marks the rows that take a gate (above 2 V; a negative amount from a positive source never fires them).
 An **@** marks a row whose cables close a loop through the voices.
+
+**The inputs with a knob.** On LIN FM, OVT CV, MULT CV and MATH CH2, the input's knob (on the EDIT pages: OSC's LIN
+FM, TIMBRE's OVT CV and MULT CV, UTIL's MATH CH2) scales everything that comes in, cables too, as on the 0-Coast.
+- LIN FM, OVT CV and MATH CH2 start at 0 %, so a cable there is silent until the knob is turned up.
+- PATCH shows the knob under the rows (`KNOB 0%: THE CABLES ARE SILENT`), draws the silenced cables highlighted, and says
+  so when you patch into a closed input.
+- **K4 on the row's N slot** sets the knob without leaving PATCH.
+
+![PATCH: 1.TRI into LIN FM, silent until the LIN FM knob is turned up](img/screen-patch-knob.png "LIN FM's knob")
 
 ### CABLES
 

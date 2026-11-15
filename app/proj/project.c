@@ -138,7 +138,8 @@ int lanes_ok(const lanes_store_t *s)
         const lane_t *l = &s->lane[i];
         if (l->length < 1u || l->length > LANE_STEPS || l->first >= LANE_STEPS || l->div >= DIV_N ||
             l->dir >= DIR_N || l->swing < 50u || l->swing > 75u || l->scale > SC_N || l->root > 11u ||
-            l->role >= ROLE_N || l->follow > 1u || l->mute > 1u || l->transpose < -24 || l->transpose > 24 ||
+            l->role >= ROLE_N || l->follow > 1u || l->mute > 1u || l->offset >= NOFFSET || l->transpose < -24 ||
+            l->transpose > 24 ||
             l->octave < -3 || l->octave > 3)
             return 0;
         for (k = 0; k < LANE_STEPS; k++) {

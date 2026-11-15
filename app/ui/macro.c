@@ -92,23 +92,6 @@ static void home_key_up(uint32_t k)
     ui.redraw = 1;
 }
 
-static const knob_t *knob_of(int vp)             /* the EDIT pages' knob for a parameter (its step, how it reads) */
-{
-    uint32_t p, i;
-    static knob_t other;                         /* one with no EDIT knob (SEND): a percentage */
-    for (p = 0; p < NPAGES; p++)
-        for (i = 0; i < 4u; i++)
-            if (KNOBS[p][i].idx == vp)
-                return &KNOBS[p][i];
-    other.name = macro_param_name(vp);
-    other.idx = (int8_t)vp;
-    other.fmt = F_PCT;
-    other.lo = macro_param_lo(vp);
-    other.hi = macro_param_hi(vp);
-    other.step = 0.01f;
-    return &other;
-}
-
 static float range_lo(const mtarget_t *t)
 {
     return t->kind == MT_CABLE ? -100.0f : t->kind == MT_FX ? 0.0f : macro_param_lo(t->idx);

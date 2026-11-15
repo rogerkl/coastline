@@ -78,7 +78,8 @@ static void draw_perform(void)
         int32_t x = 6 + (int32_t)i * 29, w = 26, px;
         cv_rect(x, 91, w, 6, lanes[i].mute ? C_LINE : (uint16_t)((lane_rgb(i) >> 1) & 0x7BEFu));
         if (r->k >= 0 && clk.running && !lanes[i].mute) {
-            float within = r->st ? ((float)(int32_t)(clk.tick - r->step_tick) + clk.frac) / (float)r->st : 0.0f;
+            float within = r->st ? ((float)(int32_t)(clk.tick - r->step_tick - lane_offset_ticks(&lanes[i])) + clk.frac) /
+                                   (float)r->st : 0.0f;
             px = (int32_t)((float)w * ((float)r->k + clampf(within, 0.0f, 1.0f)) / (float)lanes[i].length);
             cv_rect(x + clamp(px, 0, w - 2), 89, 2, 10, C_WHITE);
         }

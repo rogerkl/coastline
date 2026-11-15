@@ -41,8 +41,10 @@ typedef struct {
     uint8_t mute;
     int8_t transpose;                   /* -24..+24 semitones */
     int8_t octave;                      /* -3..+3 */
-    uint8_t rsv[4];
+    uint8_t offset;                     /* every step later by a note value (lane_offset_name), shorter than a step */
+    uint8_t rsv[3];
 } lane_t;
+#define NOFFSET 17u                     /* OFFSET's values: 0, 1/64 .. 1/1 */
 
 typedef struct {
     float cv, gate, mod;                /* V */
@@ -69,6 +71,11 @@ typedef struct {
 } lane_run_t;
 
 void lane_default(lane_t *l);                    /* 16 empty steps at C3, x1, forward */
+uint32_t lane_offset_ticks(const lane_t *l);     /* OFFSET in clock ticks: the value, or the longest below a step */
+uint32_t lane_offset_max(uint32_t div);          /* the longest OFFSET (its index) shorter than a step of div */
+const char *lane_offset_name(uint32_t i);        /* "1/16T" */
+int lane_duplicate(lane_t *l);                   /* the steps played (from FIRST, LENGTH of them) copied after
+                                                  * themselves, LENGTH doubled; 0 (nothing changed) past 64 */
 void lane_run_init(lane_run_t *r, uint32_t seed);
 int lane_step_ticks(int div);
 const char *lane_div_name(int div);

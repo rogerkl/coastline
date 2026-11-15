@@ -9,6 +9,37 @@
 
 static const uint16_t TICKS[DIV_N] = {6, 8, 12, 16, 24, 32, 48, 64, 96, 192, 384};
 static const char *const DIV_NAME[DIV_N] = {"X4", "X3", "X2", "16T", "X1", "8T", "/2", "4T", "/4", "/8", "/16"};
+/* OFFSET: note values in ticks (96 a quarter) */
+static const uint16_t OFS_TICKS[NOFFSET] = {0, 6, 8, 12, 16, 24, 32, 36, 48, 64, 72, 96, 128, 144, 192, 288, 384};
+static const char *const OFS_NAME[NOFFSET] = {"0", "1/64", "1/32T", "1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8",
+                                              "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/2D", "1/1"};
+
+uint32_t lane_offset_max(uint32_t div)
+{
+    uint32_t i = NOFFSET - 1u, st = TICKS[div < DIV_N ? div : 0u];
+    while (i && OFS_TICKS[i] >= st)
+        i--;
+    return i;
+}
+
+uint32_t lane_offset_ticks(const lane_t *l)
+{
+    uint32_t m = lane_offset_max(l->div);
+    return OFS_TICKS[l->offset < m ? l->offset : m];
+}
+
+const char *lane_offset_name(uint32_t i) { return OFS_NAME[i < NOFFSET ? i : 0u]; }
+
+int lane_duplicate(lane_t *l)
+{
+    uint32_t n = l->length, i;
+    if (n < 1u || 2u * n > LANE_STEPS)
+        return 0;
+    for (i = 0; i < n; i++)
+        l->step[(l->first + n + i) % LANE_STEPS] = l->step[(l->first + i) % LANE_STEPS];
+    l->length = (uint8_t)(2u * n);
+    return 1;
+}
 static const char *const DIR_NAME[DIR_N] = {"FWD", "REV", "PING-PONG", "RANDOM", "DRUNK"};
 static const char *const ROLE_NAME[ROLE_N] = {"TRIG", "OSC", "FREE"};
 
@@ -153,7 +184,7 @@ uint32_t lane_block(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, 
                     lane_change_t *ch, uint32_t max)
 {
     uint32_t cnt = 0, st = (uint32_t)lane_step_ticks(l->div);
-    float gap = GAP_SAMPLES * c->tps;
+    float gap = GAP_SAMPLES * c->tps, of = (float)lane_offset_ticks(l);   /* (OFFSET: the steps and their events later) */
     if (r->epoch != c->epoch) {                 /* the transport started (or moved): from the step it is at */
         uint32_t steps = (c->tick + st - 1u) / st;
         r->epoch = c->epoch;
@@ -177,8 +208,8 @@ uint32_t lane_block(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, 
         r->st = st;
     }
     while (cnt < max) {
-        float te = r->iev < r->nev ? clk_samples_to(c, r->step_tick, r->ev_t[r->iev]) : 1e30f;
-        float ts = clk_samples_to(c, r->next_tick, 0.0f), t = te <= ts ? te : ts;
+        float te = r->iev < r->nev ? clk_samples_to(c, r->step_tick, r->ev_t[r->iev] + of) : 1e30f;
+        float ts = clk_samples_to(c, r->next_tick, of), t = te <= ts ? te : ts;
         uint32_t off;
         if (t >= (float)n)
             break;

@@ -148,6 +148,12 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
             x += w + 7;
         }
     }
+    if (solo && plat_ms() >= ui.msg_until) {    /* a voice soloed (ui/keys.c), on every page */
+        char t[8] = "SOLO V1";
+        t[6] = (char)('0' + solo);
+        cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, C_AMB);
+        cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
+    }
     if (learn.on && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* flashing */
         char t[16] = "LEARN M1 K1";
         t[7] = (char)('1' + learn.page);

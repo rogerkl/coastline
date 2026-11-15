@@ -3,7 +3,8 @@
 /* The host simulator's checks (host/plat_host.c "expect"; app.h APP_HOST_EXPECT). Part of app.c, host builds only.
  *   vNpM      voice N's panel parameter M (dsp/voice.h VP_*) x 1000        vNmode   its Slope MODE (0..3)
  *   noteN     what voice N sounds (MIDI number, -1 none)
- *   lNx       lane N's setting x: len first div dir swing scale root trans oct role follow mute; lNnow its step
+ *   lNx       lane N's setting x: len first div dir swing scale root trans oct role follow mute ofs (OFFSET's
+ *             index); lNnow its step
  *   lNsSSf    lane N's step SS (two digits) field f: n note, g flags, l length, p probability, m MOD, r ratchet
  *   and voice, lane, group, page, quality, overdrive, drift, wood, cores, playing, octave, keyboard, rec, gscale,
  *   groot, bpm (x 10, as measured), clock_src, chN (voice N's MIDI channel), bench_voices, worst, dirty, auto,
@@ -16,14 +17,14 @@
  *   a project), pchK (the project name's character K, as a number), vchVK (voice V's name), presetNN (1: preset NN,
  *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), udirty (the unit's
  *   settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the delay in SYNC), fxran (the send
- *   effect ran in the last block) */
+ *   effect ran in the last block), solo (the voice soloed, 1..4; 0 none) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
     static const char *const F[] = {"len", "first", "div", "dir", "swing", "scale", "root", "trans", "oct", "role",
-                                    "follow", "mute", "now"};
+                                    "follow", "mute", "now", "ofs"};
     const int v[] = {l->length, l->first, l->div, l->dir, l->swing, l->scale, l->root, l->transpose, l->octave,
-                     l->role, l->follow, l->mute, lane_now(l, r)};
+                     l->role, l->follow, l->mute, lane_now(l, r), l->offset};
     uint32_t i;
     for (i = 0; i < sizeof F / sizeof F[0]; i++)
         if (!strcmp(f, F[i])) {
@@ -154,12 +155,12 @@ int app_expect(const char *what, int *got)
                                         "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "udirty", "dsync",
-                                        "fxran"};
+                                        "fxran", "solo"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood, set.cores,
                          clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot, set.clock_src,
                          set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
                          learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
-                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty, prj.dsync, fx_ran};
+                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty, prj.dsync, fx_ran, solo};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

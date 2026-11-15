@@ -63,3 +63,74 @@ turn K4 2
 expect v0mode 3
 tap OCT+
 expect l1role 1
+# the black keys pick lanes on LANE as on SEQ, by themselves (key bN: lane N); the selected lane's key again solos its
+# voice; ALGORITHM changes the voice only; in keyboard mode (SCL) the black keys play (black key 6: note 66), and ARP
+# held picks
+tap ARP
+expect group 3
+key b2 down
+key b2 up
+expect lane 2
+expect voice 1
+expect solo 0
+turn ALGO 2
+expect voice 3
+expect lane 2
+key b2 down
+key b2 up
+expect solo 2
+key b2 down
+key b2 up
+expect solo 0
+tap SEL
+expect keyboard 1
+key b5 down
+wait 30
+expect lane 2
+expect note1 66
+key b5 up
+press ARP
+key b5 down
+key b5 up
+release ARP
+expect lane 5
+expect group 3
+tap SEL
+expect keyboard 0
+# OFFSET (MORE, K4; lNofs its index: 2 1/32T, 4 1/16T): shorter than a step (x1: up to 1/16T); a shorter DIVISION
+# (x2) shortens it
+turn SELECT 5
+expect page 2
+expect l5div 4
+turn K4 10
+expect l5ofs 4
+wait 300
+shot lane-offset.png
+turn SELECT -2
+turn K3 -2
+expect l5div 2
+expect l5ofs 2
+turn K3 2
+expect l5ofs 2
+# DUPLICATE (ARP held + OCT+): 1A's 12 steps from FIRST 3 (set above) copied after themselves (24: step 15 a copy of 3,
+# 20 of 8), again (48), then refused (96)
+key b0 down
+key b0 up
+expect lane 0
+expect l0first 2
+expect l0len 12
+press ARP
+tap OCT+
+release ARP
+expect l0len 24
+expect l0s14n 43
+expect l0s19n 41
+expect group 3
+expect page 0
+expect octave 0
+press ARP
+tap OCT+
+tap OCT+
+release ARP
+expect l0len 48
+expect l0s26n 43

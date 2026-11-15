@@ -32,15 +32,13 @@ static void select_lane(uint32_t l)
         return;
     ov_note[set.lane] = -1;                      /* (a key held on the old lane would not find its note off) */
     set.lane = (uint8_t)l;
-    set.voice = (uint8_t)(l / 2u);
-    set.last_b[l / 2u] = (uint8_t)(l & 1u);
+    set.voice = (uint8_t)(l / 2u);               /* (a lane picks its voice; ALGORITHM never picks a lane) */
     sq.held = 0;
     sq.cursor = 0;
 }
 
-static void select_voice(uint32_t v)             /* ALGORITHM: the voice, and its lane last used */
+static void select_voice(uint32_t v)             /* ALGORITHM: the voice only; the lane stays (decision 27) */
 {
-    select_lane(2u * v + set.last_b[v]);
     set.voice = (uint8_t)v;
 }
 
@@ -261,7 +259,8 @@ static void draw_lanes(void)
         cv_text(17 - text_w(&FONT_XS, LANE_TAG[i]) / 2, y + 4, &FONT_XS, LANE_TAG[i], C_BLACK);
         cv_rect(36, y + 9, w < 2 ? 2 : w, 5, l->mute ? C_LINE : (uint16_t)((c >> 1) & 0x7BEFu));
         if (r->k >= 0 && clk.running) {          /* the playhead: where in its cycle */
-            float within = r->st ? ((float)(int32_t)(clk.tick - r->step_tick) + clk.frac) / (float)r->st : 0.0f;
+            float within = r->st ? ((float)(int32_t)(clk.tick - r->step_tick - lane_offset_ticks(&lanes[i])) + clk.frac) /
+                                   (float)r->st : 0.0f;
             px = (int32_t)((float)w * ((float)r->k + clampf(within, 0.0f, 1.0f)) / (float)l->length);
             cv_rect(36 + clamp(px, 0, w - 1), y + 5, 2, 13, l->mute ? C_GRAY : C_WHITE);
         }

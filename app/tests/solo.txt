@@ -1,0 +1,54 @@
+# COASTLINE, solo: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/solo.txt app/build/host
+# On SEQ and LANES the black keys pick lanes (key bN: lane N, 0 1A .. 7 4B); the selected lane's key again solos its
+# voice (solo: 1..4, 0 none): the other voices are silent in the mix, on every page, until it is tapped off. Another
+# lane's key picks that lane (the solo stays); that lane's key again moves the solo to its voice.
+wait 600
+tap SEQ
+expect group 2
+expect lane 0
+key b0 down
+key b0 up
+expect solo 1
+wait 1500
+shot solo.png
+# only voice 1 is heard: with it muted too (HOME), silence; unmuted, its sound
+tap HOME
+key w8 down
+key w8 up
+expect vmute 1
+wait 2000
+peakreset
+wait 500
+expect peak_db_max -90
+key w8 down
+key w8 up
+expect vmute 0
+peakreset
+wait 1500
+expect peak_db_min -40
+# another lane: picked, the solo stays; its key again moves the solo; again, off
+tap SEQ
+key b3 down
+key b3 up
+expect lane 3
+expect solo 1
+key b3 down
+key b3 up
+expect solo 2
+key b3 down
+key b3 up
+expect solo 0
+# LANES too; not saved (a restart: none)
+tap SEQ
+expect page 1
+key b3 down
+key b3 up
+expect solo 2
+press SAVE
+wait 700
+release SAVE
+wait 100
+reboot
+wait 300
+expect solo 0

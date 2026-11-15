@@ -57,7 +57,8 @@ static int rec_nearest(uint32_t l)               /* live: the step playing, or t
     float within;
     if (idx < 0 || !r->st)
         return ln->first;
-    within = ((float)(int32_t)(clk.tick - r->step_tick) + clk.frac) / (float)r->st;
+    within = ((float)(int32_t)(clk.tick - r->step_tick - lane_offset_ticks(ln)) + clk.frac) / (float)r->st;   /* (the
+                                                                                         * step began OFFSET later) */
     if (within > 0.5f && ln->dir == DIR_FWD)
         idx = (int)((ln->first + (uint32_t)((r->k + 1) % ln->length)) % LANE_STEPS);
     return idx;
@@ -183,6 +184,8 @@ static void keys_input(uint32_t btn, uint32_t keys)
     int steps = set.group == GRP_SEQ && set.seq_page == 0u && !set.keyboard;
     int mutes = set.group == GRP_SEQ && set.seq_page == 1u && !set.keyboard;
     int home = set.group == GRP_HOME && !set.keyboard;
+    int direct = (set.group == GRP_SEQ || set.group == GRP_LANE) && !set.keyboard;   /* SEQ, LANES, LANE: a black key
+                                                                                      * picks a lane by itself */
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
         int w = white_of(k), b = black_of(k);
@@ -199,7 +202,13 @@ static void keys_input(uint32_t btn, uint32_t keys)
                 set_dirty = 1;
                 fixed_text(lanes[set.lane].length, 0, 0, t);
                 app_say("LENGTH", t);
-            } else if (b >= 0 && b < (int)NLANES && ((btn & mods) || set.group == GRP_SEQ)) {
+            } else if (b >= 0 && b < (int)NLANES && direct && !(btn & mods) &&
+                       (uint32_t)b == set.lane) {   /* the selected lane's key again: solo its voice */
+                static const char *const V[NVOICES] = {"V1", "V2", "V3", "V4"};
+                uint8_t v = (uint8_t)(b / 2 + 1);
+                solo = solo == v ? 0u : v;
+                app_say("SOLO", solo ? V[v - 1u] : "OFF");
+            } else if (b >= 0 && b < (int)NLANES && ((btn & mods) || direct)) {
                 select_lane((uint32_t)b);
             } else if (steps && w >= 0) {
                 seq_step_down((uint32_t)w);
@@ -257,7 +266,12 @@ static void keys_lights(uint32_t btn)
                 if (!lanes[i].mute)
                     dim_keys |= 1u << WHITE_K[i];
         }
+    }
+    if ((set.group == GRP_SEQ || set.group == GRP_LANE) && !set.keyboard) {   /* the lane picked; the soloed voice's
+                                                                              * two lanes blink */
         lit_keys |= 1u << BLACK_K[set.lane];
+        if (solo && (plat_ms() / 250u) % 2u == 0u)
+            lit_keys ^= (1u << BLACK_K[2u * (solo - 1u)]) | (1u << BLACK_K[2u * (solo - 1u) + 1u]);
     }
     if (set.group == GRP_HOME && !set.keyboard) {   /* what plays: lanes 1..8, voices 9..12 */
         for (i = 0; i < NLANES; i++)

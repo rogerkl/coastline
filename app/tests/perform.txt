@@ -72,12 +72,13 @@ key w1 down
 key w1 up
 expect l0mute 0
 expect l1mute 0
-# keyboard mode (SCL): the keys play the selected lane, nothing mutes
+# keyboard mode (SCL): the keys play the selected lane (still 1A: ALGORITHM picks no lane), nothing mutes
 tap SEL
 expect keyboard 1
 key w0 down
 wait 30
-expect note1 53
+expect lane 0
+expect note0 53
 expect l0mute 0
 key w0 up
 tap SEL

@@ -97,7 +97,7 @@ Typical uses that should be one or two presses away: Overtone towards max (Slope
 - Length 1–64 steps; first step (offset)
 - Clock division/multiplication (/16 … ×4, plus triplets)
 - Direction: forward, reverse, ping-pong, random, drunk
-- Swing
+- Swing; offset (every step later by a note value, decision 28)
 - Scale + root (or "follow global"), transpose, octave range
 - Glide (A lanes)
 - Role (B lanes): **TRIG** (gate → Slope Trigger, CV free), **OSC** (CV → Slope Time with tracking, gate → Slope phase reset (hard sync); with **FOLLOW A** on, the default, Slope tracks lane A's pitch plus B's note as an interval, so an empty B lane is unison: section 12, decision 10), **FREE** (no normals; CV/gate only via matrix)
@@ -107,7 +107,7 @@ Typical uses that should be one or two presses away: Overtone towards max (Slope
 
 **Step editing (SEQ):**
 
-- Black keys 1–8 (while holding SEQ, or always on the SEQ page) select the lane; the lane's colour shows on the screen.
+- Black keys 1–8 select the lane: by themselves on SEQ, LANES and LANE, with SEQ, ARP or SCL held elsewhere and in keyboard mode (decision 27); the lane's colour shows on the screen.
 - 16 white keys = 16 steps of the visible page; SELECT moves between pages of 16 (up to 4 pages). Tap toggles gate.
 - Hold a step: K1 note, K2 length, K3 probability, K4 ratchet; PRESETS edits MOD. Holding two steps and turning a knob edits both.
 - Set length fast: hold ARP, tap a white key = last step.
@@ -124,6 +124,12 @@ Typical uses that should be one or two presses away: Overtone towards max (Slope
 - Gate length 5–100 % of the step, or **TIE** (held into the next step, no new gate). Probability 0–100 %, drawn once a
   step (a ratcheted step plays all its parts or none). Ratchet 1–4: the step split evenly, each part with the step's
   length. Swing 50–75 %: every second step later by (swing − 50 %) × 2 steps. MOD 0–100 % is 0–8 V as a source.
+- **OFFSET** (LANE MORE, K4): every step of the lane later by a note value (1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T,
+  1/16D, 1/8, … 1/1), shorter than its step (x1: up to 1/16T; at x4 none). Its gates, ratchets, pitch and MOD move
+  with it. A shorter DIVISION shortens it. FIRST keeps choosing which steps of the 64 play (no wrap-around).
+- **DUPLICATE** (ARP held + OCT+): the steps played (from FIRST, LENGTH of them) copied right after themselves, round
+  past step 64, and LENGTH doubled; refused past 64 steps. With LENGTH set back, it makes the wrap-around that FIRST
+  doesn't.
 - Directions: forward, reverse, ping-pong (the ends once), random, drunk (one step either way, bouncing at the ends).
 - Octave: a shift of −3…+3 octaves. Scale **GLOBAL** follows the SCL page's scale and root.
 - Live record lands on the nearest step, with the gate length as held (to 5 %). Step record (stopped) writes the step
@@ -177,7 +183,7 @@ Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DY
 
 ### Screens
 
-- **PATCH (per voice, LFO button):** one row per destination: `MULT CV  N● | A 2·SLP +0.62 | B 1A·MOD −0.30`. K1 row, K2 slot (N/A/B), K3 source (or PRESETS for fast browsing, grouped by voice/lane/global), K4 amount. OCT− clears a slot. ALGORITHM switches voice without leaving the page.
+- **PATCH (per voice, LFO button):** one row per destination: `MULT CV  N● | A 2·SLP +0.62 | B 1A·MOD −0.30`. K1 row, K2 slot (N/A/B), K3 source (or PRESETS for fast browsing, grouped by voice/lane/global), K4 amount. OCT− clears a slot. ALGORITHM switches voice without leaving the page. On the rows whose input has a knob that scales the cables too (LIN FM, OVT CV, MULT CV, MATH CH2), PATCH shows the knob, draws the cables it silences (at 0) highlighted and says so when one is patched; K4 on the N slot sets that knob, and OCT+ on N switches the normal (decision 25).
 - **CABLES (press LFO twice):** a flat list of every active cable in the project, sorted by destination, with on/off per cable. This is how you answer "why is voice 3 wobbling?" quickly.
 - **Patch from here:** on any EDIT page, hold OCT+ while turning a knob → jumps to that parameter's CV row in PATCH with slot A selected. Back with OCT− (on an empty slot; on a slot with a cable OCT− clears it) or EDIT (decision 14).
 
@@ -250,11 +256,11 @@ Two snapshots of all four voices' panel settings and a macro that morphs between
 | FX | Mixer: level, pan and send for the four voices; the send effect (section 12, decision 4) |
 | SAVE | Save project; hold = quick save |
 | PLAY / REC | Transport; REC records into the selected lane |
-| ALGORITHM | Select voice 1–4 (lane follows: last used A or B of that voice) |
+| ALGORITHM | Select voice 1–4; the selected lane stays (black keys pick lanes; decision 27) |
 | SELECT | Pages within the current section |
 | PRESETS | Browse lists (sources, voice presets, projects) |
 | OCT+ / OCT− | Confirm/enter · back/clear; OCT+ held on EDIT = patch from here |
-| Black keys 1–8 (with SEQ/ARP/SCL) | Select lane 1A…4B |
+| Black keys 1–8 | Select lane 1A…4B: by themselves on SEQ, LANES and LANE (not in keyboard mode), with SEQ/ARP/SCL held anywhere (decision 27) |
 
 **EDIT pages' knobs** (section 12, decision 9):
 
@@ -357,6 +363,10 @@ Decided Nov 15, 2026. Do not reopen them.
 22. **Import/export over USB** is fm1-base's whole backup and restore (every project, the presets, the unit settings); single projects later if wanted.
 23. **Voice copy and lane copy are in v1** (milestone 6): SAVE held + ALGORITHM on EDIT, SAVE held + black key 1–8.
 24. **The send effect is built before the device measurement** (milestone 7), kept cheap, measured by BENCH (AUTO's "4 + FX" runs) when the FM-1 comes: my own plate reverb (Dattorro's topology, float with 16-bit lines), and a 1 s ping-pong delay, both at half rate (22 kHz). Not SM-87's MIDIVerb programs: continuous knobs that macros can learn.
+25. **PATCH shows and sets the inputs' own knobs** (LIN FM, OVT CV, MULT CV, MATH CH2: they scale the cables, and three start at 0, so a cable there was silent with no sign of why): K4 on the N slot sets the knob, OCT+ on N switches the normal; the hardware's behaviour stays.
+26. **Solo** (SEQ, LANES and LANE): the selected lane's black key tapped again solos that lane's voice (the others silent in the mix, still running for the matrix); `SOLO Vn` on every page until tapped off; not saved.
+27. **Lanes and ALGORITHM:** on SEQ, LANES and LANE alike a black key picks a lane by itself (unless in keyboard mode, where SEQ, ARP or SCL held picks, as on every other page); on LANE the white keys still play. ALGORITHM picks only the voice and never the lane (a lane picks its voice), so the selected lane and voice can differ. Replaces "lane follows: last used A or B".
+28. **Lane OFFSET and DUPLICATE:** OFFSET on LANE MORE's K4, in note values shorter than a step (the step grid moves, so nothing is lost or doubled); DUPLICATE with ARP held + OCT+. FIRST stays as it is (no wrap-around), DUPLICATE covers that.
 
 ## 13. Firmwares worth studying for flow
 

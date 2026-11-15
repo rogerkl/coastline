@@ -274,5 +274,44 @@ int main(void)
     CHECK(k == 4 && labs(at[1] - (long)(1.5 * step)) <= 1 && labs(at[2] - (long)(2.0 * step)) <= 1,
           "swing 75: steps at %ld and %ld, expected %.0f and %.0f", at[1], at[2], 1.5 * step, 2.0 * step);
     CHECK(fabs((double)mod_tl[at[1] + 10] - 4.0) < 1e-4, "MOD 50 %%: %.3f V", (double)mod_tl[at[1] + 10]);
+    /* OFFSET: every step later by its note value (at /2, a 1/8 step: 1/16 = 24 ticks = 125 ms at 120 BPM), its pitch
+     * with it; nothing lost or doubled; DIVISION's shorter step shortens it */
+    {
+        static long base[64], late[64];
+        static int base_step[64];
+        long nb, nl, i2, d = lround(0.125 * COAST_FS);
+        int same = 1, k;
+        lane_t l;
+        lane_notes(&l, 8);
+        l.div = DIV_D2;
+        run_lane(&l, 120.0f, 44118L * 4L);
+        nb = rises(44118L * 4L, base, 64);
+        for (i2 = 0; i2 < nb; i2++)             /* (the timeline is the next run's after it) */
+            base_step[i2] = step_of(base[i2] + 10);
+        l.offset = 5;                           /* 1/16 */
+        CHECK(lane_offset_ticks(&l) == 24u && !strcmp(lane_offset_name(l.offset), "1/16"), "OFFSET 1/16: 24 ticks");
+        run_lane(&l, 120.0f, 44118L * 4L);
+        nl = rises(44118L * 4L, late, 64);
+        for (i2 = 0; i2 < nl && i2 < nb; i2++)
+            same &= labs(late[i2] - base[i2] - d) <= 1 && step_of(late[i2] + 10) == base_step[i2];
+        CHECK(same && (nl == nb || nl == nb - 1), "every gate %ld samples later, its note with it (%ld and %ld gates)", d,
+              nb, nl);
+        CHECK(lane_offset_max(DIV_D2) == 7u && lane_offset_max(DIV_X1) == 4u && lane_offset_max(DIV_X4) == 0u,
+              "shorter than a step: up to 1/16D at /2, 1/16T at x1, none at x4");
+        l.div = DIV_X1;
+        CHECK(lane_offset_ticks(&l) == 16u, "a shorter step: OFFSET shortened to 1/16T (%u)", lane_offset_ticks(&l));
+        /* DUPLICATE: 8 steps from FIRST 60 copied after themselves (past 64, round to the start) */
+        lane_notes(&l, 8);
+        l.first = 60;
+        for (k = 0; k < 8; k++)
+            l.step[(60 + k) % LANE_STEPS].note = (uint8_t)(30 + k);
+        CHECK(lane_duplicate(&l) && l.length == 16, "duplicated: 16 steps");
+        same = 1;
+        for (k = 0; k < 8; k++)
+            same &= l.step[(60 + 8 + k) % LANE_STEPS].note == 30 + k;
+        CHECK(same, "the copy follows the steps played, round past 64");
+        l.length = 40;
+        CHECK(!lane_duplicate(&l) && l.length == 40, "past 64 steps: refused, nothing changed");
+    }
     return done("seq");
 }

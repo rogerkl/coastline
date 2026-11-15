@@ -35,7 +35,7 @@ enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ, GRP_
 typedef struct {
     uint32_t magic;
     uint8_t voice, lane;                 /* the selected voice (ALGORITHM) and lane (0..7: voice x 2 + B) */
-    uint8_t last_b[NVOICES];             /* each voice's last lane was its B: ALGORITHM picks it again */
+    uint8_t last_b[NVOICES];             /* (no longer used: ALGORITHM picks no lane, decision 27) */
     uint8_t group, page, glo_page, seq_page, lane_page, step_page;   /* GRP_*, and each group's page */
     uint8_t quality, cores;
     int8_t octave;                       /* the keys: -2..+2 */
@@ -56,6 +56,7 @@ static lanes_store_t ls;                 /* its lanes */
 #define mc (prj.mc)                      /* its macros */
 static uint8_t set_dirty;                /* the project changed since it was loaded or saved */
 static uint8_t unit_dirty;               /* the unit's settings changed since they were saved */
+static volatile uint8_t solo;            /* a voice soloed (1..4; 0 none): the others silent in the mix (ui/keys.c) */
 static int two_cores;                    /* the second core took the job at this start */
 
 /* DEMO, the first start: four voices that sound different (a bass; a Lock-tracked Slope an octave up, blended in
@@ -395,8 +396,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     {
         float sg[NVOICES], sd[NVOICES], vp[NVOICES], fxp[FXP_N], speak = 0.0f;
         for (v = 0; v < NVOICES; v++) {
-            float lv = v < nvoices_now && !(prj.vmute >> v & 1u) ? voices[v].sm.f[VP_LEVEL] : 0.0f;   /* (a mute
-                                                                                                     * ramps) */
+            float lv = v < nvoices_now && !(prj.vmute >> v & 1u) && (!solo || solo == v + 1u) ? voices[v].sm.f[VP_LEVEL]
+                                                                                                 : 0.0f;   /* (a mute
+                                                                                                            * ramps) */
             float a = (voices[v].sm.f[VP_PAN] + 1.0f) * (FM_PI * 0.25f), tl = lv * fm_cosf(a), tr = lv * fm_sinf(a);
             float ts = lv * (set.worst == 2u ? 1.0f : voices[v].sm.f[VP_SEND]);   /* (BENCH's +FX: every send full) */
             gl[v] = pan_l[v];
@@ -621,6 +623,7 @@ void app_init(void)
 {
     uint32_t v;
     load_all();
+    solo = 0;                                    /* (a solo is not kept) */
     prj = pbuf;
     ls = lbuf;
     for (v = 0; v < NVOICES; v++)
@@ -716,7 +719,10 @@ static void input(void)
                 home_used = 0;                   /* (acts on release: ui/perform.c) */
             } else if (k == B_OCTDN || k == B_OCTUP) {
                 oct_used &= (uint8_t)~(k == B_OCTUP ? 2u : 1u);
-                if (project_oct(k))                      /* (PROJECT, the VOICE PRESETS sheet: ui/project.c) */
+                if (k == B_OCTUP && ((btn >> B_ARP) & 1u) && lane_dup()) {   /* ARP held: DUPLICATE (ui/lane.c) */
+                    oct_used |= 2u;
+                    kb.mod_used |= 2u;           /* (ARP was a modifier: no page on its release) */
+                } else if (project_oct(k))               /* (PROJECT, the VOICE PRESETS sheet: ui/project.c) */
                     oct_used |= 3u;
                 else if (k == B_OCTUP && offer_take())   /* (the OSC offer, ui/edit.c) */
                     oct_used |= 2u;
@@ -747,7 +753,7 @@ static void input(void)
             continue;
         enc_speed(k, e);
         ui.redraw = 1;
-        if (k == EN_ALGO) {                      /* the voice, on every page; its lane follows */
+        if (k == EN_ALGO) {                      /* the voice, on every page (the lane stays: black keys pick it) */
             int32_t v = clamp((int32_t)set.voice + e, 0, NVOICES - 1);
             if (save_algo(e))                    /* (SAVE held on EDIT: a voice copy's target) */
                 ;

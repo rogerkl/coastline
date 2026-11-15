@@ -101,7 +101,20 @@ static void patch_from_here(uint32_t enc)
     patch_show_row();
 }
 
-static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+: the cable off and on */
+/* the inputs whose knob scales what comes in, cables too (as on the 0-Coast): LIN FM, OVT CV, MULT CV, MATH CH2. At 0
+ * (the default for three of them) a cable there does nothing: PATCH shows the knob and its N slot's K4 sets it */
+static int row_knob(int d)
+{
+    return d == D_LINFM ? VP_LINFM : d == D_OVT ? VP_OVT_ATT : d == D_MULT ? VP_MULT_ATT : d == D_MATH2 ? VP_MATH_ATT : -1;
+}
+
+static int row_shut(uint32_t v, int d)           /* the row's knob is at 0: its cables are silent */
+{
+    int k = row_knob(d);
+    return k >= 0 && prj.panel[v].f[k] == 0.0f;
+}
+
+static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+: the cable (N: the normal) off and on */
 {
     if (set.patch_page == 0u) {
         row_t *r = &prj.mx.r[set.voice][pt.row];
@@ -118,6 +131,9 @@ static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+:
             }
         } else if (c && c->src != SRC_NONE) {
             c->on ^= 1u;
+            set_dirty = 1;
+        } else if (!c && dst_normal(pt.row) && pt.row != D_VOCT) {
+            r->n ^= 1u;                          /* (1V/OCT's stays on) */
             set_dirty = 1;
         }
     } else if (b == B_OCTUP) {
@@ -165,15 +181,30 @@ static void patch_turn(uint32_t enc, int32_t e)
         case EN_PRESET:
             if (!c)
                 return;
+        {
+            uint32_t was = c->src;
             matrix_set_src(&prj.mx, set.voice, pt.row, pt.slot - 1,
                            enc == EN_K3 ? src_pick(c->src, e, audio) : src_group_jump(c->src, e, audio));
             if (c->src == SRC_NONE) {
                 c->amt = 0;
                 c->on = 0;
+            } else if (was == SRC_NONE && row_shut(set.voice, pt.row)) {   /* patched into a closed input */
+                char t[24];
+                t[0] = 0;
+                text_cat(t, knob_of(row_knob(pt.row))->name);
+                text_cat(t, " AT 0%");
+                app_say(t, "N + K4 OPENS IT");
             }
             break;
+        }
         case EN_K4:
-            if (!c) {
+            if (!c && row_knob(pt.row) >= 0) {   /* N: the input's knob */
+                int vp = row_knob(pt.row);
+                const knob_t *k = knob_of(vp);
+                float before = prj.panel[set.voice].f[vp];
+                knob_turn(&prj.panel[set.voice], k, e);
+                learn_param(set.voice, vp, before, prj.panel[set.voice].f[vp]);
+            } else if (!c) {
                 if (dst_normal(pt.row) && pt.row != D_VOCT)
                     r->n = e > 0;                /* the normal on or off (1V/OCT's stays on) */
             } else if (c->src != SRC_NONE) {
@@ -247,7 +278,8 @@ static void draw_patch_rows(void)
             cable_text(c, t, 1);
             if (sel && pt.slot == s + 1u)
                 cv_rect(x - 2, y - 1, 74, 14, C_DIM);
-            cv_text(x, y, &FONT_T, t, c->src == SRC_NONE ? C_DIM : c->on ? C_WHITE : C_GRAY);
+            cv_text(x, y, &FONT_T, t, c->src == SRC_NONE ? C_DIM : !c->on ? C_GRAY :
+                                      row_shut(set.voice, (int)d) ? C_AMB : C_WHITE);   /* (highlighted: its knob at 0) */
         }
     }
     cv_blit(0, 22);
@@ -267,10 +299,21 @@ static void draw_patch_rows(void)
                 text_cat(t, " OFF");
         }
         cv_text(6, 2, &FONT_XS, t, C_WHITE);
+        if (row_knob(pt.row) >= 0) {             /* the input's knob: it scales the cables too */
+            const knob_t *k = knob_of(row_knob(pt.row));
+            int shut = row_shut(set.voice, pt.row);
+            t[0] = 0;
+            text_cat(t, "KNOB ");
+            knob_value(&prj.panel[set.voice], k, u);
+            text_cat(t, u);
+            text_cat(t, shut ? ": THE CABLES ARE SILENT (N + K4)" : "");
+            cv_text(6, 18, &FONT_T, t, shut ? C_AMB : C_GRAY);
+        }
         if (matrix_loop(&prj.mx, (int)set.voice, pt.row))
-            cv_text(6, 20, &FONT_T, "@ A LOOP: ONE BLOCK LATE, AS EVERY VOICE'S OUTPUT", C_AMB);
-        cv_text(6, 36, &FONT_T, "K1 ROW  K2 SLOT  K3 SOURCE  K4 AMOUNT", C_GRAY);
-        cv_text(6, 50, &FONT_T, "PRESETS GROUP  OCT- CLEAR  OCT+ OFF/ON", C_DIM);
+            cv_text(6, 30, &FONT_T, "@ A LOOP: ONE BLOCK LATE, AS EVERY VOICE'S OUTPUT", C_AMB);
+        cv_text(6, 44, &FONT_T, pt.slot == 0u && row_knob(pt.row) >= 0 ? "K1 ROW  K2 SLOT  K4 THE INPUT'S KNOB" :
+                                "K1 ROW  K2 SLOT  K3 SOURCE  K4 AMOUNT", C_GRAY);
+        cv_text(6, 57, &FONT_T, "PRESETS GROUP  OCT- CLEAR  OCT+ OFF/ON", C_DIM);
     }
     cv_blit(0, 166);
 }

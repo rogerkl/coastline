@@ -3,12 +3,33 @@
 /* LANE (ARP; ARP again or SELECT: the next page), the selected lane's settings (DESIGN.md section 6):
  *   TIME:  K1 LENGTH (1..64), K2 FIRST step, K3 DIVISION (x4 .. /16), K4 DIRECTION.
  *   PITCH: K1 SCALE (GLOBAL follows SCL's), K2 ROOT, K3 TRANSPOSE (+-24), K4 OCTAVE (+-3).
- *   MORE:  K1 SWING (50..75 %); B lanes: K2 ROLE (TRIG, OSC, FREE), K3 FOLLOW A (OSC role).
- * ARP held + a white key: the lane ends at that step; + a black key: the lane. Part of app.c (the unity build). */
+ *   MORE:  K1 SWING (50..75 %); B lanes: K2 ROLE (TRIG, OSC, FREE), K3 FOLLOW A (OSC role); K4 OFFSET (every step
+ *          later by a note value shorter than a step: DIVISION shortens it when the step gets shorter).
+ * ARP held + a white key: the lane ends at that step; + a black key: the lane; + OCT+: DUPLICATE (the steps played
+ * copied after themselves, the length doubled). Part of app.c (the unity build). */
 
 #define LANE_PAGES 3u
 enum { LP_TIME, LP_PITCH, LP_MORE };
 static const char *const LANE_TABS[LANE_PAGES] = {"TIME", "PITCH", "MORE"};
+
+static int lane_dup(void)                        /* ARP held + OCT+: DUPLICATE the selected lane */
+{
+    char t[24], u[8];
+    t[0] = 0;
+    text_cat(t, LANE_TAG[set.lane]);
+    if (!lane_duplicate(&lanes[set.lane])) {
+        text_cat(t, ": 64 STEPS AT MOST");
+        app_say("TOO LONG", t);
+        return 1;
+    }
+    text_cat(t, ": ");
+    fixed_text(lanes[set.lane].length, 0, 0, u);
+    text_cat(t, u);
+    text_cat(t, " STEPS");
+    app_say("DUPLICATED", t);
+    set_dirty = 1;
+    return 1;
+}
 
 static void lane_button(void)                    /* ARP: the lane's settings; again, the next page */
 {
@@ -34,8 +55,11 @@ static void lane_turn(uint32_t enc, int32_t e)
             l->length = (uint8_t)clamp(l->length + accel(e), 1, LANE_STEPS);
         else if (k == 1)
             l->first = (uint8_t)clamp(l->first + accel(e), 0, LANE_STEPS - 1);
-        else if (k == 2)
+        else if (k == 2) {
             l->div = (uint8_t)clamp(l->div + e, 0, DIV_N - 1);
+            if (l->offset > lane_offset_max(l->div))   /* (a shorter step: OFFSET shorter too) */
+                l->offset = (uint8_t)lane_offset_max(l->div);
+        }
         else
             l->dir = (uint8_t)clamp(l->dir + e, 0, DIR_N - 1);
         break;
@@ -56,6 +80,8 @@ static void lane_turn(uint32_t enc, int32_t e)
             l->role = (uint8_t)clamp(l->role + e, 0, ROLE_N - 1);
         else if (k == 2 && lane_is_b(set.lane) && l->role == ROLE_OSC)
             l->follow = e > 0;
+        else if (k == 3)
+            l->offset = (uint8_t)clamp(l->offset + e, 0, (int32_t)lane_offset_max(l->div));
         else
             return;
         break;
@@ -94,8 +120,18 @@ static void draw_lane(void)
         text_cat(t, u);
     }
     cv_text(6, 4, &FONT_XS, t, C_GRAY);
-    cv_text(6, 70, &FONT_T, "ARP HELD + WHITE KEY: THE LAST STEP", C_DIM);
-    cv_text(6, 84, &FONT_T, "ARP HELD + BLACK KEY: THE LANE", C_DIM);
+    if (set.lane_page == LP_PITCH) {             /* the global scale (SCL held: K1, K2), lit when this lane follows it */
+        t[0] = 0;
+        text_cat(t, "GLOBAL SCALE: ");
+        text_cat(t, note_name(prj.groot));
+        text_cat(t, " ");
+        text_cat(t, scale_name(prj.gscale));
+        cv_text(6, 68, &FONT_XS, t, l->scale == SCALE_GLOBAL ? C_WHITE : C_GRAY);
+        cv_text(6, 86, &FONT_T, "SCL HELD + K1 / K2: THE GLOBAL SCALE / ROOT", C_DIM);
+    } else {
+        cv_text(6, 70, &FONT_T, "BLACK KEYS: LANE   ARP + WHITE KEY: LAST STEP", C_DIM);
+        cv_text(6, 84, &FONT_T, "ARP + OCT+: DUPLICATE THE STEPS PLAYED", C_DIM);
+    }
     cv_blit(0, 22);
     cv_begin(240, 102, C_BLACK);
     switch (set.lane_page) {
@@ -124,6 +160,8 @@ static void draw_lane(void)
             if (l->role == ROLE_OSC)
                 lane_knob(2, "FOLLOW A", l->follow ? "ON" : "OFF", l->follow ? 1.0f : 0.0f, 0);
         }
+        lane_knob(3, "OFFSET", lane_offset_name(l->offset),
+                  lane_offset_max(l->div) ? (float)l->offset / (float)lane_offset_max(l->div) : 0.0f, 0);
         break;
     }
     cv_blit(0, 138);
