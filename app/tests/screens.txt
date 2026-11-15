@@ -40,3 +40,15 @@ shot screen-glo.png
 tap GLO
 wait 600
 shot screen-clock.png
+turn ALGO 1
+tap LFO
+turn K1 3
+turn K2 1
+turn K3 8
+turn K1 -2
+turn K3 9
+wait 600
+shot screen-patch.png
+tap LFO
+wait 600
+shot screen-cables.png

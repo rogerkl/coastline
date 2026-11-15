@@ -152,6 +152,23 @@ The panel knob for that input (e.g. the Multiply CV attenuverter) still scales t
 
 Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DYN`, `2B·CV`, `4A·GT`, `1A·MOD`, `CLK`.
 
+### Definitions (milestone 4)
+
+- **Destinations**, 15 a voice, normal in brackets: 1V/OCT (lane A's pitch: always on, cables add), LIN FM (audio),
+  OVERTONE CV, MULTIPLY CV (Slope), SLOPE TRIG (lane B's gate in TRIG role), SLOPE TIME (lane B in OSC role), SLOPE
+  CYCLE, CONTOUR GATE (lane A's gate), CONTOUR DECAY, BALANCE IN (audio; Triangle), BALANCE CV (an offset: the knob
+  sets the balance), DYNAMICS CV (Contour), MATH CH1, MATH CH2 (an offset), RANDOM CLOCK (the clock). OSC role's phase
+  reset goes with SLOPE TIME's normal (no row of its own).
+- **Sources**, 86: per voice TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH; per lane CV, GT, MOD, WRP (a 5 ms pulse as
+  the lane's cycle begins); CLK (the 16ths); per voice's MIDI channel NT (1V/Oct from C3), VEL, MW, AT (0–8 V); OFS
+  (+8 V: one unit sweeps a knob's range). On screen `1.SLP`, `2B.CV`, `4A.GT`, `M1.VEL`, `CLK`, `OFS` (the fonts have
+  no middle dot).
+- A row is its normal (when on) plus its cables, each amount (−1…+1) × the source in volts; the panel's knob for that
+  input scales the sum. A cable can be switched off and keeps its source and amount (section 12, decision 15).
+- Every cable from a voice's output is one block late (5.8 ms), whatever the patch (decision 13). Lanes, the clock,
+  MIDI and the offset are on time. Control rows are read at each lane or clock change and every 32 samples; the audio
+  rows (LIN FM, BALANCE IN) a sample each.
+
 ### Rules that the UI should make visible
 
 - **Gate destinations** (Contour Gate, Slope Trigger, Slope Cycle, Random Clock) fire above a threshold, so a negative amount means "never fires" unless the source is negative. Show a small gate icon on these rows.
@@ -162,7 +179,7 @@ Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DY
 
 - **PATCH (per voice, LFO button):** one row per destination: `MULT CV  N● | A 2·SLP +0.62 | B 1A·MOD −0.30`. K1 row, K2 slot (N/A/B), K3 source (or PRESETS for fast browsing, grouped by voice/lane/global), K4 amount. OCT− clears a slot. ALGORITHM switches voice without leaving the page.
 - **CABLES (press LFO twice):** a flat list of every active cable in the project, sorted by destination, with on/off per cable. This is how you answer "why is voice 3 wobbling?" quickly.
-- **Patch from here:** on any EDIT page, hold OCT+ while turning a knob → jumps to that parameter's CV row in PATCH with slot A selected. Back with OCT−.
+- **Patch from here:** on any EDIT page, hold OCT+ while turning a knob → jumps to that parameter's CV row in PATCH with slot A selected. Back with OCT− (on an empty slot; on a slot with a cable OCT− clears it) or EDIT (decision 14).
 
 ## 8. Live control: Perform and Macro pages
 
@@ -240,9 +257,9 @@ SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Ca
 
 ## 11. Scope
 
-**v1 (playable):** 4 voices with normals, Slope tracking (Off/Cal/Lock), 8 lanes with length/division/direction/role, per-step gate/note/length/probability/MOD, ratchets, swing, drunk direction, PATCH + CABLES, Perform page, Macro pages with learn, projects and voice presets, MIDI clock in, MIDI notes playing voices 1–4, FX mixer page (the send effect once four voices' CPU is measured).
+**v1 (playable):** 4 voices with normals, Slope tracking (Off/Cal/Lock), 8 lanes with length/division/direction/role, per-step gate/note/length/probability/MOD, ratchets, swing, drunk direction, PATCH + CABLES (with on/off per cable), Perform page, Macro pages with learn, projects and voice presets, MIDI clock in, MIDI notes playing voices 1–4, FX mixer page (the send effect once four voices' CPU is measured).
 
-**v1.1:** lane reset rules, voice copy, CABLES on/off per cable.
+**v1.1:** lane reset rules, voice copy.
 
 **Later:** scenes/morph, MIDI into the B lanes (the 0-Coast's MIDI B idea), motion recording of macros, song/chain of lane patterns.
 
@@ -264,6 +281,9 @@ Decided Nov 15, 2026. Do not reopen them.
 10. **OSC role, FOLLOW A:** a switch per B lane, on by default: Slope tracks lane A's pitch plus B's note as an interval. Off: B's own notes (section 6).
 11. **Ratchets, swing, drunk direction** are in v1 (milestone 3), not v1.1; lane reset rules stay in v1.1.
 12. **Keys:** outside SEQ and LANES they play the selected lane even without SCL; SCL makes them play on SEQ and LANES too.
+13. **Cables from a voice's output are one block late** (5.8 ms), loop or not: identical on one or two cores, no ordering rules. Lanes, the clock, MIDI and the offset are on time.
+14. **OCT− after "patch from here":** clears a slot that has a cable; on an empty slot it goes back to the EDIT page (EDIT does too).
+15. **Cables on/off** (CABLES and PATCH) is in v1 (milestone 4), not v1.1.
 
 ## 13. Firmwares worth studying for flow
 

@@ -160,7 +160,7 @@ static void release_keys(void)                   /* every held key's note off (t
         }
 }
 
-static void keys_octave(uint32_t b)              /* OCT-/OCT+: the keys' octave */
+static void keys_octave(uint32_t b)              /* OCT-/OCT+ (on release): the keys' octave */
 {
     if (b == B_OCTDN || b == B_OCTUP) {
         int32_t o = clamp(set.octave + (b == B_OCTUP ? 1 : -1), -2, 2);
@@ -173,7 +173,6 @@ static void keys_octave(uint32_t b)              /* OCT-/OCT+: the keys' octave 
     }
 }
 
-static void keys_press(uint32_t b) { keys_octave(b); }
 
 static void keys_input(uint32_t btn, uint32_t keys)
 {

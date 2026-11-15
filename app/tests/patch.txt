@@ -1,0 +1,90 @@
+# COASTLINE, the PATCH page: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/patch.txt app/build/host
+# mVDDx: voice V's row DD (0 1V/OCT, 1 LIN FM, 3 MULT CV, 11 DYN CV ...): n its normal; as / aa / ao slot A's source,
+# amount, on (sources: 1 + voice x 9 + output, 1 1.TRI 3 1.SLP 8 1.RND 10 2.TRI; 37 + lane x 4 + output; 69 CLK; 86 OFS)
+wait 600
+tap LFO
+expect group 4
+expect page 0
+expect prow 0
+shot patch.png
+# MULT CV, slot A: a source turns the normal off; +100 %, on
+turn K1 3
+expect prow 3
+expect m003n 1
+turn K2 1
+expect pslot 1
+turn K3 1
+expect m003as 1
+expect m003n 0
+expect m003aa 100
+expect m003ao 1
+turn K3 2
+expect m003as 3
+# PRESETS a group at a time: voice 2's first, and back
+turn PRESET 1
+expect m003as 10
+turn PRESET -1
+expect m003as 1
+turn K3 7
+expect m003as 8
+# the amount, the normal back on, the cable off and on
+turn K4 -10
+expect m003aa 90
+turn K2 -1
+turn K4 1
+expect m003n 1
+turn K2 1
+tap OCT+
+expect m003ao 0
+tap OCT+
+expect m003ao 1
+expect octave 0
+shot patch-mult.png
+# Random into Multiply, heard
+wav patch-random.wav
+wait 2000
+wavstop
+# OCT- clears it
+tap OCT-
+expect m003as 0
+# LIN FM, an audio row: the audio sources first (1.TRI 1.SQR 1.SLP 1.DYN 2.TRI)
+turn K1 -2
+expect prow 1
+turn K3 5
+expect m001as 10
+expect ploop 0
+turn K3 -4
+expect m001as 1
+expect ploop 1
+shot patch-loop.png
+# ALGORITHM: voice 2's rows
+turn ALGO 1
+expect voice 1
+expect m101as 0
+# patch from here: TIMBRE's MULTIPLY (K3) with OCT+ held: PATCH at MULT CV, slot A; OCT- on the empty slot: back
+tap EDIT
+expect group 0
+turn SELECT 1
+expect page 1
+press OCT+
+turn K3 1
+release OCT+
+expect group 4
+expect prow 3
+expect pslot 1
+expect octave 0
+tap OCT-
+expect group 0
+expect page 1
+# a knob with no CV input (CONTOUR's SUSTAIN) stays on EDIT
+turn SELECT 2
+press OCT+
+turn K2 1
+release OCT+
+expect group 0
+# OCT+ alone on EDIT: the keys' octave, on release
+tap OCT+
+expect octave 1
+tap OCT-
+expect octave 0

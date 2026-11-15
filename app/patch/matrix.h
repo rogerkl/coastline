@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Roger Klaveness */
+/* The patch matrix (DESIGN.md section 7): every input of every voice is a row with its normal (switchable) and two
+ * cables, each a source and an amount (-1..+1) that can be switched off. This is the data and what the pages need to
+ * know about it (names, the source picker's order, loops); eval.h turns it into the voices' inputs. */
+#pragma once
+#include <stdint.h>
+
+#define MX_VOICES 4u
+#define MX_LANES 8u
+
+/* the rows: a voice's inputs */
+enum { D_VOCT, D_LINFM, D_OVT, D_MULT, D_TRIG, D_TIME, D_CYCLE, D_GATE, D_DECAY, D_BALIN, D_BALCV, D_DYN, D_MATH1,
+       D_MATH2, D_CLOCK, NDST };
+enum { DK_CV, DK_GATE, DK_AUDIO };              /* a row's kind: read as a level, as a gate (above 2 V), a sample each */
+
+/* the sources: none, each voice's outputs, each lane's, the clock, MIDI on each voice's channel, the offset */
+enum { VO_TRI, VO_SQR, VO_SLP, VO_EOC, VO_CON, VO_EON, VO_DYN, VO_RND, VO_MTH, NVO };
+enum { LO_CV, LO_GT, LO_MOD, LO_WRP, NLO };
+enum { MO_NT, MO_VEL, MO_MW, MO_AT, NMO };
+#define SRC_NONE 0u
+#define SRC_V(v, o) (1u + (uint32_t)(v) * NVO + (uint32_t)(o))
+#define SRC_L(l, o) (1u + MX_VOICES * NVO + (uint32_t)(l) * NLO + (uint32_t)(o))
+#define SRC_CLK (1u + MX_VOICES * NVO + MX_LANES * NLO)
+#define SRC_M(v, o) (SRC_CLK + 1u + (uint32_t)(v) * NMO + (uint32_t)(o))
+#define SRC_OFS (SRC_CLK + 1u + MX_VOICES * NMO)
+#define NSRC (SRC_OFS + 1u)
+#define OFFSET_V 8.0f                           /* OFS: one unit sweeps a knob's range */
+
+typedef struct {
+    uint8_t src;                                /* SRC_*, SRC_NONE: an empty slot */
+    int8_t amt;                                 /* -100..+100 % */
+    uint8_t on;                                 /* switched on (an off cable keeps its source and amount) */
+} cable_t;
+typedef struct {
+    cable_t c[2];                               /* slots A and B */
+    uint8_t n;                                  /* the normal on */
+} row_t;
+typedef struct {
+    row_t r[MX_VOICES][NDST];
+} matrix_t;
+
+const char *dst_name(int d);                    /* "MULT CV" */
+int dst_kind(int d);
+int dst_normal(int d);                          /* the row has a normal (0: only cables) */
+void src_name(uint32_t src, char *t);           /* "1.SLP", "2B.CV", "M1.VEL", "CLK", "OFS", "NONE" (8 bytes) */
+int src_voice(uint32_t src);                    /* the voice whose output it is, -1 */
+int src_lane(uint32_t src);                     /* the lane, -1 */
+int src_is_audio(uint32_t src);                 /* a voice's Triangle, Square, Slope or Dynamic */
+/* the source picker: e steps on from src (audio rows list the audio sources first); a group at a time (a voice's
+ * outputs, a voice's lanes, the clock and offset, MIDI) */
+uint32_t src_pick(uint32_t src, int e, int audio_row);
+uint32_t src_group_jump(uint32_t src, int e, int audio_row);
+
+void matrix_init(matrix_t *m);                  /* the normals on, no cables */
+int matrix_ok(const matrix_t *m);               /* (a loaded one makes sense) */
+/* a slot's source: slot A getting one where there was none turns the normal off (not 1V/OCT's), as a switching jack;
+ * a new cable starts on, at +100 % */
+void matrix_set_src(matrix_t *m, int v, int d, int slot, uint32_t src);
+int matrix_loop(const matrix_t *m, int v, int d);   /* the row's cables (on) close a loop through the voices */
+/* every cable with a source, by voice, row and slot: v << 8 | d << 1 | slot; their count (at most max) */
+int matrix_list(const matrix_t *m, uint16_t *out, int max);

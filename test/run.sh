@@ -14,10 +14,10 @@ mkdir -p build/test
 
 # no double in the DSP: no promotion to double, no conversion from it (the device build checks the image as well)
 $CC -fsyntax-only -std=c99 -Wall -Wextra -Wdouble-promotion -Wfloat-conversion -Werror -DPLAT_HOST \
-    -Ifm1-base/include app/dsp/*.c app/seq/*.c
+    -Ifm1-base/include app/dsp/*.c app/seq/*.c app/patch/*.c
 
 # the unit tests: test/NAME_test.c with the sources in test/NAME_test.deps (the device has no fused multiply-add)
-CFLAGS="-O2 -ffp-contract=off -std=c99 -Wall -Wextra -Wno-unused-function -DPLAT_HOST -Iapp/dsp -Iapp/seq -Ifm1-base/include"
+CFLAGS="-O2 -ffp-contract=off -std=c99 -Wall -Wextra -Wno-unused-function -DPLAT_HOST -Iapp/dsp -Iapp/seq -Iapp/patch -Ifm1-base/include"
 for t in test/*_test.c; do
     n=$(basename "$t" .c)
     extra=""

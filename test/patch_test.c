@@ -1,0 +1,217 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Roger Klaveness */
+/* The patch matrix (app/patch; DESIGN.md section 7): names and the source picker; slot A's cable turns a normal off
+ * (not 1V/OCT's); loops are marked; a row is its normal plus its cables at the right scale; gate rows and negative
+ * amounts; a cable switched off adds nothing; lane, wrap, clock and MIDI sources; where a voice's block is cut; and an
+ * audio row at audio rate, exactly one block late, through two voices as the app runs them. Built by test/run.sh */
+#include "test.h"
+#include "eval.h"
+
+static void ctx_zero(srcctx_t *c)
+{
+    uint32_t i;
+    memset(c, 0, sizeof *c);
+    for (i = 0; i < MX_LANES; i++) {
+        c->ov[i] = -1;
+        c->wrap_ago[i] = 100000u;
+    }
+}
+
+int main(void)
+{
+    static float bufs[MX_VOICES][7][256];
+    matrix_t m;
+    srcctx_t c;
+    char t[16];
+    uint32_t v, o;
+    lane_t lb;
+    voice_in_t in;
+
+    /* names */
+    src_name(SRC_V(0, VO_SLP), t);
+    CHECK(!strcmp(t, "1.SLP"), "1.SLP: %s", t);
+    src_name(SRC_L(3, LO_CV), t);
+    CHECK(!strcmp(t, "2B.CV"), "2B.CV: %s", t);
+    src_name(SRC_L(6, LO_GT), t);
+    CHECK(!strcmp(t, "4A.GT"), "4A.GT: %s", t);
+    src_name(SRC_M(0, MO_VEL), t);
+    CHECK(!strcmp(t, "M1.VEL"), "M1.VEL: %s", t);
+    src_name(SRC_CLK, t);
+    CHECK(!strcmp(t, "CLK"), "CLK: %s", t);
+    src_name(SRC_OFS, t);
+    CHECK(!strcmp(t, "OFS"), "OFS: %s", t);
+    CHECK(NSRC == 87u, "%u sources (86 and none)", (unsigned)NSRC);
+
+    /* the picker: audio rows list the audio sources first; a group at a time */
+    CHECK(src_pick(SRC_NONE, 1, 1) == SRC_V(0, VO_TRI) && src_pick(SRC_V(0, VO_SLP), 1, 1) == SRC_V(0, VO_DYN) &&
+          src_pick(SRC_V(0, VO_DYN), 1, 1) == SRC_V(1, VO_TRI), "audio rows: TRI SQR SLP DYN of each voice first");
+    CHECK(src_pick(SRC_V(0, VO_SLP), 1, 0) == SRC_V(0, VO_EOC), "control rows: in order");
+    CHECK(src_pick(SRC_NONE, -1, 0) == SRC_NONE && src_pick(SRC_OFS, 1, 0) == SRC_OFS, "the picker stops at its ends");
+    CHECK(src_group_jump(SRC_V(0, VO_EOC), 1, 0) == SRC_V(1, VO_TRI), "group jump: voice 1 -> voice 2");
+    CHECK(src_group_jump(SRC_V(3, VO_TRI), 1, 0) == SRC_L(0, LO_CV), "group jump: voice 4 -> lanes 1A/1B");
+    CHECK(src_group_jump(SRC_L(1, LO_MOD), -1, 0) == SRC_L(0, LO_CV), "group jump back: to the group's first");
+    CHECK(src_group_jump(SRC_L(0, LO_CV), -1, 0) == SRC_V(3, VO_TRI), "group jump back from a first: the group before");
+
+    /* the normals, and slot A turning one off */
+    matrix_init(&m);
+    CHECK(m.r[1][D_MULT].n && m.r[1][D_VOCT].n && !m.r[1][D_LINFM].n, "the normals on, none where there are none");
+    matrix_set_src(&m, 1, D_MULT, 1, SRC_OFS);
+    CHECK(m.r[1][D_MULT].n, "slot B leaves the normal on");
+    matrix_set_src(&m, 1, D_MULT, 0, SRC_V(0, VO_SLP));
+    CHECK(!m.r[1][D_MULT].n && m.r[1][D_MULT].c[0].amt == 100 && m.r[1][D_MULT].c[0].on, "slot A turns it off; +100 %%, on");
+    matrix_set_src(&m, 1, D_VOCT, 0, SRC_V(0, VO_SLP));
+    CHECK(m.r[1][D_VOCT].n, "1V/OCT's normal stays on");
+    CHECK(matrix_ok(&m), "the matrix makes sense");
+
+    /* loops */
+    CHECK(!matrix_loop(&m, 1, D_MULT), "1 -> 2: no loop");
+    matrix_set_src(&m, 0, D_OVT, 0, SRC_V(1, VO_DYN));
+    CHECK(matrix_loop(&m, 1, D_MULT) && matrix_loop(&m, 0, D_OVT), "1 -> 2 -> 1: both rows marked");
+    m.r[0][D_OVT].c[0].on = 0;
+    CHECK(!matrix_loop(&m, 1, D_MULT), "a cable off closes no loop");
+    matrix_set_src(&m, 2, D_LINFM, 0, SRC_V(2, VO_SLP));
+    CHECK(matrix_loop(&m, 2, D_LINFM), "a voice into itself: a loop");
+    {
+        uint16_t list[64];
+        int n = matrix_list(&m, list, 64);
+        CHECK(n == 5 && list[0] == (0 << 8 | D_OVT << 1 | 0) && list[4] == (2 << 8 | D_LINFM << 1 | 0),
+              "the cables, by voice, row and slot: %d", n);
+    }
+
+    /* a row's sum: the normal (when on) and the cables */
+    ctx_zero(&c);
+    for (v = 0; v < MX_VOICES; v++)
+        for (o = 0; o < 7u; o++) {
+            uint32_t i;
+            for (i = 0; i < 256u; i++)
+                bufs[v][o][i] = (float)(v * 10u + o);   /* voice v's output o: 10 v + o volts */
+            c.vout[v][o] = bufs[v][o];
+        }
+    lane_default(&lb);
+    matrix_init(&m);
+    matrix_set_src(&m, 1, D_MULT, 0, SRC_V(0, VO_SLP));     /* 2 V */
+    m.r[1][D_MULT].c[0].amt = 50;
+    matrix_set_src(&m, 1, D_MULT, 1, SRC_OFS);
+    m.r[1][D_MULT].c[1].amt = -10;                          /* -0.8 V */
+    eval_inputs(&m, 1, &lb, &c, 0, &in);
+    CHECK(fabs((double)in.multiply_cv - 0.2) < 1e-5 && (in.patched & IN_MULT_CV), "MULT CV: %.3f V, normal off",
+          (double)in.multiply_cv);
+    m.r[1][D_MULT].n = 1;
+    eval_inputs(&m, 1, &lb, &c, 0, &in);
+    CHECK(!(in.patched & IN_MULT_CV), "the normal back on (the voice adds Slope to the cables)");
+    m.r[1][D_MULT].c[1].on = 0;
+    CHECK(fabs((double)row_cables(&m, 1, D_MULT, &c, 0) - 1.0) < 1e-5, "a cable off adds nothing");
+    /* gate rows: a negative amount from a positive source never fires */
+    m.r[1][D_GATE].n = 0;
+    matrix_set_src(&m, 1, D_GATE, 0, SRC_OFS);
+    m.r[1][D_GATE].c[0].amt = -100;
+    eval_inputs(&m, 1, &lb, &c, 0, &in);
+    CHECK(in.gate < GATE_ON, "OFS at -100 %% into CONTOUR GATE: %.1f V, below the threshold", (double)in.gate);
+
+    /* lanes: the gate from the change list, a key over it, the wrap pulse; the clock; MIDI */
+    {
+        lane_change_t ch[2];
+        ch[0].off = 100;
+        ch[0].o.cv = 0.5f;
+        ch[0].o.gate = GATE_V;
+        ch[0].o.mod = 4.0f;
+        ch[0].o.wrap = 1;
+        c.lch[6] = ch;
+        c.nlch[6] = 1;
+        CHECK(src_at(&c, SRC_L(6, LO_GT), 50) == 0.0f && src_at(&c, SRC_L(6, LO_GT), 150) == GATE_V,
+              "4A.GT from its changes");
+        CHECK(src_at(&c, SRC_L(6, LO_MOD), 150) == 4.0f, "4A.MOD");
+        CHECK(src_at(&c, SRC_L(6, LO_WRP), 100) == GATE_V && src_at(&c, SRC_L(6, LO_WRP), 100 + WRAP_PULSE - 1) == GATE_V &&
+              src_at(&c, SRC_L(6, LO_WRP), 100 + WRAP_PULSE) == 0.0f, "4A.WRP: a 5 ms pulse");
+        c.wrap_ago[5] = 100;
+        CHECK(src_at(&c, SRC_L(5, LO_WRP), 0) == GATE_V && src_at(&c, SRC_L(5, LO_WRP), WRAP_PULSE - 100) == 0.0f,
+              "a wrap pulse from the block before ends on time");
+        c.ov[6] = 60;
+        CHECK(src_at(&c, SRC_L(6, LO_CV), 0) == 1.0f && src_at(&c, SRC_L(6, LO_GT), 0) == GATE_V, "a key over 4A");
+        c.mute[2] = 1;
+        c.lstart[2].gate = GATE_V;
+        CHECK(src_at(&c, SRC_L(2, LO_GT), 0) == 0.0f, "a muted lane's gate");
+        c.cl_start = 1;
+        {
+            uint16_t off[1] = {30};
+            uint8_t lv[1] = {0};
+            c.cl_off = off;
+            c.cl_lv = lv;
+            c.ncl = 1;
+            CHECK(src_at(&c, SRC_CLK, 29) == GATE_V && src_at(&c, SRC_CLK, 30) == 0.0f, "CLK from its edges");
+            CHECK(eval_next_cut(&m, 0, &c, 0, 256) == 30, "a voice cuts at the clock (RANDOM CLOCK's normal)");
+            c.ncl = 0;
+        }
+        c.midi[2][MO_VEL] = 5.0f;
+        CHECK(src_at(&c, SRC_M(2, MO_VEL), 0) == 5.0f, "M3.VEL");
+        CHECK(src_at(&c, SRC_V(3, VO_DYN), 0) == 36.0f, "4.DYN from last block's buffer");
+        /* cuts: a lane in a cable; a voice's output every 32 samples */
+        matrix_init(&m);
+        matrix_set_src(&m, 0, D_DECAY, 0, SRC_L(6, LO_MOD));
+        CHECK(eval_next_cut(&m, 0, &c, 0, 256) == 100, "a cabled lane cuts the block: %u", eval_next_cut(&m, 0, &c, 0, 256));
+        matrix_set_src(&m, 0, D_OVT, 0, SRC_V(2, VO_CON));
+        CHECK(eval_next_cut(&m, 0, &c, 0, 256) == TICK && eval_next_cut(&m, 0, &c, 64, 256) == 96,
+              "a voice's output: every %u samples", TICK);
+        c.lch[6] = 0;
+        c.nlch[6] = 0;
+    }
+
+    /* an audio row at audio rate, one block late: voice 1's Triangle into voice 2's LIN FM, as the app runs them (each
+     * voice's outputs in two buffers by turns: the cables read last block's) */
+    {
+        static float out[2][MX_VOICES][7][256], y[65536 + 4096], fm_in[65536 + 4096], tri1[65536 + 4096];
+        static float fmbuf[256];
+        voice_t vo[2];
+        voice_panel_t p;
+        uint32_t blk, k, cur = 0;
+        double f1 = 220.0, f2 = 1000.0, side, carrier;
+        long i;
+        voice_panel_default(&p);
+        p.f[VP_BALANCE] = 0.0f;
+        p.f[VP_LINFM] = 0.5f;
+        p.cycle = 0;
+        for (k = 0; k < 2u; k++)
+            voice_init(&vo[k], &p, 1u + k);
+        matrix_init(&m);
+        matrix_set_src(&m, 1, D_LINFM, 0, SRC_V(0, VO_TRI));
+        ctx_zero(&c);
+        for (blk = 0; blk < (65536u + 4096u) / 256u; blk++) {
+            for (k = 0; k < 2u; k++) {          /* last block's outputs as the sources */
+                for (o = 0; o < 7u; o++)
+                    c.vout[k][o] = out[cur ^ 1u][k][o];
+            }
+            for (k = 0; k < 2u; k++) {
+                voice_out_t vout = {out[cur][k][0], out[cur][k][1], out[cur][k][2], out[cur][k][3], out[cur][k][4],
+                                    out[cur][k][5], out[cur][k][6]};
+                memset(&in, 0, sizeof in);
+                in.voct = (float)log2((k ? f2 : f1) / (double)C3_HZ);
+                in.patched = IN_DYN_CV;
+                in.dynamics_cv = 8.0f;
+                in.linfm_audio = k && eval_audio(&m, 1, D_LINFM, &c, fmbuf, 256) ? fmbuf : 0;
+                voice_render(&vo[k], &p, &in, &vout, 0, 256);
+                if (k) {
+                    for (i = 0; i < 256; i++) {
+                        y[blk * 256u + (uint32_t)i] = out[cur][1][6][i];
+                        fm_in[blk * 256u + (uint32_t)i] = in.linfm_audio ? fmbuf[i] : 0.0f;
+                    }
+                } else {
+                    for (i = 0; i < 256; i++)
+                        tri1[blk * 256u + (uint32_t)i] = out[cur][0][0][i];
+                }
+            }
+            cur ^= 1u;
+        }
+        {
+            double worst = 0.0;
+            for (i = 4096; i < 65536; i++)
+                if (fabs((double)fm_in[i] - (double)tri1[i - 256]) > worst)
+                    worst = fabs((double)fm_in[i] - (double)tri1[i - 256]);
+            CHECK(worst < 1e-6, "LIN FM's input is voice 1's Triangle exactly 256 samples late (%.2e off)", worst);
+        }
+        carrier = amp_at(y + 4096, 65536, f2);
+        side = amp_at(y + 4096, 65536, f2 + f1) + amp_at(y + 4096, 65536, f2 - f1);
+        printf("patch: 1.TRI into 2's LIN FM: carrier %.3f, first sidebands %.3f\n", carrier, side);
+        CHECK(side > 0.1 * carrier, "no FM sidebands at %g +- %g Hz", f2, f1);
+    }
+    return done("patch");
+}

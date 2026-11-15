@@ -36,9 +36,40 @@ static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *
     return 0;
 }
 
+/* mVDDx: voice V's row DD (two digits, patch/matrix.h D_*): n its normal; as / aa / ao slot A's source, amount, on;
+ * bs / ba / bo slot B's */
+static int matrix_field(const char *w, int *got)
+{
+    int v = w[1] - '0', d = (w[2] - '0') * 10 + (w[3] - '0');
+    const row_t *r;
+    if (v < 0 || v >= (int)MX_VOICES || d < 0 || d >= NDST)
+        return 0;
+    r = &set.mx.r[v][d];
+    if (w[4] == 'n' && !w[5]) {
+        *got = r->n;
+        return 1;
+    }
+    if ((w[4] == 'a' || w[4] == 'b') && w[5] && !w[6]) {
+        const cable_t *c = &r->c[w[4] == 'b'];
+        *got = w[5] == 's' ? c->src : w[5] == 'a' ? c->amt : c->on;
+        return 1;
+    }
+    return 0;
+}
+
 int app_expect(const char *what, int *got)
 {
     int n = what[1] - '0';
+    if (what[0] == 'm' && n >= 0 && n <= 3 && strlen(what) >= 5u)
+        return matrix_field(what, got);
+    if (!strcmp(what, "prow") || !strcmp(what, "pslot") || !strcmp(what, "csel") || !strcmp(what, "ploop") ||
+        !strcmp(what, "ncables")) {
+        uint16_t list[MX_VOICES * NDST * 2];
+        *got = !strcmp(what, "prow") ? pt.row : !strcmp(what, "pslot") ? pt.slot : !strcmp(what, "csel") ? pt.csel :
+               !strcmp(what, "ploop") ? matrix_loop(&set.mx, (int)set.voice, pt.row) :
+               matrix_list(&set.mx, list, (int)(sizeof list / sizeof list[0]));
+        return 1;
+    }
     if (what[0] == 'v' && n >= 0 && n < (int)NVOICES && what[2] == 'p') {
         *got = (int)roundi(set.panel[n].f[atoi(what + 3) % VP_N] * 1000.0f);
         return 1;
@@ -73,7 +104,7 @@ int app_expect(const char *what, int *got)
     }
     if (!strcmp(what, "page")) {
         *got = set.group == GRP_GLO ? set.glo_page : set.group == GRP_SEQ ? set.seq_page :
-               set.group == GRP_LANE ? set.lane_page : set.page;
+               set.group == GRP_LANE ? set.lane_page : set.group == GRP_PATCH ? set.patch_page : set.page;
         return 1;
     }
     if (!strcmp(what, "bpm")) {

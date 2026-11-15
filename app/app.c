@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* COASTLINE, milestone 3: four voices of the 0-Coast model (dsp/voice.h), each with its normals, played by eight
- * step-sequencer lanes (seq/lane.h: A and B per voice) on one master clock (seq/clock.h), the keys and MIDI. The pages:
- * the voice EDIT pages (ui/edit.c), SEQ and LANES (ui/seq.c), LANE (ui/lane.c), the keys and recording (ui/keys.c), and
- * GLO with BENCH (ui/glo.c). Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c and
- * announce.c are in scope; the C files of dsp and seq are compiled apart at -O2 (fm1.toml o2). */
+/* COASTLINE, milestone 4: four voices of the 0-Coast model (dsp/voice.h) played by eight step-sequencer lanes (seq/lane.h:
+ * A and B per voice) on one master clock (seq/clock.h), the keys and MIDI, with the patch matrix (patch/: each input's
+ * normal and two cables). The pages: the voice EDIT pages (ui/edit.c), SEQ and LANES (ui/seq.c), LANE (ui/lane.c), the
+ * keys and recording (ui/keys.c), PATCH and CABLES (ui/patch.c), and GLO with BENCH (ui/glo.c). Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c and
+ * announce.c are in scope; the C files of dsp, seq and patch are compiled apart at -O2 (fm1.toml o2). */
 #include "fastmath.h"
 #include "dsp/voice.h"
 #include "dsp/limiter.h"
@@ -12,6 +12,8 @@
 #include "seq/lane.h"
 #include "seq/scale.h"
 #include "seq/route.h"
+#include "patch/matrix.h"
+#include "patch/eval.h"
 
 #define NVOICES 4u
 #define NOUT 7u                          /* a voice's output buffers (voice_out_t) */
@@ -19,9 +21,9 @@
 
 /* ------------------------------------------------------------------ settings --- */
 /* until milestone 6's projects: the four panels and the global settings (OBJ_SETTINGS), the eight lanes (OBJ_LANES) */
-#define SET_MAGIC 0x434C3033u            /* "CL03": another magic loads the defaults */
+#define SET_MAGIC 0x434C3034u            /* "CL04": another magic loads the defaults */
 #define LANES_MAGIC 0x4C4E3031u          /* "LN01" */
-enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE };
+enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH };
 #define MIDI_OFF 16u                     /* settings_t.midi_ch: no channel */
 typedef struct {
     uint32_t magic;
@@ -37,7 +39,9 @@ typedef struct {
     uint8_t clock_src;                   /* CLK_INT, CLK_MIDI */
     uint8_t midi_ch[NVOICES];            /* each voice's MIDI channel, 0..15, MIDI_OFF */
     uint8_t bench_voices, worst;         /* BENCH */
-    uint8_t rsv[2];
+    uint8_t patch_page;                  /* PATCH or CABLES */
+    uint8_t rsv[1];
+    matrix_t mx;                         /* the patch matrix */
 } settings_t;
 static settings_t set;
 typedef struct {
@@ -135,12 +139,15 @@ static void settings_defaults(void)
     set.clock_src = CLK_INT;
     set.bench_voices = NVOICES;
     set.worst = 0;
+    set.patch_page = 0;
+    matrix_init(&set.mx);                        /* the normals only, as a 0-Coast with no cables */
 }
 
 static int settings_ok(void)
 {
     uint32_t v, i;
-    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_LANE ||
+    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_PATCH ||
+        set.patch_page > 1u || !matrix_ok(&set.mx) ||
         set.page >= 6u || set.glo_page > 3u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
         set.quality >= QUALITY_N || set.drift > 100u || set.wood > 100u || set.cores < 1u || set.cores > 2u ||
         set.octave < -2 || set.octave > 2 || set.gscale >= SC_N || set.groot > 11u || set.clock_src > CLK_MIDI ||
@@ -173,14 +180,18 @@ static int lanes_ok(void)
 
 /* ------------------------------------------------------------------- sound --- */
 static voice_t voices[NVOICES] PLAT_POOL;
-static float vbuf[NVOICES][NOUT][APP_BLOCK] PLAT_POOL;
-static float fm_prev[NVOICES][APP_BLOCK] PLAT_POOL;   /* BENCH's worst case: last block's Slope into Lin FM */
+/* the voices' outputs, two blocks by turns: the cables read last block's (decision 13) while this one's is made */
+static float vbuf[2][NVOICES][NOUT][APP_BLOCK] PLAT_POOL;
+static uint32_t vcur;
+static float audio_rows[NVOICES][2][APP_BLOCK] PLAT_POOL;   /* the audio rows' cables (LIN FM, BALANCE IN) a block */
+static srcctx_t ctx;                     /* the block's sources (patch/eval.h) */
+static volatile float midi_src[NVOICES][NMO];   /* on each voice's MIDI channel: note, velocity, mod wheel, AT (V) */
+static uint32_t wrap_ago[NLANES];
 
 static clk_t clk;
 static lane_run_t lrun[NLANES];
 static lane_change_t lch[NLANES][MAXCH];
 static uint32_t nlch[NLANES];
-static lane_out_t lstart[NLANES];        /* each lane's outputs at the block's start */
 static volatile int32_t ov_note[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* a held key or MIDI note on the lane */
 static volatile uint8_t tr_req;          /* the transport, asked by the UI: 1 start, 2 stop */
 static volatile int32_t now_note[NVOICES] = {-1, -1, -1, -1};   /* what each voice sounds, for the screen */
@@ -220,58 +231,32 @@ static void clock_edges(uint32_t n)
     }
 }
 
-/* a lane's outputs as the voice takes them: a held key or MIDI note over it, a mute's gate down */
-static lane_out_t lane_as_played(uint32_t l, lane_out_t o)
-{
-    int32_t k = ov_note[l];
-    if (k >= 0) {
-        o.cv = (float)(k - 48) * (1.0f / 12.0f);
-        o.gate = GATE_V;
-    } else if (lanes[l].mute) {
-        o.gate = 0.0f;
-    }
-    return o;
-}
-
 static void render_voice(uint32_t v)
 {
-    voice_out_t out = {vbuf[v][0], vbuf[v][1], vbuf[v][2], vbuf[v][3], vbuf[v][4], vbuf[v][5], vbuf[v][6]};
+    voice_out_t out = {vbuf[vcur][v][0], vbuf[vcur][v][1], vbuf[vcur][v][2], vbuf[vcur][v][3], vbuf[vcur][v][4],
+                       vbuf[vcur][v][5], vbuf[vcur][v][6]};
     voice_in_t in;
-    uint32_t la = 2u * v, lb = la + 1u, ia = 0, ib = 0, ic = 0, pos = 0, i;
-    lane_out_t oa = lstart[la], ob = lstart[lb], a = oa;
-    uint8_t ck = cl_start;
-    uint8_t *z = (uint8_t *)&in;
-    for (i = 0; i < sizeof in; i++)
-        z[i] = 0;
-    while (pos < block_n) {                      /* cut where a lane or the clock changes */
-        uint32_t next = block_n;
-        lane_out_t b;
-        while (ia < nlch[la] && lch[la][ia].off <= pos)
-            oa = lch[la][ia++].o;
-        while (ib < nlch[lb] && lch[lb][ib].off <= pos)
-            ob = lch[lb][ib++].o;
-        while (ic < ncl && cl_off[ic] <= pos)
-            ck = cl_lv[ic++];
-        if (ia < nlch[la] && lch[la][ia].off < next)
-            next = lch[la][ia].off;
-        if (ib < nlch[lb] && lch[lb][ib].off < next)
-            next = lch[lb][ib].off;
-        if (ic < ncl && cl_off[ic] < next)
-            next = cl_off[ic];
-        a = lane_as_played(la, oa);
-        b = lane_as_played(lb, ob);
-        lanes_to_voice(&a, &b, &lanes[lb], &in);
-        in.clock = ck ? GATE_V : 0.0f;
-        in.linfm_audio = set.worst ? fm_prev[v] + pos : 0;
+    uint32_t pos = 0;
+    const float *lin = 0, *bal = 0;
+    lane_out_t a;
+    if (eval_audio(&set.mx, v, D_LINFM, &ctx, audio_rows[v][0], block_n))   /* the audio rows, a sample each */
+        lin = audio_rows[v][0];
+    if (eval_audio(&set.mx, v, D_BALIN, &ctx, audio_rows[v][1], block_n))
+        bal = audio_rows[v][1];
+    if (set.worst)                               /* BENCH: its own Slope (last block's) into Lin FM */
+        lin = vbuf[vcur ^ 1u][v][2];
+    while (pos < block_n) {                      /* cut where an input may change */
+        uint32_t next = eval_next_cut(&set.mx, v, &ctx, pos, block_n);
+        eval_inputs(&set.mx, v, &lanes[2u * v + 1u], &ctx, pos, &in);
+        in.linfm_audio = lin ? lin + pos : 0;
+        in.balance_audio = bal ? bal + pos : 0;
         voice_render(&voices[v], &block_panel[v], &in, &out, pos, next - pos);
         pos = next;
     }
+    a = ctx_lane(&ctx, 2u * v, block_n - 1u);
     now_note[v] = a.gate > 0.0f ? 48 + (int32_t)fm_floorf(a.cv * 12.0f + 0.5f) : -1;
     if (now_note[v] >= 0)
         shown_note[v] = now_note[v];
-    if (set.worst)
-        for (i = 0; i < block_n; i++)
-            fm_prev[v][i] = vbuf[v][2][i];
 }
 
 static void cpu2_job(uint32_t arg)               /* the second core: voices 3 and 4 */
@@ -315,7 +300,17 @@ static void midi_in(uint32_t t0)
             uint32_t l = 2u * v;
             if (set.midi_ch[v] != (st & 0x0Fu))
                 continue;
+            if ((st & 0xF0u) == 0xB0u && d1 == 1u) {     /* the sources: mod wheel, aftertouch */
+                midi_src[v][MO_MW] = (float)d2 * (8.0f / 127.0f);
+                continue;
+            }
+            if ((st & 0xF0u) == 0xD0u || (st & 0xF0u) == 0xA0u) {
+                midi_src[v][MO_AT] = (float)((st & 0xF0u) == 0xD0u ? d1 : d2) * (8.0f / 127.0f);
+                continue;
+            }
             if ((st & 0xF0u) == 0x90u && d2) {
+                midi_src[v][MO_NT] = (float)((int32_t)d1 - 48) * (1.0f / 12.0f);
+                midi_src[v][MO_VEL] = (float)d2 * (8.0f / 127.0f);
                 ov_note[l] = (int32_t)d1;
             } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
                 if (ov_note[l] == (int32_t)d1)
@@ -356,10 +351,29 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     for (l = 0; l < NLANES; l++) {
         if (was && !clk.running)
             lrun[l].o.gate = 0.0f;               /* stopped: the gates down */
-        lstart[l] = lrun[l].o;
+        ctx.lstart[l] = lrun[l].o;
         nlch[l] = lane_block(&lanes[l], &lrun[l], &clk, n, gs, groot, lch[l], MAXCH);
     }
     clock_edges(n);
+    for (v = 0; v < NVOICES; v++) {              /* the block's sources: the voices' from last block */
+        for (i = 0; i < NOUT; i++)
+            ctx.vout[v][i] = vbuf[vcur ^ 1u][v][i];
+        ctx.vrnd[v] = voices[v].random;
+        ctx.vmath[v] = voices[v].math;
+        for (i = 0; i < NMO; i++)
+            ctx.midi[v][i] = midi_src[v][i];
+    }
+    for (l = 0; l < NLANES; l++) {
+        ctx.lch[l] = lch[l];
+        ctx.nlch[l] = nlch[l];
+        ctx.ov[l] = ov_note[l];
+        ctx.mute[l] = lanes[l].mute;
+        ctx.wrap_ago[l] = wrap_ago[l];
+    }
+    ctx.cl_start = cl_start;
+    ctx.cl_off = cl_off;
+    ctx.cl_lv = cl_lv;
+    ctx.ncl = ncl;
 
     nvoices_now = set.bench_voices;
     for (v = 0; v < NVOICES; v++) {
@@ -400,7 +414,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         float sl = 0.0f, sr = 0.0f;
         gain_now += (gain - gain_now) * 0.004f;  /* ~5 ms: turning MASTER does not click */
         for (v = 0; v < nvoices_now; v++) {
-            float y = vbuf[v][6][i];
+            float y = vbuf[vcur][v][6][i];
             sl += y * gl[v];
             sr += y * gr[v];
             gl[v] += dl[v];
@@ -413,15 +427,23 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     sv = set.voice;                              /* the graphs' ring */
     for (i = 0; i < n; i++) {
         uint32_t w = (scope_w + i) & (SCOPE_N - 1u);
-        scope_tri[w] = vbuf[sv][0][i];
-        scope_dyn[w] = vbuf[sv][6][i];
+        scope_tri[w] = vbuf[vcur][sv][0][i];
+        scope_dyn[w] = vbuf[vcur][sv][6][i];
     }
     scope_w = (scope_w + n) & (SCOPE_N - 1u);
-    scope_slope = vbuf[sv][2][n - 1];
-    scope_contour = vbuf[sv][4][n - 1];
+    scope_slope = vbuf[vcur][sv][2][n - 1];
+    scope_contour = vbuf[vcur][sv][4][n - 1];
     scope_random = voices[sv].random;
     scope_math = voices[sv].math;
     scope_seq++;
+    for (l = 0; l < NLANES; l++) {               /* the wrap pulses go on into the next block */
+        uint32_t j, ago = wrap_ago[l] + n;
+        for (j = 0; j < nlch[l]; j++)
+            if (lch[l][j].o.wrap)
+                ago = n - lch[l][j].off;
+        wrap_ago[l] = ago > 100000u ? 100000u : ago;
+    }
+    vcur ^= 1u;                                  /* this block's outputs are the next block's sources */
     clk_block_end(&clk, n);
 
     us = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
@@ -485,6 +507,7 @@ static int save_all(void)
 #include "ui/seq.c"
 #include "ui/lane.c"
 #include "ui/keys.c"
+#include "ui/patch.c"
 
 /* a screen reader that starts listening (or asks) hears where it is */
 static void speak(void)
@@ -495,6 +518,9 @@ static void speak(void)
         t[0] = 0;
         if (set.group == GRP_GLO) {
             text_cat(t, GLO_TABS[set.glo_page]);
+        } else if (set.group == GRP_PATCH) {
+            text_cat(t, V[set.voice]);
+            text_cat(t, set.patch_page ? "CABLES" : "PATCH");
         } else if (set.group == GRP_SEQ || set.group == GRP_LANE) {
             text_cat(t, "LANE ");
             text_cat(t, LANE_TAG[set.lane]);
@@ -510,6 +536,8 @@ static void speak(void)
 }
 
 /* ------------------------------------------------------------------ input --- */
+static uint8_t oct_used;                         /* OCT- (bit 0), OCT+ (bit 1) did something on press or as a modifier:
+                                                  * no octave change on release */
 static void input(void)
 {
     uint32_t btn = plat_buttons(), keys = plat_keys(), k;
@@ -539,19 +567,25 @@ static void input(void)
                 } else {
                     app_say("SAVE", "FAILED");
                 }
-            } else if (k == B_OCTUP && offer_take()) {
-                ;                                /* (the OSC offer, ui/edit.c) */
-            } else if (set.group == GRP_GLO) {
-                glo_press(k);
-            } else {
-                keys_press(k);
+            } else if (k == B_LFO) {
+                patch_button();
+            } else if (k == B_OCTDN || k == B_OCTUP) {
+                oct_used &= (uint8_t)~(k == B_OCTUP ? 2u : 1u);
+                if (k == B_OCTUP && offer_take())        /* (the OSC offer, ui/edit.c) */
+                    oct_used |= 2u;
+                else if (set.group == GRP_PATCH)
+                    patch_oct(k), oct_used |= 3u;
+                else if (glo_oct(k))                     /* (BENCH's AUTO) */
+                    oct_used |= 2u;
             }
             ui.redraw = 1;
-        } else if (!(btn & bit) && (ui.btn & bit) && (k == B_SEL || k == B_SEQ || k == B_ARP)) {
+        } else if (!(btn & bit) && (ui.btn & bit)) {     /* released */
             if (k == B_SEL)
                 scl_release();
-            else if (!(kb.mod_used & (k == B_SEQ ? 1u : 2u)))   /* (not used as a modifier: the page) */
+            else if ((k == B_SEQ || k == B_ARP) && !(kb.mod_used & (k == B_SEQ ? 1u : 2u)))   /* (no modifier: the page) */
                 k == B_SEQ ? seq_button() : lane_button();
+            else if ((k == B_OCTDN || k == B_OCTUP) && !(oct_used & (k == B_OCTUP ? 2u : 1u)))
+                keys_octave(k);                  /* the keys' octave (unless OCT+ was held for a knob) */
             ui.redraw = 1;
         }
     }
@@ -564,6 +598,9 @@ static void input(void)
             int32_t v = clamp((int32_t)set.voice + e, 0, NVOICES - 1);
             if (v != set.voice)
                 select_voice((uint32_t)v);
+        } else if (set.group == GRP_EDIT && ((btn >> B_OCTUP) & 1u) && k >= EN_K1 && k <= EN_K4) {
+            patch_from_here(k);                  /* OCT+ held + a knob: that input's row in PATCH */
+            oct_used |= 2u;
         } else if ((btn >> B_SEL) & 1u) {        /* SCL held: the global scale and root */
             scl_turn(k, e);
         } else if (seq_turn(k, e)) {             /* steps held on SEQ, or the record cursor */
@@ -572,6 +609,8 @@ static void input(void)
             glo_turn(k, e);
         } else if (set.group == GRP_LANE) {
             lane_turn(k, e);
+        } else if (set.group == GRP_PATCH) {
+            patch_turn(k, e);
         } else if (set.group == GRP_EDIT) {
             edit_turn(k, e);
         }
@@ -614,6 +653,8 @@ void app_frame(void)
             draw_seq();
         else if (set.group == GRP_LANE)
             draw_lane();
+        else if (set.group == GRP_PATCH)
+            draw_patch();
         else
             draw_edit();
     }

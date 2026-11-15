@@ -48,10 +48,11 @@ typedef struct {
     uint8_t track;                /* TRACK_OFF, TRACK_CAL, TRACK_LOCK */
 } voice_panel_t;
 
-/* the inputs with a cable in: their switching jack's normal is off (DESIGN.md section 7, decision 1) */
+/* the inputs whose normal (inside the voice) is off: their row's N in the matrix (DESIGN.md section 7, decision 1).
+ * Normal on or off, the row's cables come in the matching voice_in_t field and add to it */
 enum {
     IN_MULT_CV = 1u << 0,         /* normal: Slope */
-    IN_BAL_IN = 1u << 1,          /* normal: Triangle (balance_audio then carries the cable) */
+    IN_BAL_IN = 1u << 1,          /* normal: Triangle (balance_audio carries the cables) */
     IN_BAL_CV = 1u << 2,          /* normal: an offset (the knob sets the balance) */
     IN_DYN_CV = 1u << 3,          /* normal: Contour */
     IN_MATH2 = 1u << 4            /* normal: an offset */
@@ -61,11 +62,11 @@ typedef struct {
     float voct;                   /* 1V/Oct (V): lane A's pitch and the cables, summed */
     float linfm;                  /* Lin FM input (V), when linfm_audio is 0 */
     const float *linfm_audio;     /* or a sample each (from the call's first), 0: none */
-    const float *balance_audio;   /* the Balance input a sample each, with IN_BAL_IN */
+    const float *balance_audio;   /* the Balance input's cables a sample each (0: none) */
     float overtone_cv, multiply_cv, slope_time, decay_cv, balance_cv, dynamics_cv, math1, math2;   /* V */
     float gate, trig, cycle, clock;   /* Contour Gate, Slope Trigger and Cycle, Random's clock: levels (V) */
     float sync;                   /* Slope's phase reset (lane B's gate in OSC role): a rising edge (V) */
-    uint32_t patched;             /* IN_* */
+    uint32_t patched;             /* IN_*: normals off */
 } voice_in_t;
 
 /* the outputs, a sample each (VOICE_MAXN floats each): what the matrix will offer as sources */

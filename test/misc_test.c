@@ -19,6 +19,7 @@ int main(void)
     CHECK(vmath(0.0f, 0.0f, 0, -0.5f) == -0.5f * MATH_OFFSET_V, "a negative offset");
     CHECK(vmath(1.0f, 4.0f, 1, -0.5f) == -1.0f, "channel 2 attenuverted and summed");
     CHECK(vmath(1.0f, 4.0f, 1, 2.0f) == 5.0f, "the attenuverter stops at +1");
+    CHECK(vmath(0.0f, 2.0f, 0, 1.0f) == MATH_OFFSET_V + 2.0f, "the offset normal on and a cable: they add");
 
     rnd_seed(&r, 12345u);
     for (i = 0; i < 200000; i++) {

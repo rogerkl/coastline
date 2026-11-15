@@ -3,10 +3,10 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight independent step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-**This is a development build (milestone 3).** It has the four voices and their EDIT pages, the eight lanes with the
-SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, and GLO with a BENCH page that
-measures what the voices cost. The patch matrix, the Perform and Macro pages and saving projects come in later
-milestones (DESIGN.md, CLAUDE.md).
+**This is a development build (milestone 4).** It has the four voices and their EDIT pages, the eight lanes with the
+SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
+CABLES pages, and GLO with a BENCH page that measures what the voices cost. The Perform and Macro pages and saving
+projects come in later milestones (DESIGN.md, CLAUDE.md).
 
 ![The OSC page of voice 1: the tabs, two periods of the Triangle at C2, and the PITCH, FINE and LIN FM knobs](img/screen-osc.png "OSC")
 
@@ -20,9 +20,10 @@ milestones (DESIGN.md, CLAUDE.md).
 4. The EDIT pages
 5. SEQ, LANES and LANE
 6. The keys, SCL and REC
-7. GLO
-8. Saving
-9. What is not there yet
+7. The patch matrix: PATCH and CABLES
+8. GLO
+9. Saving
+10. What is not there yet
 
 ---
 
@@ -70,11 +71,11 @@ on its own: its own length, division, direction and swing, so lanes of different
   - **OSC**: Slope follows pitch. With **FOLLOW A** on (the default), Slope tracks lane A's note plus B's note as an
     interval (C3 is unison, so an empty B lane just tracks the voice). Off, B's own notes. B's gates reset Slope's
     phase (hard sync).
-  - **FREE**: nothing (for the patch matrix, later).
+  - **FREE**: nothing; the lane reaches the voices only through cables (section 7).
 
 A step has a gate, a note, a length (5–100 % of the step, or **TIE**: held into the next step, no new attack), a
 probability, a ratchet (1–4 repeats in the step) and a **MOD** value (0–100 %, a modulation source later). A step is a
-16th note at ×1; divisions go from ×4 (64ths) to /16 (whole notes), with triplets. A lane's CV moves only on a step
+16th note at ×1; divisions go from ×4 (64ths) to /16 (whole notes), with triplets. MOD is a source in the patch matrix. A lane's CV moves only on a step
 that plays. Notes are quantised to the lane's scale (or the global one), then transposed and shifted by octaves.
 
 At the first start, each A lane plays a short pattern in eighths (8, 5, 7 and 3 steps). The B lanes are empty; 2B is
@@ -172,7 +173,74 @@ from any page. Held this way, SEQ and ARP don't change the page.
     rest.
 - **PLAY** starts the lanes from the start, or stops them.
 
-## 7. GLO
+## 7. The patch matrix: PATCH and CABLES
+
+Every input of every voice is a row with its **normal** (the 0-Coast's internal connection, switchable) and two
+**cables**, A and B: each a source and an amount from −1.00 to +1.00. A row is its normal (when on) plus its cables;
+the panel's knob for that input still scales the sum, as on the hardware. A cable in slot A turns the normal off, as
+plugging into a switching jack does (except 1V/OCT, where the lane's pitch stays and cables add to it); you can turn the
+normal back on so the two sum.
+
+| Row | Normal |
+| --- | --- |
+| 1V/OCT | lane A's pitch (always on) |
+| LIN FM | – (audio rate) |
+| OVT CV | – |
+| MULT CV | Slope |
+| SLP TRIG | lane B's gate (TRIG role) |
+| SLP TIME | lane B (OSC role, with its phase reset) |
+| SLP CYCLE | – |
+| CNT GATE | lane A's gate |
+| CNT DECAY | – |
+| BAL IN | the Triangle (audio rate) |
+| BAL CV | an offset (so the knob sets the balance) |
+| DYN CV | Contour |
+| MATH CH1, MATH CH2 | –, an offset |
+| RND CLOCK | the clock |
+
+**Sources**, 86: each voice's TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH (`1.SLP`); each lane's CV, GT, MOD and WRP, a 5 ms
+pulse as its cycle begins (`2B.CV`); CLK (16ths); on each voice's MIDI channel NT, VEL, MW (mod wheel) and AT
+(aftertouch) (`M1.VEL`); and OFS, a steady +8 V.
+
+Cables from a voice's output are one block (5.8 ms) late, whatever the patch, so loops between voices (a voice into
+itself too) are allowed and behave the same on one core or two. Lanes, the clock, MIDI and the offset are on time.
+LIN FM and BAL IN are read a sample at a time; the other rows at every lane or clock change and every 32 samples.
+
+### PATCH
+
+Press **LFO**: the selected voice's rows. ALGORITHM picks the voice.
+
+![PATCH: voice 3's rows, LIN FM from its own Triangle marked as a loop, MULT CV from 1.RND](img/screen-patch.png "PATCH")
+
+| Control | Does |
+| --- | --- |
+| K1 (or SELECT) | The row |
+| K2 | The slot: N, A, B |
+| K3 | The slot's source (on LIN FM and BAL IN the audio sources come first: TRI, SQR, SLP, DYN of each voice) |
+| PRESETS | The source a group at a time (a voice's outputs, a voice's lanes, the clock and offset, MIDI) |
+| K4 | The amount; on N, the normal on or off |
+| OCT− | Clears the slot |
+| OCT+ | Switches the slot's cable off and on (it keeps its source and amount) |
+| LFO again | CABLES |
+
+A small pulse marks the rows that take a gate (above 2 V; a negative amount from a positive source never fires them).
+An **@** marks a row whose cables close a loop through the voices.
+
+### CABLES
+
+Every cable in the project, by voice and row, so you can see at once why voice 3 wobbles. SELECT or K1 picks one, K4
+sets its amount, OCT+ switches it off and on; LFO goes back to PATCH at that cable.
+
+![CABLES: the project's two cables](img/screen-cables.png "CABLES")
+
+### Patch from here
+
+On an EDIT page, hold **OCT+** and turn a knob: PATCH opens at that knob's input, slot A (PITCH and FINE → 1V/OCT,
+MULTIPLY → MULT CV, RISE and FALL → SLP TIME, MODE → SLP CYCLE, BALANCE → BAL CV, DYNAMICS → DYN CV, and so on; a
+knob with no input says so). On the empty slot OCT− goes back to the EDIT page; EDIT does too. OCT− and OCT+ alone on
+the EDIT, SEQ and LANE pages shift the keys' octave when released.
+
+## 8. GLO
 
 Press **GLO**; GLO again (or SELECT) for the next page. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
 **CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of a block's time), **XRUN** (blocks
@@ -194,12 +262,11 @@ How the qualities compare on the host (one voice at 2.5 kHz, Multiply at the top
 aliasing, ADAA −30 / −39 dB, 2X −54 / −65 dB, 4X −67 / −85 dB, at about 1, 1.1, 2 and 3.5 times the cost of NONE. A
 silent voice costs much less: it skips everything after its oscillator.
 
-## 8. Saving
+## 9. Saving
 
-**SAVE** keeps the four voices, the eight lanes and every setting. SAVE is lit while something has changed since the
+**SAVE** keeps the four voices, the eight lanes, the patch and every setting. SAVE is lit while something has changed since the
 last save. (Projects and voice presets come in milestone 6.)
 
-## 9. What is not there yet
+## 10. What is not there yet
 
-The patch matrix (and with it the lanes' MOD and FREE role), the Perform and Macro pages, projects and presets, lane
-reset rules, and the FX page.
+The Perform and Macro pages, projects and presets, lane reset rules, and the FX page.

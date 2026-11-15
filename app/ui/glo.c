@@ -127,12 +127,12 @@ static void glo_button(void)                     /* GLO: the global pages; again
         set.glo_page = (uint8_t)((set.glo_page + 1u) % GLO_PAGES);
 }
 
-static void glo_press(uint32_t b)
+static int glo_oct(uint32_t b)                   /* OCT+ on BENCH: AUTO (1: taken) */
 {
-    if (b == B_OCTUP && set.glo_page == GP_BENCH)
-        bench_toggle();
-    else
-        keys_octave(b);
+    if (set.group != GRP_GLO || b != B_OCTUP || set.glo_page != GP_BENCH)
+        return 0;
+    bench_toggle();
+    return 1;
 }
 
 static void midi_ch_turn(uint32_t v, int32_t e)  /* 1..16, then OFF */

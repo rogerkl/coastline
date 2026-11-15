@@ -1,0 +1,39 @@
+# COASTLINE, the CABLES page: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/cables.txt app/build/host
+# Every cable in the project, by voice and row; K4 its amount, OCT+ off and on; LFO back to PATCH at the selected one.
+wait 600
+expect ncables 0
+tap LFO
+# voice 1's OVT CV (row 2), slot A: 1.RND (8)
+turn K1 2
+turn K2 1
+turn K3 8
+expect m002as 8
+# voice 3's DYN CV (row 11), slot B: 3A.MOD (55)
+turn ALGO 2
+turn K1 9
+expect prow 11
+turn K2 1
+expect pslot 2
+turn K3 55
+expect m211bs 55
+tap LFO
+expect page 1
+expect ncables 2
+expect csel 0
+shot cables.png
+turn K1 1
+expect csel 1
+turn K4 -20
+expect m211ba 80
+tap OCT+
+expect m211bo 0
+shot cables-off.png
+# LFO: PATCH at the selected cable
+turn ALGO -2
+expect voice 0
+tap LFO
+expect page 0
+expect voice 2
+expect prow 11
+expect pslot 2

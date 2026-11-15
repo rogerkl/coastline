@@ -74,8 +74,9 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
 {
     const voice_panel_t *b = &v->sm;
     const float rn = 1.0f / (float)n;
-    const float *ext = (in->patched & IN_BAL_IN) ? in->balance_audio : 0;
-    const float b_cv = (in->patched & IN_BAL_CV) ? in->balance_cv * (1.0f / CV_FULL) : 1.0f;
+    const float *ext = in->balance_audio;        /* the Balance input's cables (0: none) */
+    const int fund_n = !(in->patched & IN_BAL_IN);   /* the Triangle into it: its normal */
+    const float b_cv = (((in->patched & IN_BAL_CV) ? 0.0f : CV_FULL) + in->balance_cv) * (1.0f / CV_FULL);
     const int mult_cv = (in->patched & IN_MULT_CV) != 0, dyn_cv = (in->patched & IN_DYN_CV) != 0;
     const int need_odd = k_->need_odd, need_even = k_->need_even;
     const float ovt_cv = in->overtone_cv * (1.0f / CV_FULL);
@@ -97,7 +98,7 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
         v->s_hy = SLOPE_HP_A * (v->s_hy + s - v->s_hx);      /* Slope into Overtone, no DC: about +-1 */
         v->s_hx = s;
         sac = v->s_hy * (2.0f / SLOPE_V);
-        m = clampf(mul + mula * (mult_cv ? in->multiply_cv : s) * (1.0f / CV_FULL), 0.0f, 1.0f);
+        m = clampf(mul + mula * ((mult_cv ? 0.0f : s) + in->multiply_cv) * (1.0f / CV_FULL), 0.0f, 1.0f);
         k = clampf(ovt + ovta * ovt_cv, 0.0f, 1.0f);
         bb = clampf(bal * b_cv, 0.0f, 1.0f);
         if (q == QUALITY_NONE) {
@@ -106,7 +107,7 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
             sq = osc_sq(ph);
             ovr = folder(mult_gain(m) * overtone(tri, need_odd ? ovt_odd(ph) : 0.0f, need_even ? ovt_even(ph) : 0.0f,
                                                  sac, k));
-            mix = balance_mix(ext ? ext[i] * (1.0f / OSC_V) : tri, ovr, bb);
+            mix = balance_mix((fund_n ? tri : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f), ovr, bb);
         } else if (q == QUALITY_ADAA) {
             float ph0 = v->osc.ph, odd = 0.0f, even = 0.0f, ovr, fund;
             osc_tick_bl(&v->osc, inc_i, &tri, &sq);
@@ -115,7 +116,7 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
             if (need_even)
                 even = -bltri_tick(&v->osc.even_p, fracf(2.0f * ph0), 2.0f * inc_i);
             ovr = folder_adaa(&v->adaa, mult_gain(m) * overtone(tri, odd, even, sac, k));
-            fund = ext ? ext[i] * (1.0f / OSC_V) : 0.5f * (tri + v->t_last);
+            fund = (fund_n ? 0.5f * (tri + v->t_last) : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f);
             v->t_last = tri;
             mix = balance_mix(fund, ovr, bb);
         } else {                                  /* 2x or 4x: from the last sample to this one in os steps */
@@ -133,7 +134,7 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
                     even = -bltri_tick(&v->osc.os_even_p, fracf(2.0f * ph), 2.0f * sub);
                 ovr = folder_adaa(&v->adaa, mult_gain(lerpf(v->m_last, m, fr)) *
                                                 overtone(t, odd, even, lerpf(v->s_last, sac, fr), lerpf(v->k_last, k, fr)));
-                y[j] = ext ? ovr * bb : balance_mix(t, ovr, bb);
+                y[j] = fund_n ? balance_mix(t, ovr, bb) : ovr * bb;
             }
             if (os == 2) {
                 mix = hb39(&v->hb2, y[0], y[1]);
@@ -148,7 +149,7 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
             v->s_last = sac;
         }
         if (v->lpg_left == 0)
-            gate_step(v, k_, dyn * (dyn_cv ? in->dynamics_cv : c) * (1.0f / CV_FULL));
+            gate_step(v, k_, dyn * ((dyn_cv ? 0.0f : c) + in->dynamics_cv) * (1.0f / CV_FULL));
         v->lpg_left--;
         out->dyn[off + i] = lpg_tick(&v->lpg, mix * OSC_V);
         out->tri[off + i] = tri * OSC_V;
@@ -294,10 +295,10 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     v->random = rnd_clock(&v->rnd, in->clock);
     v->math = vmath(in->math1, in->math2, (in->patched & IN_MATH2) != 0, b->f[VP_MATH_ATT]);
 
-    /* silent: Contour idle (no gate this call can start it: its edges are at a call's start), the gate shut, nothing
-     * patched into Dynamics */
-    silent = !v->no_skip && v->con.stage == CON_IDLE && !(in->patched & IN_DYN_CV) && fm_fabsf(v->lpg.gain) < SILENT &&
-             fm_fabsf(v->lpg.dg) < SILENT;
+    /* silent: nothing into Dynamics (no cables; Contour, its normal, off or idle: no gate this call can start it, its
+     * edges are at a call's start), and the gate shut */
+    silent = !v->no_skip && fm_fabsf(in->dynamics_cv) < SILENT && ((in->patched & IN_DYN_CV) || v->con.stage == CON_IDLE) &&
+             fm_fabsf(v->lpg.gain) < SILENT && fm_fabsf(v->lpg.dg) < SILENT;
     if (silent) {
         v->skipping = 1;
         v->wood_c = 0.0f;
