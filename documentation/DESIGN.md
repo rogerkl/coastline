@@ -71,6 +71,11 @@ Balance (OVRTN side) → Dynamics → Output.
 
 **Optional character controls (GLO page, global):** analog drift, Lin FM overdrive on/off, LPG "woodiness" (a vactrol-like decay tail on Dynamics: an addition, the hardware's is transistor-based; off by default). **Quality** (alias control, matrix rate) is a GLO setting too (section 12, decision 6).
 
+- **Drift** (0–100 %, off by default): each voice's pitch wanders slowly (below 1 Hz), each voice on its own, up to a
+  few cents at 100 %.
+- **Woodiness** (0–100 %, off by default): Dynamics opens as fast as before but closes slowly, like a vactrol; at 100 %
+  its tail lasts up to about a second. At 0 % Dynamics is exactly as the hardware's.
+
 ## 5. Slope as a tracking oscillator
 
 The hardware only tracks 1V/Oct at one calibration point: Cycle on, Rise at minimum, Response linear, Fall around 50%, CV into Time. In software tracking can be exact, so the question is how much of the hardware behaviour to keep. Proposal: a per-voice **Track** setting with three values.
@@ -201,6 +206,19 @@ Two snapshots of all four voices' panel settings and a macro that morphs between
 | OCT+ / OCT− | Confirm/enter · back/clear; OCT+ held on EDIT = patch from here |
 | Black keys 1–8 (with SEQ/ARP/SCL) | Select lane 1A…4B |
 
+**EDIT pages' knobs** (section 12, decision 9):
+
+| Page | K1 | K2 | K3 | K4 | Graph |
+| --- | --- | --- | --- | --- | --- |
+| OSC | Pitch | Fine | Lin FM | – | the Triangle, live; note and Hz |
+| TIMBRE | Overtone | Overtone CV | Multiply | Multiply CV | the output, live, scaled to fill |
+| SLOPE | Rise (Lock: skew) | Fall (Cal: cents off; Lock: interval) | Response | Mode | the Slope's shape, its live level |
+| CONTOUR | Onset | Sustain | Decay | Response | the Contour's shape, its live level |
+| OUT | Balance | Dynamics | Level | Pan | the output, live |
+| UTIL | Math CH 2 | Glide | – | – | Math's and Random's outputs |
+
+SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Cal and Lock always cycle).
+
 ## 10. Saving
 
 - **Project** = 4 voices + matrix + 8 lanes + macro pages + tempo. A handful of slots, plus import/export over USB.
@@ -230,6 +248,7 @@ Decided Nov 15, 2026. Do not reopen them.
 6. **Voice count:** fixed at 4. If the CPU is short, the GLO quality setting (alias control, matrix rate) gives first.
 7. **Slope → Overtone** (from the manual, p. 23): modelled as a fixed wire, as on the hardware. Towards Overtone max, the Slope is blended into the audio path.
 8. **Slope Lock knobs:** Rise = skew (ramp ↔ triangle ↔ saw), Fall = interval (−24…+24 semitones), Response bends the shape only (section 5 had Rise/Fall as the skew and Fall as the interval at once).
+9. **SLOPE page, K4 = Mode:** ONE-SHOT → CYCLE → CAL → LOCK, one knob for Cycle and Track (the page has four knobs and five controls; Cal and Lock always cycle).
 
 ## 13. Firmwares worth studying for flow
 

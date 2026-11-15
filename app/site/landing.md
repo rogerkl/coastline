@@ -3,7 +3,7 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight polymetric step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-![COASTLINE's VOICE page](manual/img/screen-voice.png "COASTLINE on the FM-1's screen")
+![COASTLINE's OSC page](manual/img/screen-osc.png "COASTLINE on the FM-1's screen")
 
 This is version {{VERSION}}, a development build. You install it at your own risk, and the installer can put M-VAVE's
 own firmware back.

@@ -1,14 +1,28 @@
 # The manual's screenshots (app/docs/img): ./build.sh --host, then
 #   app/build/host/coastline_host app/tests/screens.txt app/docs/img
-wait 900
-shot screen-voice.png
-turn SELECT 11
-turn K1 2
-turn SELECT -3
-wait 300
-shot screen-lock.png
+wait 1200
+shot screen-osc.png
+turn ALGO 1
+tap ENV
+wait 1200
+shot screen-slope.png
+tap ENV
+turn ALGO -1
+wait 1200
+shot screen-contour.png
+tap EDIT
+tap EDIT
+turn ALGO 2
+wait 1200
+shot screen-util.png
+turn ALGO -2
+turn SELECT -4
+wait 1200
+shot screen-timbre.png
+tap GLO
+wait 1200
+shot screen-glo.png
 tap GLO
 turn K3 1
-turn K2 3
-wait 1200
+wait 1500
 shot screen-bench.png

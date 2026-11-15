@@ -3,26 +3,26 @@
 # It boots, MASTER glides (no click), MIDI from every port reaches it, the screen reader hears the page.
 wait 600
 shot boot.png
-# MIDI from each port plays the voice
+# MIDI from each port plays the selected voice (the patterns stopped first)
 tap PLAY
 wait 30
 midi USB 90 40 50
 wait 20
-expect note 64
+expect note0 64
 expect midi_in_usb 1
 midi USB 80 40 00
 wait 20
-expect note -1
+expect note0 -1
 midi TRS 90 3C 64
 wait 20
-expect note 60
+expect note0 60
 midi TRS 80 3C 00
 midi BLE 91 3E 64
 wait 20
-expect note 62
+expect note0 62
 midi BLE 81 3E 00
 wait 20
-expect note -1
+expect note0 -1
 # MASTER turned while a note plays: the gain glides, so no sample jumps further than the wave itself does
 midi 90 45 64
 wait 100
@@ -38,4 +38,4 @@ midi 80 45 00
 # the screen reader hears where it is
 listen
 wait 100
-said VOICE. PITCH 0.0 ST
+said VOICE 1. OSC

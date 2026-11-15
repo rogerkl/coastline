@@ -1,0 +1,90 @@
+# COASTLINE milestone 2, the voice EDIT pages: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/edit.txt app/build/host
+# Each page's K1..K4 change the selected voice's parameters (vNpM: voice N's parameter M x 1000, dsp/voice.h VP_*:
+# 0 PITCH 1 FINE 2 LIN FM 3 OVERTONE 6 MULT CV 8 FALL 11 SUSTAIN 18 PAN 19 GLIDE); ALGORITHM picks the voice, SELECT and
+# EDIT turn the pages, ENV toggles SLOPE and CONTOUR; a fast turn goes further; it all survives SAVE and a restart.
+wait 600
+expect group 0
+expect page 0
+expect voice 0
+shot edit-osc.png
+# OSC: PITCH a semitone a detent, FINE a cent, LIN FM 1 %
+turn K1 3
+expect v0p0 3000
+turn K2 -5
+expect v0p1 -5000
+turn K3 10
+expect v0p2 100
+# ALGORITHM: voice 2 has its own
+turn ALGO 1
+expect voice 1
+expect v1p0 0
+turn K1 -2
+expect v1p0 -2000
+expect v0p0 3000
+turn ALGO -1
+expect voice 0
+# a fast turn (detents 5 ms apart, several a frame) goes further than its detents
+turn K1 6 5
+expect v0p0 >10000
+# TIMBRE (EDIT again): OVERTONE, MULT CV
+tap EDIT
+expect page 1
+turn K1 5
+expect v0p3 550
+turn K4 -10
+expect v0p6 150
+shot edit-timbre.png
+# SLOPE: MODE from CYCLE to LOCK; Lock's FALL a semitone a detent (0.6 is +5; +7 is 31/48)
+turn SELECT 1
+expect page 2
+expect v0mode 1
+turn K4 2
+expect v0mode 3
+turn K2 2
+expect v0p8 646
+shot edit-slope.png
+turn K4 -1
+expect v0mode 2
+turn K4 -2
+expect v0mode 0
+# ENV: SLOPE <-> CONTOUR
+tap ENV
+expect page 3
+tap ENV
+expect page 2
+tap ENV
+expect page 3
+# CONTOUR: SUSTAIN
+turn K2 10
+expect v0p11 450
+shot edit-contour.png
+# OUT: PAN
+tap EDIT
+expect page 4
+turn K4 5
+expect v0p18 100
+shot edit-out.png
+# UTIL: GLIDE; K3 does nothing here
+tap EDIT
+expect page 5
+turn K2 20
+expect v0p19 100
+turn K3 5
+shot edit-util.png
+# the pages wrap
+tap EDIT
+expect page 0
+turn SELECT -1
+expect page 5
+# kept across a restart
+tap SAVE
+wait 30
+expect dirty 0
+reboot
+wait 600
+expect v0p0 >10000
+expect v0p3 550
+expect v0p19 100
+expect v1p0 -2000
+expect page 5

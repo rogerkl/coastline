@@ -1,0 +1,82 @@
+# COASTLINE milestone 2, four voices: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/voices.txt app/build/host
+# The four patterns play from the start and the mix stays under full scale at full MASTER; PLAY + white keys 1..4 turn a
+# voice's pattern off and on (and the transport stays); PLAY stops them all; the keys play the selected voice; every
+# quality renders four voices. WAVs in app/build/host for listening.
+wait 600
+expect playing 1
+expect pat_on 15
+master 4096
+peakreset
+wav four.wav
+wait 6000
+wavstop
+expect peak_db_min -18
+expect peak_db_max 0
+# PLAY held + white key 2 (key 2): voice 2's pattern off; PLAY released: the transport stays
+press PLAY
+key 2 down
+wait 30
+key 2 up
+release PLAY
+wait 30
+expect pat_on 13
+expect playing 1
+press PLAY
+key 2 down
+wait 30
+key 2 up
+release PLAY
+wait 30
+expect pat_on 15
+# PLAY alone stops them: silence once the tails are over
+tap PLAY
+wait 30
+expect playing 0
+wait 2000
+peakreset
+wait 300
+expect peak_db_max -90
+# the keys play the selected voice (voice 3), not the others
+turn ALGO 2
+expect voice 2
+key 0 down
+wait 50
+expect note2 53
+expect note0 -1
+wait 300
+expect peak_db_min -40
+key 0 up
+wait 50
+expect note2 -1
+# each quality with the four patterns (GLO: K1)
+tap PLAY
+tap GLO
+turn K1 -3
+wait 30
+expect quality 0
+peakreset
+wav four-none.wav
+wait 2500
+wavstop
+expect peak_db_min -18
+turn K1 1
+peakreset
+wav four-adaa.wav
+wait 2500
+wavstop
+expect peak_db_min -18
+turn K1 1
+peakreset
+wav four-2x.wav
+wait 2500
+wavstop
+expect peak_db_min -18
+turn K1 1
+expect quality 3
+peakreset
+wav four-4x.wav
+wait 2500
+wavstop
+expect peak_db_min -18
+expect peak_db_max 0

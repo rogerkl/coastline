@@ -8,7 +8,12 @@
  *
  * What reaches the inputs from outside (the lanes' CV and gates, the matrix's cables) comes in a voice_in_t, constant
  * for a call: the caller splits a block where an input changes (a gate's edge, a note). The panel (voice_panel_t) is
- * what the UI sets and a project saves; the voice glides to it (no zipper). The quality (alias control) is GLO's. */
+ * what the UI sets and a project saves; the voice glides to it (no zipper). The quality (alias control), drift and
+ * woodiness are GLO's.
+ *
+ * A silent voice (Contour idle, the gate closed, nothing patched into Dynamics) skips Overtone, Multiply, the
+ * oversampling and the gate; its oscillator, Slope and Contour still run, as their outputs are sources. Overtone makes
+ * only the partials its knob's range this call needs. */
 #pragma once
 #include "osc.h"
 #include "overtone.h"
@@ -34,6 +39,7 @@ enum {
     VP_BALANCE, VP_DYNAMICS,
     VP_MATH_ATT,                  /* Voltage Math channel 2's attenuverter (-1..1) */
     VP_LEVEL, VP_PAN,             /* the output (new): level 0..1, pan -1..1 */
+    VP_GLIDE,                     /* lane A's pitch glides: 0 off, else a time constant (tune.h GLIDE_T_*) */
     VP_N
 };
 typedef struct {
@@ -82,11 +88,22 @@ typedef struct {
     float t_last;                 /* quality 1: the last Triangle (the Fundamental waits as long as ADAA's folder) */
     float random, math;           /* Random's and Voltage Math's outputs (V), held for the call */
     uint32_t lpg_left;            /* samples until the low-pass gate's next target */
+    float glide_v;                /* Glide: lane A's pitch as it has got to (V) */
+    float drift_t, drift_1, drift_2;   /* Drift: where it heads, and its two smoothing stages (-1..1) */
+    int32_t drift_left;           /* samples until it heads somewhere new */
+    rnd_t drift_rnd;
+    float wood_c;                 /* Woodiness: the gate's control as the vactrol lets it go */
+    float drift_amt, wood_amt;    /* GLO's: 0..1 */
     uint8_t quality;              /* QUALITY_*: GLO's */
     uint8_t overdrive;            /* Lin FM overdrive: GLO's */
+    uint8_t glide_set;            /* glide_v holds a pitch */
+    uint8_t had_odd, had_even;    /* the Overtone partials were made last call (else their states are seeded) */
+    uint8_t skipping;             /* silent last call: the audio path was skipped */
+    uint8_t no_skip;              /* (tests: never skip) */
 } voice_t;
 
 void voice_panel_default(voice_panel_t *p);
+float voice_glide_time(float knob);           /* s; 0 at 0 (off) */
 void voice_init(voice_t *v, const voice_panel_t *p, uint32_t seed);
 /* n (1..VOICE_MAXN) samples into out at off: the panel glides towards *target */
 void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in, const voice_out_t *out, uint32_t off,

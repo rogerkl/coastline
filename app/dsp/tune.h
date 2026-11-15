@@ -46,3 +46,13 @@
 
 /* Voltage Math: channel 2's offset with nothing patched */
 #define MATH_OFFSET_V 8.0f
+
+/* Glide (UTIL): a time constant from GLIDE_T_MIN to GLIDE_T_MAX (s), exponential on the knob; 0 is off */
+#define GLIDE_T_MIN 0.002f
+#define GLIDE_T_MAX 2.0f
+
+/* Character (GLO), not on the 0-Coast: */
+#define DRIFT_CENTS 6.0f              /* drift at 100 %: each voice's pitch wanders within +-this */
+#define DRIFT_HZ 0.3f                 /* about how often it heads somewhere new (its targets every 1/DRIFT_HZ s or so) */
+#define WOOD_T_RISE 0.001f            /* woodiness: Dynamics opens with this time constant (s) */
+#define WOOD_T_MAX 0.4f               /* and closes with up to this one at 100 % (a vactrol's tail) */
