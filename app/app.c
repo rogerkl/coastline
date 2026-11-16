@@ -124,8 +124,13 @@ static void demo_fixture(proj_t *p, lanes_store_t *l)
     l->lane[3].role = ROLE_OSC;
 }
 
+/* the host simulator's scripts start from the fixture ("demo shipped" gives them the DEMO); not the browser emulator,
+ * which is the same simulator in WebAssembly (PLAT_WEB) and starts as the FM-1 does */
+#if defined(PLAT_HOST) && !defined(PLAT_WEB)
+#define SCRIPT_FIXTURE 1
+#endif
 #ifdef PLAT_HOST
-static int host_shipped_demo;            /* the scripts start from the fixture; "demo shipped" gives them the DEMO */
+static int host_shipped_demo;
 #endif
 
 /* DEMO, the first start and PROJECT's DEMO entry: proj/demo_data.h (a project saved and backed up, made into data by
@@ -133,7 +138,7 @@ static int host_shipped_demo;            /* the scripts start from the fixture; 
 static void demo_project(proj_t *p, lanes_store_t *l)
 {
     uint32_t i;
-#ifdef PLAT_HOST
+#ifdef SCRIPT_FIXTURE
     if (!host_shipped_demo) {
         demo_fixture(p, l);
         return;
