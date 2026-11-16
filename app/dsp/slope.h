@@ -2,8 +2,9 @@
  * Copyright (C) 2026 Roger Klaveness */
 /* Slope (manual p. 24, 33): rises 0 -> 8 V, then falls straight back, no sustain. A trigger's rising edge starts the
  * rise from wherever it is (ignored while rising); Cycle starts it again after each fall. EOC is high whenever the Slope
- * is not falling. Vari-Response bends the curve (log <-> linear <-> expo) and also changes the overall time. The Time
- * input scales both times: +1 V halves them.
+ * is not falling. Vari-Response bends the curve (log <-> linear <-> expo) and with it the overall time (shape.h: the
+ * rate at 0 V stays). The Time input scales both times: +1 V halves them. The times and curves are a 0-Coast's
+ * (tune.h).
  *
  * Track (DESIGN.md section 5, slope-calibration.md):
  *   OFF   as above.
@@ -39,7 +40,8 @@ void slope_sync(slope_t *s);
 /* for the screen: Cal's offset from the note in cents; Lock's interval in semitones */
 float slope_cal_cents(float rise, float fall, float resp);
 int slope_lock_interval(float fall);
-float slope_stage_time(float knob);           /* s, Off's law */
+float slope_stage_time(float knob);           /* s, Off's law, at linear Response (tune.h SLOPE_T) */
+float slope_curve(float resp);                /* Vari-Response's B (shape.h) for the panel's -1 log .. 0 .. +1 expo */
 
 static inline float slope_value(const slope_t *s)
 {

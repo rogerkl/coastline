@@ -56,9 +56,24 @@ What is wired inside each voice, as on the 0-Coast:
 
 Signals are modelled in volts, as on the hardware: Triangle and Square ±5 V, Slope and Contour 0–8 V.
 
-Some ranges and curves are not given in the 0-Coast's manual. They are first guesses for now, to be tuned against
-measurements of a real 0-Coast: Slope's and Contour's time ranges, the shape of Overtone and Multiply, and the
-low-pass gate's curve.
+The ranges and curves come from measuring a real 0-Coast (documentation/0coast-measurements.md), so a knob at the same
+position does what it does there:
+
+- **Slope**: a stage from 0.8 ms (fully counter-clockwise) to 5 s (fully clockwise), about three times longer each
+  clock hour from 10:00. RESPONSE bends the curve and changes the time with it: full log is about 5 times slower than
+  linear, full expo about 6 times faster (the knob shows LOG, LIN and EXP; LIN is in its middle).
+- **Contour**: ONSET from about 2 ms to 5 s, DECAY from about 6 ms to 44 s (2 s at 12:00); the Onset always runs to the
+  top, whatever the gate. SUSTAIN at full holds about 9.1 V, above the Onset's 8 V, so after the Onset the voltage
+  climbs on to it. RESPONSE from linear (fully counter-clockwise) to expo makes both stages much faster and more curved
+  (the decay falls fast and then crawls). A note played while the voltage is still high sends the Onset past 8 V.
+- **Overtone**: from 7:00 to 10:00 the Triangle is rounded into a sine; then it gets quieter and narrow spikes grow
+  where it turns, until at 4:00–5:00 only the spikes are left (a thin, buzzy, bright sound that Multiply makes rich).
+  From 3:00 the Slope is added to the sound.
+- **Multiply**: fully counter-clockwise passes the sound as it is, a little further rounds it into a sine, then it folds:
+  the strongest overtone climbs (the 3rd at 11:00, the 9th at full).
+- **Balance**: the even mix is a little before the middle; from 3:00 it is all Overtone.
+- **Dynamics**: a one-pole low-pass gate, about 190 Hz to 11 kHz. The level is full from the 0-Coast's 2:00 mark (about
+  80 % of the knob with the Contour at its top); above that only the brightness grows.
 
 The four voices start with different sounds: a bass (voice 1), a tracked Slope an octave up in the overtones (2), a
 percussive AD (3) and a high pluck (4).
@@ -408,9 +423,11 @@ In QUAD, PHASE and DIVIDE only LFO 1's SYNC counts. The page shows the LFO's thr
 ![GLO's LFO SET page: LFO 1 on the clock, its three waves](img/screen-lfoset.png "LFO SET")
 It fills a table (peak and mean % of a block) that also goes out over USB: `python3 fm1-base/tools/fm1_remote.py log`.
 
-How the qualities compare on the host (one voice at 2.5 kHz, Multiply at the top / at half): NONE −17 / −18 dB of
-aliasing, ADAA −30 / −39 dB, 2X −54 / −65 dB, 4X −67 / −85 dB, at about 1, 1.1, 2 and 3.5 times the cost of NONE. A
-silent voice costs much less: it skips everything after its oscillator.
+How the qualities compare on the host (one voice at 2.5 kHz, all Overtone path, Multiply at the top / at half): NONE
+−2 / −17 dB of aliasing, ADAA −15 / −26 dB, 2X −33 / −33 dB, 4X −40 / −42 dB, at about 1, 1.1, 2 and 3.5 times the
+cost of NONE. That is the worst case: Multiply at the top folds as deep as a 0-Coast's, and at 2.5 kHz its strong 9th
+harmonic sits right at the top of the audio band. At 220 Hz, 2X is about −52 dB. A silent voice costs much less: it
+skips everything after its oscillator.
 
 ## 10. Projects and presets
 

@@ -88,13 +88,13 @@ int main(void)
         CHECK(end > 0 && first(y, end + 10, N, is_high) < 0, "a held trigger fired again");
     }
     fresh(&s);
-    trig2_at = 100;                               /* (the rise takes 0.0063 s = 279 samples) */
+    trig2_at = 100;                               /* (the rise takes 0.0044 s = 194 samples) */
     run(&s, &p, N, trig_twice);
     CHECK(fabs((double)(first(e, 11, N, is_low) - 11) / (double)COAST_FS / (double)slope_stage_time(0.3f) - 1.0) < 0.01,
           "a trigger during the rise changed it");
     /* a trigger while falling: the rise again from where it is, no jump */
     fresh(&s);
-    trig2_at = 11 + 279 + 140;                    /* half way down */
+    trig2_at = 11 + (long)(slope_stage_time(0.3f) * COAST_FS * 1.5f);    /* half way down */
     run(&s, &p, N, trig_twice);
     {
         long i, jumps = 0;

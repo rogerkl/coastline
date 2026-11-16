@@ -125,7 +125,7 @@ key w2 down
 key w2 up
 release HOME
 expect learn 0
-# learn from the Perform page: MACRO 2's slot 3, voice 2's DYNAMICS (85 -> 90 %)
+# learn from the Perform page: MACRO 2's slot 3, voice 2's DYNAMICS (INIT's 100 -> 95 %)
 turn SELECT 1
 expect page 2
 press HOME
@@ -135,14 +135,14 @@ release HOME
 expect learn 23
 turn SELECT -2
 expect page 0
-turn K2 5
-expect v1p15 900
+turn K2 -5
+expect v1p15 950
 tap HOME
 expect page 2
 expect q23n 1
 expect q23t0i 15
-expect q23t0l 850
-expect q23t0h 900
+expect q23t0l 1000
+expect q23t0h 950
 # held 0.6 s with no knob turned: the sheet only, no learn
 press HOME
 key w3 down
@@ -165,5 +165,5 @@ expect q11p 600
 expect q11t0l 200
 expect q12t0k 2
 expect q12t0h 50000
-expect q23t0h 900
+expect q23t0h 950
 expect m103aa 60

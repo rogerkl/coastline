@@ -1,15 +1,18 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* Multiply (manual p. 23): the overtone signal is multiplied, adding overtones one by one as the knob turns, the
- * opposite of a low-pass filter. Modelled as a sine folder: y = sin(pi/2 * g * x) for x in -1..1, g = 1 + MULT_GAIN m,
- * so at m = 0 the signal passes with a gentle rounding and at the top it folds over about MULT_GAIN / 2 times a half
- * cycle. A proposal (tune.h).
+ * opposite of a low-pass filter. Modelled as a sine folder, as measured on a 0-Coast (tune.h MULT_G): its full scale
+ * MULT_FS (the Overtone path's clipper), its input a little off centre (MULT_BIAS, taken off again at the output), the
+ * gain g from 0 at m = 0 to 10.7 at the top; below g 1 the output is scaled back up (mult_norm), so at m = 0 the signal
+ * passes as it is and at g 1 a triangle comes out a sine; above, a triangle comes out with its strongest harmonic near
+ * g.
  *
  * sin(pi/2 v) = sin(pi/2 fold4(v)): a triangle fold brings any v into -1..1, where a polynomial is exact to 4e-6.
  * Quality 1 uses first-order antiderivative anti-aliasing (ADAA): F(v) = -(2/pi) cos(pi/2 v). */
 #pragma once
 #include "coast.h"
 #include "tune.h"
+#include "law.h"
 
 static inline float fold4(float x)            /* a triangle fold of x into -1..1 (period 4; identity on -1..1) */
 {
@@ -25,7 +28,13 @@ static inline float sin_half_pi(float s)      /* sin(pi/2 s), s in -1..1: Taylor
 static inline float folder(float v) { return sin_half_pi(fold4(v)); }
 static inline float folder_F(float v) { return -0.63661977f * sin_half_pi(fold4(v + 1.0f)); }
 
-static inline float mult_gain(float m) { return 1.0f + MULT_GAIN * m; }
+static inline float mult_gain(float m) { return fm_maxf(law_lin(MULT_G, 11u, m), 0.01f); }
+static inline float mult_ofs(void) { return folder(MULT_BIAS); }   /* the bias's own output, taken off */
+/* the output's scale for gain g: below 1 brought back so a full-scale input comes out full scale (as at g 1 above) */
+static inline float mult_norm(float g)
+{
+    return MULT_FS / ((g < 1.0f ? folder(g + MULT_BIAS) : folder(1.0f + MULT_BIAS)) - mult_ofs());
+}
 
 typedef struct {
     float v1, F1;                 /* the last input and F of it */

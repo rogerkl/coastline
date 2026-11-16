@@ -344,11 +344,16 @@ int main(void)
         for (q = 0; q < QUALITY_N; q++)
             printf("voice: %-5s    %6.1f dB / %6.1f dB                    %6.2f ms (x%.2f of none)\n", QN[q], al[q], al2[q],
                    cost[q] * 1000.0, cost[q] / cost[0]);
-        /* (measured first on 2026-11-15: -16.9, -29.7, -53.8, -67.0 dB at Multiply 1.0; these leave ~4 dB) */
-        CHECK(al[QUALITY_ADAA] < -25.0 && al2[QUALITY_ADAA] < -35.0, "ADAA: %.1f / %.1f dB", al[QUALITY_ADAA],
+        /* (measured 2026-11-16 with the voice as a 0-Coast measured: -2.1, -15.0, -32.9, -39.5 dB at Multiply 1.0;
+         * these leave ~4 dB. The model before was cleaner here, -53.8 dB at 2x: it folded less (gain 7, not 10.7) and
+         * had no spikes. At 2.5 kHz the real fold's strong 9th harmonic sits at 22.5 kHz, in the last decimator's
+         * transition, so 4x helps little; at 220 Hz 2x is about -52 dB.) */
+        CHECK(al[QUALITY_ADAA] < -11.0 && al2[QUALITY_ADAA] < -21.0, "ADAA: %.1f / %.1f dB", al[QUALITY_ADAA],
               al2[QUALITY_ADAA]);
-        CHECK(al[QUALITY_2X] < -50.0 && al2[QUALITY_2X] < -60.0, "2x: %.1f / %.1f dB", al[QUALITY_2X], al2[QUALITY_2X]);
-        CHECK(al[QUALITY_4X] < -62.0 && al2[QUALITY_4X] < -80.0, "4x: %.1f / %.1f dB", al[QUALITY_4X], al2[QUALITY_4X]);
+        CHECK(al[QUALITY_2X] < -29.0 && al2[QUALITY_2X] < -29.0, "2x: %.1f / %.1f dB", al[QUALITY_2X], al2[QUALITY_2X]);
+        CHECK(al[QUALITY_4X] < -35.0 && al2[QUALITY_4X] < -37.0, "4x: %.1f / %.1f dB", al[QUALITY_4X], al2[QUALITY_4X]);
+        CHECK(al[QUALITY_NONE] > al[QUALITY_ADAA] && al[QUALITY_ADAA] > al[QUALITY_2X] && al[QUALITY_2X] > al[QUALITY_4X],
+              "each quality cleaner than the one below");
     }
     return done("voice");
 }

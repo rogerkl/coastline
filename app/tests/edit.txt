@@ -35,14 +35,14 @@ expect v0p3 550
 turn K4 -10
 expect v0p6 150
 shot edit-timbre.png
-# SLOPE: MODE from CYCLE to LOCK; Lock's FALL a semitone a detent (0.6 is +5; +7 is 31/48)
+# SLOPE: MODE from CYCLE to LOCK; Lock's FALL a semitone a detent (INIT's 0.67 is +8; +10 is 34/48)
 turn SELECT 1
 expect page 2
 expect v0mode 1
 turn K4 2
 expect v0mode 3
 turn K2 2
-expect v0p8 646
+expect v0p8 708
 shot edit-slope.png
 turn K4 -1
 expect v0mode 2
@@ -57,7 +57,7 @@ tap ENV
 expect page 3
 # CONTOUR: SUSTAIN
 turn K2 10
-expect v0p11 450
+expect v0p11 490
 shot edit-contour.png
 # OUT: PAN
 tap EDIT

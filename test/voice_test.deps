@@ -1,1 +1,1 @@
-app/dsp/voice.c app/dsp/slope.c app/dsp/contour.c app/dsp/dynamics.c app/seq/lane.c app/seq/scale.c
+app/dsp/voice.c app/dsp/slope.c app/dsp/contour.c app/dsp/dynamics.c app/seq/lane.c app/seq/scale.c app/dsp/tune.c

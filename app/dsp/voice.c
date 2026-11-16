@@ -13,9 +13,9 @@ void voice_panel_default(voice_panel_t *p)
     static const float DEF[VP_N] = {
         [VP_PITCH] = 0.0f, [VP_FINE] = 0.0f, [VP_LINFM] = 0.0f,
         [VP_OVERTONE] = 0.5f, [VP_OVT_ATT] = 0.0f, [VP_MULTIPLY] = 0.35f, [VP_MULT_ATT] = 0.25f,
-        [VP_RISE] = 0.55f, [VP_FALL] = 0.6f, [VP_SLOPE_RESP] = 0.0f,
-        [VP_ONSET] = 0.05f, [VP_SUSTAIN] = 0.35f, [VP_DECAY] = 0.4f, [VP_CONTOUR_RESP] = 0.5f,
-        [VP_BALANCE] = 0.35f, [VP_DYNAMICS] = 0.85f, [VP_MATH_ATT] = 0.0f, [VP_LEVEL] = 0.8f, [VP_PAN] = 0.0f,
+        [VP_RISE] = 0.61f, [VP_FALL] = 0.67f, [VP_SLOPE_RESP] = 0.0f,     /* (a 3 Hz Slope into Multiply) */
+        [VP_ONSET] = 0.05f, [VP_SUSTAIN] = 0.39f, [VP_DECAY] = 0.28f, [VP_CONTOUR_RESP] = 0.5f,   /* (1 ms, 2.8 V, 0.1 s) */
+        [VP_BALANCE] = 0.35f, [VP_DYNAMICS] = 1.0f, [VP_MATH_ATT] = 0.0f, [VP_LEVEL] = 0.8f, [VP_PAN] = 0.0f,
         [VP_GLIDE] = 0.0f};
     uint32_t i;
     for (i = 0; i < VP_N; i++)
@@ -42,7 +42,11 @@ void voice_init(voice_t *v, const voice_panel_t *p, uint32_t seed)
     shape_set(&v->slope.sh, 0.0f);
     shape_set(&v->con.sh, 0.0f);
     v->con.pend = 1.0f;
-    v->adaa.F1 = folder_F(0.0f);
+    v->adaa.v1 = MULT_BIAS;
+    v->adaa.F1 = folder_F(MULT_BIAS);
+    ovt_wake(&v->ovt, v->osc.ph);
+    v->g_last = mult_gain(p->f[VP_MULTIPLY]);
+    v->gn_last = mult_norm(v->g_last);
     v->quality = QUALITY_2X;
 }
 
@@ -50,13 +54,20 @@ void voice_init(voice_t *v, const voice_panel_t *p, uint32_t seed)
 typedef struct {
     float inc0, inc1;             /* the phase increment at the call's start and end (pitch, glide, drift) */
     float wood_rise, wood_fall;   /* woodiness: the gate's control per LPG_STEP, opening and closing (0: off) */
-    int need_odd, need_even;      /* Overtone's partials this call */
+    ovt_rate_t orate;             /* the Overtone path's filters at the rate it runs at */
 } ctl_t;
+
+/* the Fundamental (Balance's FUND side, normalled to the Triangle): rounder than the Triangle output, as measured
+ * (tune.h FUND_SINE): part of it the sine with the Triangle's fundamental, which is sin(pi/2 tri) */
+static inline float fund_wave(float tri)
+{
+    return tri * (1.0f - FUND_SINE) + (FUND_SINE * 0.810569469f) * sin_half_pi(clampf(tri, -1.0f, 1.0f));
+}
 
 /* the gate's next target, reached in LPG_STEP samples (woodiness on the way) */
 static inline void gate_step(voice_t *v, const ctl_t *k, float c)
 {
-    c = clampf(c, 0.0f, 1.0f);
+    c = clampf(c, 0.0f, LPG_C_MAX);
     if (k->wood_fall > 0.0f) {
         v->wood_c += (c - v->wood_c) * (c > v->wood_c ? k->wood_rise : k->wood_fall);
         c = v->wood_c;
@@ -78,63 +89,70 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
     const int fund_n = !(in->patched & IN_BAL_IN);   /* the Triangle into it: its normal */
     const float b_cv = (((in->patched & IN_BAL_CV) ? 0.0f : CV_FULL) + in->balance_cv) * (1.0f / CV_FULL);
     const int mult_cv = (in->patched & IN_MULT_CV) != 0, dyn_cv = (in->patched & IN_DYN_CV) != 0;
-    const int need_odd = k_->need_odd, need_even = k_->need_even;
+    const ovt_rate_t *orate = &k_->orate;
+    const float mofs = mult_ofs();
     const float ovt_cv = in->overtone_cv * (1.0f / CV_FULL);
     const int od = v->overdrive;
     float inc = k_->inc0, dinc = (k_->inc1 - inc) * rn;
     float lfm = a->f[VP_LINFM], dlfm = (b->f[VP_LINFM] - lfm) * rn;
-    float ovt = a->f[VP_OVERTONE], dovt = (b->f[VP_OVERTONE] - ovt) * rn;
-    float ovta = a->f[VP_OVT_ATT], dovta = (b->f[VP_OVT_ATT] - ovta) * rn;
     float mul = a->f[VP_MULTIPLY], dmul = (b->f[VP_MULTIPLY] - mul) * rn;
     float mula = a->f[VP_MULT_ATT], dmula = (b->f[VP_MULT_ATT] - mula) * rn;
-    float bal = a->f[VP_BALANCE], dbal = (b->f[VP_BALANCE] - bal) * rn;
     float dyn = a->f[VP_DYNAMICS], ddyn = (b->f[VP_DYNAMICS] - dyn) * rn;
+    /* Overtone's levels and Balance's weights at the call's ends, ramped between (their knobs ramp, their CVs hold) */
+    ovt_lev_t lv, l1;
+    float wf, wo, wf1, wo1, dwf, dwo;
+    struct { float tri, spike, slope; } dl;
     uint32_t i;
+    ovt_levels(&lv, clampf(a->f[VP_OVERTONE] + a->f[VP_OVT_ATT] * ovt_cv, 0.0f, 1.0f));
+    ovt_levels(&l1, clampf(b->f[VP_OVERTONE] + b->f[VP_OVT_ATT] * ovt_cv, 0.0f, 1.0f));
+    dl.tri = (l1.tri - lv.tri) * rn;
+    dl.spike = (l1.spike - lv.spike) * rn;
+    dl.slope = (l1.slope - lv.slope) * rn;
+    balance_weights(clampf(a->f[VP_BALANCE] * b_cv, 0.0f, 1.0f), &wf, &wo);
+    balance_weights(clampf(b->f[VP_BALANCE] * b_cv, 0.0f, 1.0f), &wf1, &wo1);
+    dwf = (wf1 - wf) * rn;
+    dwo = (wo1 - wo) * rn;
     for (i = 0; i < n; i++) {
         float eoc, eon, s = slope_tick(&v->slope, &eoc), c = contour_tick(&v->con, &eon);
         float fmx = in->linfm_audio ? in->linfm_audio[i] : in->linfm;
         float inc_i = clampf(inc * (1.0f + linfm_bus(linfm_ac(&v->osc, fmx), lfm, od)), 0.0f, 0.5f);
-        float sac, m, k, bb, tri, sq, mix;
+        float sac, m, g, gn, iv, tri, sq, mix;
         v->s_hy = SLOPE_HP_A * (v->s_hy + s - v->s_hx);      /* Slope into Overtone, no DC: about +-1 */
         v->s_hx = s;
         sac = v->s_hy * (2.0f / SLOPE_V);
         m = clampf(mul + mula * ((mult_cv ? 0.0f : s) + in->multiply_cv) * (1.0f / CV_FULL), 0.0f, 1.0f);
-        k = clampf(ovt + ovta * ovt_cv, 0.0f, 1.0f);
-        bb = clampf(bal * b_cv, 0.0f, 1.0f);
+        g = mult_gain(m);
+        gn = mult_norm(g);
         if (q == QUALITY_NONE) {
             float ph = osc_step(&v->osc, inc_i), ovr;
             tri = osc_tri(ph);
             sq = osc_sq(ph);
-            ovr = folder(mult_gain(m) * overtone(tri, need_odd ? ovt_odd(ph) : 0.0f, need_even ? ovt_even(ph) : 0.0f,
-                                                 sac, k));
-            mix = balance_mix((fund_n ? tri : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f), ovr, bb);
+            ovr = (folder(g * (1.0f / MULT_FS) * ovt_tick(&v->ovt, orate, &lv, tri, ovt_inv(inc_i), sac) + MULT_BIAS) -
+                   mofs) * gn;
+            mix = balance_mix((fund_n ? fund_wave(tri) : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f), ovr, wf, wo);
         } else if (q == QUALITY_ADAA) {
-            float ph0 = v->osc.ph, odd = 0.0f, even = 0.0f, ovr, fund;
+            float ovr, fund;
             osc_tick_bl(&v->osc, inc_i, &tri, &sq);
-            if (need_odd)
-                odd = -bltri_tick(&v->osc.odd_p, fracf(3.0f * ph0), 3.0f * inc_i);
-            if (need_even)
-                even = -bltri_tick(&v->osc.even_p, fracf(2.0f * ph0), 2.0f * inc_i);
-            ovr = folder_adaa(&v->adaa, mult_gain(m) * overtone(tri, odd, even, sac, k));
-            fund = (fund_n ? 0.5f * (tri + v->t_last) : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f);
-            v->t_last = tri;
-            mix = balance_mix(fund, ovr, bb);
+            ovr = (folder_adaa(&v->adaa, g * (1.0f / MULT_FS) * ovt_tick(&v->ovt, orate, &lv, tri, ovt_inv(inc_i), sac) +
+                               MULT_BIAS) - mofs) * gn;
+            fund = fund_wave(tri);
+            mix = balance_mix((fund_n ? 0.5f * (fund + v->t_last) : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f), ovr,
+                              wf, wo);
+            v->t_last = fund;
         } else {                                  /* 2x or 4x: from the last sample to this one in os steps */
             const int os = q == QUALITY_2X ? 2 : 4;
             const float ros = 1.0f / (float)os;
             float ph0 = v->osc.ph, sub = inc_i * ros, y[4];
             int j;
+            iv = ovt_inv(sub);
             osc_tick_bl(&v->osc, inc_i, &tri, &sq);   /* the outputs, band-limited at the base rate */
             for (j = 0; j < os; j++) {               /* band-limited at the high rate too: the corners alias there */
                 float fr = (float)(j + 1) * ros, ph = fracf(ph0 + sub * (float)j);
-                float t = bltri_tick(&v->osc.os_t_p, ph, sub), odd = 0.0f, even = 0.0f, ovr;
-                if (need_odd)
-                    odd = -bltri_tick(&v->osc.os_odd_p, fracf(3.0f * ph), 3.0f * sub);
-                if (need_even)
-                    even = -bltri_tick(&v->osc.os_even_p, fracf(2.0f * ph), 2.0f * sub);
-                ovr = folder_adaa(&v->adaa, mult_gain(lerpf(v->m_last, m, fr)) *
-                                                overtone(t, odd, even, lerpf(v->s_last, sac, fr), lerpf(v->k_last, k, fr)));
-                y[j] = fund_n ? balance_mix(t, ovr, bb) : ovr * bb;
+                float t = bltri_tick(&v->osc.os_t_p, ph, sub), ovr;
+                float o = ovt_tick(&v->ovt, orate, &lv, t, iv, lerpf(v->s_last, sac, fr));
+                ovr = (folder_adaa(&v->adaa, lerpf(v->g_last, g, fr) * (1.0f / MULT_FS) * o + MULT_BIAS) - mofs) *
+                      lerpf(v->gn_last, gn, fr);
+                y[j] = fund_n ? balance_mix(fund_wave(t), ovr, wf, wo) : ovr * wo;
             }
             if (os == 2) {
                 mix = hb39(&v->hb2, y[0], y[1]);
@@ -143,9 +161,9 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
                 mix = hb39(&v->hb2, u0, u1);
             }
             if (ext)
-                mix += ext[i] * (1.0f / OSC_V) * (1.0f - bb);
-            v->m_last = m;
-            v->k_last = k;
+                mix += ext[i] * (1.0f / OSC_V) * wf;
+            v->g_last = g;
+            v->gn_last = gn;
             v->s_last = sac;
         }
         if (v->lpg_left == 0)
@@ -160,12 +178,14 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
         out->eon[off + i] = eon;
         inc += dinc;
         lfm += dlfm;
-        ovt += dovt;
-        ovta += dovta;
         mul += dmul;
         mula += dmula;
-        bal += dbal;
         dyn += ddyn;
+        lv.tri += dl.tri;
+        lv.spike += dl.spike;
+        lv.slope += dl.slope;
+        wf += dwf;
+        wo += dwo;
     }
 }
 
@@ -210,18 +230,17 @@ static void wake(voice_t *v)
 {
     uint8_t *b;
     uint32_t i;
-    v->osc.odd_p = v->osc.even_p = v->osc.os_odd_p = v->osc.os_even_p = 0.0f;   /* (seeded below, when made) */
     v->osc.os_t_p = osc_tri(v->osc.ph);
-    v->adaa.v1 = 0.0f;
-    v->adaa.F1 = folder_F(0.0f);
+    ovt_wake(&v->ovt, v->osc.ph);
+    v->adaa.v1 = MULT_BIAS;
+    v->adaa.F1 = folder_F(MULT_BIAS);
     for (b = (uint8_t *)&v->hb1, i = 0; i < sizeof v->hb1; i++)
         b[i] = 0;
     for (b = (uint8_t *)&v->hb2, i = 0; i < sizeof v->hb2; i++)
         b[i] = 0;
-    v->t_last = v->osc.tri_p;
+    v->t_last = fund_wave(v->osc.tri_p);
     lpg_reset(&v->lpg, 0.0f);
     v->lpg_left = 0;
-    v->had_odd = v->had_even = 0;
 }
 
 static float pitch_volts(float voct, const voice_panel_t *p, float cents)
@@ -234,7 +253,7 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
 {
     voice_panel_t a = v->sm;                      /* where the panel starts this call */
     const voice_panel_t *b = &v->sm;
-    float g, g0, d0, kmin, kmax, ovt_cv;
+    float g, g0, d0;
     ctl_t k;
     uint32_t i;
     int silent;
@@ -278,12 +297,8 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
         k.wood_fall = 1.0f - fm_expf(-(float)LPG_STEP / (v->wood_amt * WOOD_T_MAX * COAST_FS));
     }
 
-    /* Overtone's partials: only those its knob's range this call needs (k is linear in both knobs: the ends) */
-    ovt_cv = in->overtone_cv * (1.0f / CV_FULL);
-    kmin = fm_minf(a.f[VP_OVERTONE] + a.f[VP_OVT_ATT] * ovt_cv, b->f[VP_OVERTONE] + b->f[VP_OVT_ATT] * ovt_cv);
-    kmax = fm_maxf(a.f[VP_OVERTONE] + a.f[VP_OVT_ATT] * ovt_cv, b->f[VP_OVERTONE] + b->f[VP_OVT_ATT] * ovt_cv);
-    k.need_odd = kmin < OVT_EVEN_AT;
-    k.need_even = kmax > OVT_ODD_END;
+    /* the Overtone path's filters at the rate it runs at */
+    ovt_rate(&k.orate, COAST_FS * (v->quality == QUALITY_2X ? 2.0f : v->quality == QUALITY_4X ? 4.0f : 1.0f));
 
     slope_control(&v->slope, b->f[VP_RISE], b->f[VP_FALL], b->f[VP_SLOPE_RESP], b->track, in->slope_time);
     if (in->sync >= GATE_ON && !v->sync_hi)
@@ -309,13 +324,6 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
         v->skipping = 0;
         wake(v);
     }
-    /* a partial made again after a pause starts from where the phase is, not from a stale sample */
-    if (k.need_odd && !v->had_odd)
-        v->osc.odd_p = v->osc.os_odd_p = osc_tri(fracf(3.0f * v->osc.ph));
-    if (k.need_even && !v->had_even)
-        v->osc.even_p = v->osc.os_even_p = osc_tri(fracf(2.0f * v->osc.ph));
-    v->had_odd = (uint8_t)k.need_odd;
-    v->had_even = (uint8_t)k.need_even;
 
     switch (v->quality) {
     case QUALITY_NONE:

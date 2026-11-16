@@ -13,13 +13,20 @@ Things worth getting right before UI work, checked against the official manual y
 - **Balance normal is the Triangle, not the Square.** The manual's "Overriding Normals" section says Balance normally sets the mix between the fundamental Triangle core and the Overtone path, and that patching the Balance input lets you replace the Triangle (e.g. with the Square). The 0coast.md summary says Square; the plan follows the manual.
 - **Voltage Math:** channel 1 is fixed at unity, channel 2 has the attenuverter and is normalled to an offset (so with nothing patched the knob is an offset). Both outputs carry the same sum.
 - **Slope tracking is in the manual, briefly.** The program page "7. Calibrate: MIDI\_A & MIDI\_B" covers the internal VCO and an external VCO, and the patch example "East Coast Bass" says it needs the cycling Slope calibrated and points to that page. The step-by-step Slope procedure from the video (EOC → Tempo, MIDI B CV → Time, Cycle on, Rise min, Response linear, Fall until PGM B lights) is not spelled out, so the video is the reference for behaviour.
-- **Slope rises 0→8 V then falls, no sustain; Trigger only sees the rising edge.** EOC is high whenever Slope is *not* falling. EON goes high after Onset and low after Decay.
+- **Slope rises 0→8 V then falls, no sustain; Trigger only sees the rising edge.** EOC is high whenever Slope is *not* falling. EON goes high after Onset and low after Decay (measured: when the Contour is back at 0 V).
 - **Lin FM overdrives above \~80% and stops tracking**; exponential FM is done by patching to 1V/Oct. Worth modelling, since it is part of the sound.
 - **Vari-Response also changes the overall time** of Slope, not only the curve. Relevant to tracking (section 5).
 - **1V/Oct is summed, not switched.** MIDI A CV is wired to the oscillator for good and the 1V/Oct jack adds to it
   (manual p. 16, 33). The other normals are switching jacks: a cable replaces them.
 - **Slope also feeds Overtone.** Towards Overtone full CW the Slope is blended into the audio path: ring-mod-like
-  unless the Slope is tuned to the oscillator (p. 23). A tracked Slope (section 5) is at home here.
+  unless the Slope is tuned to the oscillator (p. 23). A tracked Slope (section 5) is at home here. Measured: it is
+  *added* from about 3:00, not multiplied; the ring-mod sound is two unrelated pitches side by side.
+- **Measured on a unit** (documentation/0coast-measurements.md, decision 30): Overtone lowers the Triangle into a soft
+  clipper (flat-topped at 7:00, a sine by 10:00) and brings in narrow spikes where the Triangle turns, until only the
+  spikes are left; Multiply is a sine folder that passes the signal as it is at 7:00; Dynamics is a one-pole low-pass
+  (about 190 Hz to 11 kHz) with a gain that is full from the panel's 2:00 mark; Sustain at full holds about 9.1 V,
+  above the Onset's 8 V; Vari-Response bends the curve so the rate grows exponentially with the voltage, and the time
+  follows from the bend.
 - **Fixed wires are not normals.** Triangle and Square → Overtone → Multiply → Balance (OVRTN side) → Dynamics →
   output have no jacks. The normals are MIDI A gate → Contour Gate, Triangle → Balance input (FUND side),
   Slope → Multiply CV, Contour → Dynamics CV, an offset → Balance CV, and an offset → Math Ch 2.
@@ -387,6 +394,7 @@ Decided Nov 15, 2026. Do not reopen them.
 27. **Lanes and ALGORITHM:** on SEQ, LANES and LANE alike a black key picks a lane by itself (unless in keyboard mode, where SEQ, ARP or SCL held picks, as on every other page); on LANE the white keys still play. ALGORITHM steps through the lanes 1A, 1B, 2A … 4B and the voice is always the selected lane's (two detents a voice; off the SEQ and LANE pages it says which lane). One selection, so the keys, the EDIT pages and SEQ always agree. Replaces "lane follows: last used A or B", and the short-lived "ALGORITHM picks only the voice" (the keys then played a lane of another voice than EDIT showed).
 28. **Lane OFFSET and DUPLICATE:** OFFSET on LANE MORE's K4, in note values shorter than a step (the step grid moves, so nothing is lost or doubled); DUPLICATE with ARP held + OCT+. FIRST stays as it is (no wrap-around), DUPLICATE covers that.
 29. **Four global LFOs** after Xaoc Batumi (FREE, QUAD, PHASE, DIVIDE; SIN, SQR and an assignable wave each, ±5 V or 0–5 V), each FREE or locked to the clock, set on GLO (they are global, not a voice's), patchable into every input; no LFO inputs for now, macros can move their knobs.
+30. **The voice follows a measured 0-Coast** (documentation/0coast-measurements.md, 2026-11-16): the time laws, the curves, Sustain, Dynamics, Balance, Overtone and Multiply as the unit measured (tables in app/dsp/tune.c), with these choices: **Pitch stays ±36 semitones** round the note (the unit's goes up from the note, about six octaves); **Overtone follows the hardware** (the clipped Triangle, the spikes, the Slope added), not the earlier "3rd harmonic, then 2nd"; **Sustain goes above the Onset's peak** (about 9.1 V at full) and **a gate from high up overshoots** the peak, as measured; the **Slope's Response keeps linear at the middle** of the UI's knob (LOG ↔ LIN ↔ EXP), each side mapped to the measured range (the unit's linear mark is at 10:00); **saved projects keep their knob positions** (no format change: they sound as a 0-Coast does at those positions).
 
 ## 13. Firmwares worth studying for flow
 

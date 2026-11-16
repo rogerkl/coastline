@@ -135,3 +135,36 @@ Onset fully CCW, Sustain and Dynamics fully CW, Slope Cycle off.
   which is when the release from the Sustain level (3.3 V at 12:00, falling at the 12:00 Decay's 3.7 V/s) reaches
   0 V. So EON falls back at 0 V, as the model has it. The release from Sustain runs at the Decay's rate (volts a
   second), not in the Decay's time.
+
+## What the model takes (DESIGN.md decision 30)
+
+The tables are in `app/dsp/tune.c`, named in `app/dsp/tune.h` with the take each comes from. `tools/model_compare.py`
+renders the model with each take's settings (`tools/model_render.c`) and puts the two side by side; on 2026-11-16:
+
+- **Slope and Contour times**: the measured values, one a clock hour (Onset at 7:00 and Decay at 7:00 and 8:00, too
+  fast for the pitch method, filled in at 2, 6 and 12 ms).
+- **Vari-Response**: one law for both function generators, which fits both what was measured: the rate grows as
+  e^(B V / 8 V), so a curved stage takes (1 - e^-B) / B of the linear one's time. The Contour's B per hour from its
+  fall's t50/t90 also gives its measured time factors within about 3 %; the Slope's B from its time factors. At audio
+  rate the curve is limited (|B| at most ln of the stage's length in samples), so a stage of a few samples keeps its
+  band-limited corners.
+- **Sustain**: the measured levels, 9.1 V at full; the climb above 8 V and the release from it at the Decay's rate at
+  the top. The retrigger overshoot: 8 V + half of the start above 4.2 V.
+- **Dynamics**: a one-pole low-pass and a gain as tables of c = knob x CV / 8 V (with the Sustain's 9.1 V behind the
+  takes, c = 1.14 x the knob). Beside the take: the cutoff within 0-12 % and the gain within 0.2 dB at every position.
+- **Balance**: the two weights as measured; within 0.5 dB rms.
+- **Overtone**: the Triangle at a level that falls with the knob, a soft clipper (+0.46 / -0.50 of the Triangle), spikes
+  where the Triangle turns (a jump of 0.97 decaying in 0.15 ms where it turns down, 0.52 in 0.09 ms where it turns
+  up), the Slope added from 3:00 (0.03, 0.06, 0.10 at 3, 4, 5 o'clock), a low-pass (two one-poles at 8.5 kHz: the
+  fitted one-pole at 6 kHz in the measured band). Fitted to each hour's spectrum: within 1.1 dB rms, the worst
+  harmonic 2.8 dB off.
+- **Multiply**: a sine folder whose full scale is the clipper's, a little off centre (0.1), the gain per hour fitted
+  (0 to 10.7). Within 5 dB rms; the real one keeps more of the fundamental at 3:00-5:00 (12-19 dB), which no simple
+  folder tried (sine, triangle, a dry mix) reproduced.
+- **The Fundamental** (Balance's FUND side): 36 % sine, the rest Triangle, as its harmonics measured.
+- **Not measured, still guesses**: Lin FM, the Math offset, Fine's range, glide. Pitch keeps the firmware's +-36
+  semitones (decision 30).
+
+Folding as deep as the real Multiply aliases more at high pitches: at 2.5 kHz with Multiply at the top, 2x quality
+leaves about -33 dB (the model before: -54 dB), as the fold's strong 9th harmonic (22.5 kHz) sits in the decimator's
+transition band; at 220 Hz about -52 dB. On the host the voice costs about 1.2 times what it did at 2x.

@@ -12,8 +12,7 @@
  * woodiness are GLO's.
  *
  * A silent voice (Contour idle, the gate closed, nothing patched into Dynamics) skips Overtone, Multiply, the
- * oversampling and the gate; its oscillator, Slope and Contour still run, as their outputs are sources. Overtone makes
- * only the partials its knob's range this call needs. */
+ * oversampling and the gate; its oscillator, Slope and Contour still run, as their outputs are sources. */
 #pragma once
 #include "osc.h"
 #include "overtone.h"
@@ -87,8 +86,10 @@ typedef struct {
     adaa_t adaa;
     hb_t hb1, hb2;                /* 4x's first stage; the last stage */
     float s_hx, s_hy;             /* Slope into Overtone: its DC taken out */
-    float s_last, m_last, k_last; /* the last sample's Slope (no DC), Multiply, Overtone: the oversampled path ramps */
-    float t_last;                 /* quality 1: the last Triangle (the Fundamental waits as long as ADAA's folder) */
+    ovt_t ovt;                    /* the Overtone path's state */
+    float s_last, g_last, gn_last;   /* the last sample's Slope (no DC), Multiply's gain and scale: the oversampled path
+                                        ramps */
+    float t_last;                 /* quality 1: the last Fundamental (it waits as long as ADAA's folder) */
     float random, math;           /* Random's and Voltage Math's outputs (V), held for the call */
     uint32_t lpg_left;            /* samples until the low-pass gate's next target */
     float glide_v;                /* Glide: lane A's pitch as it has got to (V) */
@@ -100,7 +101,6 @@ typedef struct {
     uint8_t quality;              /* QUALITY_*: GLO's */
     uint8_t overdrive;            /* Lin FM overdrive: GLO's */
     uint8_t glide_set;            /* glide_v holds a pitch */
-    uint8_t had_odd, had_even;    /* the Overtone partials were made last call (else their states are seeded) */
     uint8_t skipping;             /* silent last call: the audio path was skipped */
     uint8_t no_skip;              /* (tests: never skip) */
     uint8_t sync_hi;              /* the sync input was high */

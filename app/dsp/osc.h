@@ -5,7 +5,7 @@
  *
  * Normalised here (+-1); the voice scales to +-5 V. Two ways to step it: naive (osc_tri, osc_sq of a phase), and
  * band-limited, one sample late (osc_tick_bl: polyBLAMP at the Triangle's corners, polyBLEP at the Square's steps).
- * bltri_tick is the band-limited Triangle at any multiple of the phase (the Overtone circuit's 2f and 3f).
+ * bltri_tick is the band-limited Triangle alone (the oversampled path's).
  *
  * Lin FM (manual p. 32): AC-coupled, a level control, the frequency changed in proportion to it (so the timbre tracks
  * the pitch), not through zero. Above LINFM_DRIVE_AT the bus overdrives and the pitch no longer tracks, with the GLO
@@ -17,8 +17,7 @@
 typedef struct {
     float ph;                     /* 0..1 */
     float tri_p, sq_p;            /* the previous sample (band-limited path), still to be corrected */
-    float odd_p, even_p;          /* the same for the 3f and 2f triangles (quality 1) */
-    float os_t_p, os_odd_p, os_even_p;   /* the same at the oversampled rate (qualities 2, 3) */
+    float os_t_p;                 /* the Triangle at the oversampled rate (qualities 2, 3), still to be corrected */
     float hp_x, hp_y;             /* Lin FM's AC coupling */
 } osc_t;
 

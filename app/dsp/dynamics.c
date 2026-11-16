@@ -1,41 +1,41 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* Dynamics: the low-pass gate's coefficients for a control value (dynamics.h) */
+/* Dynamics: the low-pass gate's coefficients for a control value; Balance's weights (dynamics.h) */
 #include "dynamics.h"
+#include "law.h"
 
-static void coefs(float c, float *a1, float *a2, float *a3, float *gain)
+void balance_weights(float b, float *wf, float *wo)
 {
-    float fc, g;
-    c = clampf(c, 0.0f, 1.0f);
-    fc = fm_minf(LPG_FC_MIN * fm_powf(LPG_FC_SPAN, c), 0.45f * COAST_FS);
-    g = fm_tanf(FM_PI * fc * INV_FS);
-    *a1 = 1.0f / (1.0f + g * (g + 2.0f));   /* k = 1 / Q = 2: no resonance */
-    *a2 = g * *a1;
-    *a3 = g * *a2;
-    *gain = c > 0.0f ? fm_powf(c, LPG_GAIN_EXP) : 0.0f;
+    *wf = law_lin(BAL_FUND, 11u, b);
+    *wo = law_lin(BAL_OVR, 11u, b);
+}
+
+static void coefs(float c, float *a, float *gain)
+{
+    float k = clampf(c, 0.0f, LPG_C_MAX) * (1.0f / LPG_C_MAX);
+    float g = fm_tanf(FM_PI * fm_minf(law_log(LPG_FC, LPG_N, k), 0.45f * COAST_FS) * INV_FS);
+    *a = g / (1.0f + g);
+    *gain = law_lin(LPG_GAIN, LPG_N, k);
 }
 
 void lpg_target(lpg_t *l, float c, uint32_t steps)
 {
-    float a1, a2, a3, gain, k = 1.0f / (float)(steps ? steps : 1u);
-    coefs(c, &a1, &a2, &a3, &gain);
-    l->d1 = (a1 - l->a1) * k;
-    l->d2 = (a2 - l->a2) * k;
-    l->d3 = (a3 - l->a3) * k;
+    float a, gain, k = 1.0f / (float)(steps ? steps : 1u);
+    coefs(c, &a, &gain);
+    l->da = (a - l->a) * k;
     l->dg = (gain - l->gain) * k;
     l->left = steps;
 }
 
 void lpg_reset(lpg_t *l, float c)
 {
-    l->ic1 = l->ic2 = 0.0f;
-    coefs(c, &l->a1, &l->a2, &l->a3, &l->gain);
-    l->d1 = l->d2 = l->d3 = l->dg = 0.0f;
+    l->s = 0.0f;
+    coefs(c, &l->a, &l->gain);
+    l->da = l->dg = 0.0f;
     l->left = 0;
 }
 
 void lpg_flush(lpg_t *l)
 {
-    l->ic1 = fm_flush(l->ic1);
-    l->ic2 = fm_flush(l->ic2);
+    l->s = fm_flush(l->s);
 }

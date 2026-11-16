@@ -2,17 +2,26 @@
  * Copyright (C) 2026 Roger Klaveness */
 /* Slope: what changes once a call (times, Track, the trigger and Cycle); the per-sample step is in slope.h */
 #include "slope.h"
+#include "law.h"
 
 #define T_TINY 1e-8f                  /* a stage at least this long (s): a Lock skew of 0 or 1 is a ramp */
 
 float slope_stage_time(float knob)
 {
-    return SLOPE_T_MIN * fm_exp2f(clampf(knob, 0.0f, 1.0f) * fm_log2f(SLOPE_T_MAX / SLOPE_T_MIN));
+    return law_log(SLOPE_T, 11u, knob);
+}
+
+float slope_curve(float resp)
+{
+    float r = clampf(resp, -1.0f, 1.0f);
+    return law_lin(SLOPE_B, 11u, r < 0.0f ? SLOPE_RESP_LIN * (1.0f + r) : SLOPE_RESP_LIN + (1.0f - SLOPE_RESP_LIN) * r);
 }
 
 static float resp_time(float resp)            /* Vari-Response's factor on the time */
 {
-    return resp > 0.0f ? fm_exp2f(resp * fm_log2f(SLOPE_EXPO_TIME)) : fm_exp2f(-resp * fm_log2f(SLOPE_LOG_TIME));
+    shape_t sh;
+    shape_set(&sh, slope_curve(resp));
+    return shape_time(&sh);
 }
 
 /* Cal: the offset on Time (V) that makes the calibration point's period one of C3 at 0 V */
@@ -35,19 +44,24 @@ float slope_cal_cents(float rise, float fall, float resp)
 
 void slope_control(slope_t *s, float rise, float fall, float resp, int track, float vtime)
 {
-    float tr, tf;
-    shape_set(&s->sh, clampf(resp, -1.0f, 1.0f) * SLOPE_CURVE);
+    float tr, tf, b = slope_curve(resp), lim;
+    shape_set(&s->sh, b);
     if (track == TRACK_LOCK) {
         float per = 1.0f / (C3_HZ * fm_exp2f(vtime + (float)slope_lock_interval(fall) * (1.0f / 12.0f)));
         tr = per * clampf(rise, 0.0f, 1.0f);
         tf = per - tr;
     } else {
-        float sc = resp_time(resp) * fm_exp2f(-(vtime + (track == TRACK_CAL ? cal_volts() : 0.0f)));
+        float sc = shape_time(&s->sh) * fm_exp2f(-(vtime + (track == TRACK_CAL ? cal_volts() : 0.0f)));
         tr = slope_stage_time(rise) * sc;
         tf = slope_stage_time(fall) * sc;
     }
     s->dpr = 1.0f / (fm_maxf(tr, T_TINY) * COAST_FS);
     s->dpf = 1.0f / (fm_maxf(tf, T_TINY) * COAST_FS);
+    /* at audio rate the curve rounds: |B| at most ln(the shorter stage's samples), so the rate changes by no more than
+     * about twice in a sample and the corners' band-limiting holds (the times keep the full curve's) */
+    lim = fm_logf(fm_maxf(fm_minf(tr, tf) * COAST_FS, 1.0f));
+    if (fm_fabsf(b) > lim)
+        shape_set(&s->sh, b > 0.0f ? lim : -lim);
 }
 
 void slope_sync(slope_t *s)

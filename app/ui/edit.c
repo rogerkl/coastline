@@ -69,6 +69,13 @@ static void pct_text(float v, int plus, char *t)
     text_cat(t, "%");
 }
 
+static float resp_factor(float b)               /* Vari-Response's factor on a stage's time (shape.h) */
+{
+    shape_t sh;
+    shape_set(&sh, b);
+    return shape_time(&sh);
+}
+
 static void knob_value(const voice_panel_t *p, const knob_t *k, char *t)
 {
     float v = k->idx >= 0 ? p->f[k->idx] : 0.0f;
@@ -93,7 +100,7 @@ static void knob_value(const voice_panel_t *p, const knob_t *k, char *t)
         if (p->track == TRACK_LOCK)              /* Lock: the rise's share of the period */
             pct_text(v, 0, t);
         else
-            time_text(slope_stage_time(v), t);
+            time_text(slope_stage_time(v) * resp_factor(slope_curve(p->f[VP_SLOPE_RESP])), t);
         break;
     case F_FALL:
         if (p->track == TRACK_LOCK) {            /* Lock: the interval */
@@ -103,7 +110,7 @@ static void knob_value(const voice_panel_t *p, const knob_t *k, char *t)
             fixed_text(roundi(slope_cal_cents(p->f[VP_RISE], v, p->f[VP_SLOPE_RESP])), 0, 1, t);
             text_cat(t, " C");
         } else {
-            time_text(slope_stage_time(v), t);
+            time_text(slope_stage_time(v) * resp_factor(slope_curve(p->f[VP_SLOPE_RESP])), t);
         }
         break;
     case F_RESP:
@@ -116,10 +123,10 @@ static void knob_value(const voice_panel_t *p, const knob_t *k, char *t)
         }
         break;
     case F_ONSET:
-        time_text(contour_onset_time(v), t);
+        time_text(contour_onset_time(v) * resp_factor(contour_curve(p->f[VP_CONTOUR_RESP])), t);
         break;
     case F_DECAY:
-        time_text(contour_decay_time(v), t);
+        time_text(contour_decay_time(v) * resp_factor(contour_curve(p->f[VP_CONTOUR_RESP])), t);
         break;
     case F_MODE:
         text_cat(t, MODE_NAME[mode_of(p)]);
@@ -328,7 +335,7 @@ static void draw_edit(void)
         shape_t sh;
         float tr, tf, share;
         int m = mode_of(p);
-        shape_set(&sh, p->f[VP_SLOPE_RESP] * SLOPE_CURVE);
+        shape_set(&sh, slope_curve(p->f[VP_SLOPE_RESP]));
         if (m == MODE_LOCK) {
             share = p->f[VP_RISE];
         } else {
@@ -346,7 +353,7 @@ static void draw_edit(void)
             knob_value(p, &KNOBS[PG_SLOPE][1], u);
             text_cat(t, u);
         } else {
-            float per = slope_stage_time(p->f[VP_RISE]) + slope_stage_time(p->f[VP_FALL]);
+            float per = (slope_stage_time(p->f[VP_RISE]) + slope_stage_time(p->f[VP_FALL])) * shape_time(&sh);
             text_cat(t, "  PERIOD ");
             time_text(per, u);
             text_cat(t, u);
@@ -356,9 +363,9 @@ static void draw_edit(void)
     }
     case PG_CONTOUR: {                           /* Onset, Decay to Sustain, a hold, the fall to 0 V */
         shape_t sh;
-        float sus = p->f[VP_SUSTAIN], pend;
+        float sus = fm_minf(contour_sustain(p->f[VP_SUSTAIN]) * (1.0f / SLOPE_V), 1.0f), pend;
         int32_t wo = 10 + roundi(60.0f * p->f[VP_ONSET]), wd = 20 + roundi(70.0f * p->f[VP_DECAY]), x;
-        shape_set(&sh, p->f[VP_CONTOUR_RESP] * CONTOUR_CURVE);
+        shape_set(&sh, contour_curve(p->f[VP_CONTOUR_RESP]));
         pend = 1.0f - shape_inv(&sh, sus);
         x = plot_stage(10, wo, &sh, 0.0f, 1.0f, 0, c);
         x = plot_stage(x, roundi((float)wd * pend), &sh, 0.0f, pend, 1, c);

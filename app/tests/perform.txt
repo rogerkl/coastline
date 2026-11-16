@@ -13,7 +13,7 @@ shot perform.png
 turn K1 10
 expect v0p14 450
 turn K2 -5
-expect v0p15 800
+expect v0p15 950
 turn K3 5
 expect v0p9 100
 turn K4 -10
