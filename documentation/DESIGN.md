@@ -337,6 +337,10 @@ Definitions (milestone 6):
   were the voice's own (its outputs, its lanes, its MIDI channel) become the new voice's, the others stay.
 - Saving works while playing: the sound pauses for the flash erase (decision 21). A project loads between two blocks;
   the panels glide to the new values and the lanes take their new steps from the next step.
+- **DEMO** is a project made on the instrument (or in the browser emulator), saved, backed up ("Save backup"), and
+  turned into data by `tools/demo_from_backup.py BACKUP --slot N` (app/proj/demo_data.h, named DEMO). It loads only if
+  it fits the current project format; else the coded demo, which is also the host scripts' fixture ("demo shipped"
+  gives a script the real one).
 - **USB**: fm1-base's backup and restore, all or nothing: every project slot, the presets and the unit settings
   (decision 22; `fm1-base/tools/fm1_backup.py --magic CSTL`).
 

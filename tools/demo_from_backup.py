@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (C) 2026 Roger Klaveness
+"""COASTLINE's DEMO project from a backup (DESIGN.md section 10): a project saved in a slot, on an FM-1 or in the
+browser emulator ("Save backup"), becomes the firmware's DEMO (the first start and PROJECT's DEMO entry).
+
+    python3 tools/demo_from_backup.py BACKUP.bak [--slot 1] [--name DEMO] [--out app/proj/demo_data.h]
+
+The backup (fm1-base tools/fm1_backup.py's format, magic CSTL) is checked whole; the slot's two objects (the project and
+its lanes: app.h OBJ_PROJ0 + 2 x (slot - 1), and the next) must carry this firmware's magics (proj/project.h PROJ_MAGIC,
+LANES_MAGIC); the project is renamed (--name), and both are written as C data. The firmware loads it only if it still
+makes sense (proj_ok, lanes_ok) and is the size its structs have now; else the coded demo (app.c demo_fixture). After a
+change of the project's format: save it again in the new firmware, back it up, and run this again."""
+import argparse
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+MAGIC = b"CSTL"                                 # app.h APP_BACKUP_MAGIC
+OBJ_PROJ0 = 5                                   # app.h: OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_PRESETS0, OBJ_PRESETS1, ..
+PROJ_MAGIC = 0x504A3033                         # proj/project.h "PJ03"
+LANES_MAGIC = 0x4C4E3031                        # "LN01"
+NAME_AT, NAME_LEN, VNAME_AT = 4, 12, 16         # proj_t: magic, name[12], vname[4][12]
+VMUTE_AT = 425                                  # proj_t.vmute (after the four panels, the tempo, the scale, character)
+NAMES = set(" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+/&.#'!?")
+
+
+def objects(data):
+    """the backup's objects, id -> payload (CRCs checked)"""
+    if len(data) < 20 or data[:4] != MAGIC:
+        raise SystemExit("not a COASTLINE backup (magic CSTL)")
+    version, count, flags, hcrc = struct.unpack_from("<HHII", data, 4)
+    if zlib.crc32(data[:12]) != hcrc:
+        raise SystemExit("the backup's head is damaged")
+    out, pos = {}, 16
+    for _ in range(count):
+        oid, n, crc = struct.unpack_from("<HHI", data, pos)
+        body = data[pos + 8:pos + 8 + n]
+        if len(body) != n or zlib.crc32(body) != crc:
+            raise SystemExit(f"object {oid} is damaged or cut short")
+        out[oid] = body
+        pos += 8 + n
+    if struct.unpack_from("<I", data, pos)[0] != zlib.crc32(data[:pos]):
+        raise SystemExit("the backup's CRC does not match")
+    return out
+
+
+def c_array(name, body):
+    rows = [", ".join(f"0x{b:02X}" for b in body[i:i + 16]) for i in range(0, len(body), 16)]
+    return (f"static const uint8_t {name}[{len(body)}u] = {{\n    " + ",\n    ".join(rows) + "};\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("backup")
+    ap.add_argument("--slot", type=int, default=1, help="the project's slot, 1..8")
+    ap.add_argument("--name", default="DEMO", help="its name as the DEMO (12 characters at most)")
+    ap.add_argument("--unmute", action="store_true", help="the voices' mutes (HOME) off in the DEMO")
+    ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "app" / "proj" / "demo_data.h"))
+    a = ap.parse_args()
+    objs = objects(Path(a.backup).read_bytes())
+    pid = OBJ_PROJ0 + 2 * (a.slot - 1)
+    proj, lanes = bytearray(objs.get(pid, b"")), objs.get(pid + 1, b"")
+    if not proj or not lanes:
+        raise SystemExit(f"slot {a.slot} holds no project in this backup")
+    if struct.unpack_from("<I", proj)[0] != PROJ_MAGIC or struct.unpack_from("<I", lanes)[0] != LANES_MAGIC:
+        raise SystemExit("the slot's project is another format than this firmware's (save it again, back it up again)")
+    name = a.name.upper()[:NAME_LEN].ljust(NAME_LEN)
+    if not set(name) <= NAMES:
+        raise SystemExit("the name may have only ' A-Z 0-9 -+/&.#'!?'")
+    was = proj[NAME_AT:NAME_AT + NAME_LEN].decode("ascii").rstrip()
+    proj[NAME_AT:NAME_AT + NAME_LEN] = name.encode("ascii")
+    if a.unmute:
+        proj[VMUTE_AT] = 0
+    voices = [proj[VNAME_AT + 12 * v:VNAME_AT + 12 * v + 12].decode("ascii").rstrip() or "-" for v in range(4)]
+    Path(a.out).write_text(
+        "/* SPDX-License-Identifier: MPL-2.0\n * Copyright (C) 2026 Roger Klaveness */\n"
+        f"/* The DEMO project (DESIGN.md section 10), made by tools/demo_from_backup.py from {Path(a.backup).name}, slot "
+        f"{a.slot}\n * (\"{was}\", named {name.rstrip()}; its voices {', '.join(voices)}): proj_t and lanes_store_t as they "
+        "were saved. app.c demo_project\n * takes them only if they are the size those structs have now and make sense; "
+        "else the coded demo. Do not edit:\n * run the tool again. */\n#pragma once\n#include <stdint.h>\n\n"
+        + c_array("DEMO_PROJ", proj) + "\n" + c_array("DEMO_LANES", lanes))
+    print(f"{a.out}: slot {a.slot} \"{was}\" as {name.rstrip()} ({len(proj)} + {len(lanes)} bytes); voices "
+          f"{', '.join(voices)}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

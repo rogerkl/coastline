@@ -7,6 +7,7 @@
 #include "test.h"
 #include "project.h"
 #include "scale.h"
+#include "demo_data.h"
 
 static proj_t p, q;
 static lanes_store_t ls;
@@ -138,6 +139,16 @@ int main(void)
     CHECK(ls.lane[3].role == ROLE_OSC && ls.lane[3].follow == 0 && ls.lane[3].mute == 1,
           "lane copy: the target keeps its role, FOLLOW and mute");
     CHECK(lanes_ok(&ls), "lanes make sense");
+    /* the DEMO (demo_data.h, from a backup): the structs' size now, sound, named DEMO */
+    CHECK(sizeof DEMO_PROJ == sizeof(proj_t) && sizeof DEMO_LANES == sizeof(lanes_store_t),
+          "the DEMO data fits the structs (%u %u, %u %u): else run tools/demo_from_backup.py again",
+          (unsigned)sizeof DEMO_PROJ, (unsigned)sizeof(proj_t), (unsigned)sizeof DEMO_LANES, (unsigned)sizeof(lanes_store_t));
+    if (sizeof DEMO_PROJ == sizeof(proj_t) && sizeof DEMO_LANES == sizeof(lanes_store_t)) {
+        memcpy(&q, DEMO_PROJ, sizeof q);
+        memcpy(&ls, DEMO_LANES, sizeof ls);
+        name_text(q.name, t);
+        CHECK(proj_ok(&q) && lanes_ok(&ls) && !strcmp(t, "DEMO"), "the DEMO makes sense: '%s'", t);
+    }
     CHECK(sizeof(proj_t) <= 3840u && sizeof(lanes_store_t) <= 3840u && sizeof(presets_store_t) <= 3840u,
           "store objects fit: %u %u %u", (unsigned)sizeof(proj_t), (unsigned)sizeof(lanes_store_t),
           (unsigned)sizeof(presets_store_t));

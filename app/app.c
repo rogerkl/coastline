@@ -19,6 +19,7 @@
 #include "patch/eval.h"
 #include "macro/macro.h"
 #include "proj/project.h"
+#include "proj/demo_data.h"
 #include "fx/fx.h"
 
 #define NVOICES 4u
@@ -59,9 +60,10 @@ static uint8_t unit_dirty;               /* the unit's settings changed since th
 static volatile uint8_t solo;            /* a voice soloed (1..4; 0 none): the others silent in the mix (ui/keys.c) */
 static int two_cores;                    /* the second core took the job at this start */
 
-/* DEMO, the first start: four voices that sound different (a bass; a Lock-tracked Slope an octave up, blended in
- * through Overtone (its B lane in OSC role, following A); a percussive AD; a high pluck), each A lane a short pattern in
- * eighths (8, 5, 7 and 3 steps: they drift against each other) */
+/* The coded demo: the host scripts' fixture (they know its values), and the DEMO when demo_data.h's no longer fits.
+ * Four voices that sound different (a bass; a Lock-tracked Slope an octave up, blended in through Overtone (its B lane
+ * in OSC role, following A); a percussive AD; a high pluck), each A lane a short pattern in eighths (8, 5, 7 and 3
+ * steps: they drift against each other) */
 static void voice_defaults(uint32_t v, voice_panel_t *p)
 {
     voice_panel_default(p);
@@ -98,7 +100,7 @@ static void voice_defaults(uint32_t v, voice_panel_t *p)
     }
 }
 
-static void demo_project(proj_t *p, lanes_store_t *l)
+static void demo_fixture(proj_t *p, lanes_store_t *l)
 {
     static const int8_t P0[8] = {-12, 0, -5, -2, -12, 3, -5, -7}, P1[5] = {7, 10, 12, 15, 10},
                         P2[7] = {12, 19, 15, 24, 17, 22, 14}, P3[3] = {24, 31, 27};
@@ -120,6 +122,32 @@ static void demo_project(proj_t *p, lanes_store_t *l)
         }
     }
     l->lane[3].role = ROLE_OSC;
+}
+
+#ifdef PLAT_HOST
+static int host_shipped_demo;            /* the scripts start from the fixture; "demo shipped" gives them the DEMO */
+#endif
+
+/* DEMO, the first start and PROJECT's DEMO entry: proj/demo_data.h (a project saved and backed up, made into data by
+ * tools/demo_from_backup.py), if it is the size the structs have now and makes sense; else the coded demo */
+static void demo_project(proj_t *p, lanes_store_t *l)
+{
+    uint32_t i;
+#ifdef PLAT_HOST
+    if (!host_shipped_demo) {
+        demo_fixture(p, l);
+        return;
+    }
+#endif
+    if (sizeof *p == sizeof DEMO_PROJ && sizeof *l == sizeof DEMO_LANES) {
+        for (i = 0; i < sizeof *p; i++)
+            ((uint8_t *)p)[i] = DEMO_PROJ[i];
+        for (i = 0; i < sizeof *l; i++)
+            ((uint8_t *)l)[i] = DEMO_LANES[i];
+        if (proj_ok(p) && lanes_ok(l))
+            return;
+    }
+    demo_fixture(p, l);
 }
 
 static void settings_defaults(void)

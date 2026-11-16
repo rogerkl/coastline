@@ -48,3 +48,6 @@ void app_say(const char *a, const char *b);   /* a short message on the screen a
 /* the host simulator's checks (host/plat_host.c "expect"): app.c app_expect lists them */
 #define APP_HOST_EXPECT
 int app_expect(const char *what, int *got);
+/* the app's own script commands (ui/expect.c): "demo shipped" (DEMO is proj/demo_data.h, not the scripts' fixture) */
+#define APP_HOST_CMD
+int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d);

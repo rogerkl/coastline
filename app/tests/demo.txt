@@ -1,0 +1,28 @@
+# COASTLINE, the shipped DEMO: ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/demo.txt app/build/host
+# The scripts start from the coded demo (their fixture); "demo shipped" (the app's command) makes DEMO the project in
+# proj/demo_data.h (tools/demo_from_backup.py), as the FM-1 and the emulator have it. Loaded from PROJECT's DEMO entry:
+# its name, its settings (not the fixture's: 1A at /4, LFO 1's assignable wave into voice 1's OVT CV, its sends; all
+# four voices unmuted, the tool's --unmute), and it plays.
+wait 300
+expect l0div 6
+demo shipped
+tap SAVE
+turn K1 9
+expect psel 9
+tap OCT+
+expect proj -1
+expect pch0 68
+expect pch1 69
+expect l0div 8
+expect m002as 89
+expect v0p20 1000
+expect vmute 0
+tap OCT-
+wait 2000
+peakreset
+wav demo.wav
+wait 6000
+wavstop
+expect peak_db_min -40
+shot demo.png

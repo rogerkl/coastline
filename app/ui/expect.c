@@ -98,6 +98,18 @@ static int macro_field(const char *w, int *got)
     return 0;
 }
 
+int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!strcmp(cmd, "demo") && !strcmp(a, "shipped")) {   /* DEMO from proj/demo_data.h from now on */
+        host_shipped_demo = 1;
+        return 1;
+    }
+    return 0;
+}
+
 int app_expect(const char *what, int *got)
 {
     int n = what[1] - '0';
