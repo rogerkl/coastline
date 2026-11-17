@@ -394,7 +394,7 @@ BENCH settings to the unit (section 10).
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
 | BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate) | CORES (1 or 2, from the next start: save first) |
 
-![GLO's CLOCK page following MIDI clock](img/screen-clock.png "CLOCK")
+![GLO's CLOCK page: playing at 120 BPM on the internal clock](img/screen-clock.png "CLOCK")
 
 On BENCH, **OCT+** runs **AUTO**: every quality with 1 to 4 voices, worst case on, then 4 voices with the FX, 2 seconds
 each (about 50 seconds).
