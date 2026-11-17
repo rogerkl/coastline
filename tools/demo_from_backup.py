@@ -12,7 +12,7 @@ project and scene 1's lanes: app.h OBJ_PROJ0 + 2 x (slot - 1), and the next; sce
 firmware upgrades as it loads; LANES_MAGIC); the project is renamed (--name), and they are written as C data (a scene
 absent, or with no step that plays, left out: the firmware's empty scene). The firmware loads it only if it is its
 format (or one proj_upgrade takes) and still makes sense (proj_ok, lanes_ok); else the coded demo (app.c
-demo_fixture). After a change of the project's format with no upgrade: save it again in the new firmware, back it up,
+demo_fixture). It starts on scene 1, whichever scene was playing when it was saved (app.c demo_project). After a change of the project's format with no upgrade: save it again in the new firmware, back it up,
 and run this again."""
 import argparse
 import struct

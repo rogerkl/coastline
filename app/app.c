@@ -144,7 +144,8 @@ static int host_shipped_demo;
 
 /* DEMO, the first start and PROJECT's DEMO entry: proj/demo_data.h (a project saved and backed up, made into data by
  * tools/demo_from_backup.py), if it is this format or one proj_upgrade takes, and makes sense; else the coded demo.
- * l[NSCENES]: scene 1's lanes, and the others' where the DEMO has them (DEMO_SCENE2..4), else empty */
+ * l[NSCENES]: scene 1's lanes, and the others' where the DEMO has them (DEMO_SCENE2..4), else empty. It starts on
+ * scene 1 (DESIGN.md section 10) */
 static void demo_project(proj_t *p, lanes_store_t *l)
 {
     uint32_t i, k;
@@ -170,6 +171,13 @@ static void demo_project(proj_t *p, lanes_store_t *l)
         for (k = 0; k < NSCENES && lanes_ok(&l[k]); k++)
             ;
         if (proj_upgrade(p, (int)sizeof DEMO_PROJ) && proj_ok(p) && k == NSCENES) {
+            if (p->scene) {                      /* it starts on scene 1, whichever was playing when it was saved: that
+                                                  * scene's locked targets back to their own values, then scene 1's */
+                macro_ctx_t c = {p->panel, &p->mx, p->fx, p->lfo.f};
+                scene_leave(&c, &p->lk[p->scene], p->own);
+                p->scene = 0;
+                scene_enter(&c, &p->lk[0], p->own);
+            }
             scenes_mutes(l, p->scene);
             return;
         }

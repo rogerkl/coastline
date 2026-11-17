@@ -301,7 +301,7 @@ decimals (`LF1.SIN +0.004`). Further out it moves by 0.01, as before. That is fo
 0.001 is ±5 mV, about ±6 cents. Turned fast, K4 still moves 3 or 8 times as far, so crossing the fine zone takes
 about 25 quick detents. Macros and scene locks on a cable move in the same steps.
 
-![PATCH: LFO 1's sine into 1V/OCT at +0.004, a slight vibrato](img/screen-patch-fine.png "PATCH")
+![PATCH: the DEMO's LFO 3 sine into 1V/OCT at +0.002, a slight vibrato](img/screen-patch-fine.png "PATCH")
 
 **The inputs with a knob.** On LIN FM, OVT CV, MULT CV and MATH CH2, the input's knob (on the EDIT pages: OSC's LIN
 FM, TIMBRE's OVT CV and MULT CV, UTIL's MATH CH2) scales everything that comes in, cables too, as on the 0-Coast.
@@ -410,7 +410,7 @@ those of a project saved before there were scenes.
 **SAVE held + white key 13–16** (on a HOME page) copies the playing scene, its lanes and its locks, into that scene: a
 quick way to make a variation.
 
-![Perform with the scenes at the top right, scene 2 asked for while 1 plays](img/screen-scenes.png "Scenes")
+![Perform with the scenes at the top right: the DEMO plays scene 1, scene 2 asked for](img/screen-scenes.png "Scenes")
 
 **Scene locks.** Each voice has one sound for every scene; a scene changes only what it locks. Anything a macro can
 learn can be locked: a knob on the EDIT pages (but MODE), on Perform, on FX or on the LFO page, or K4 on a cable in
@@ -433,7 +433,7 @@ PATCH.
 | K4 | Its value (a cable's in the steps K4 has in PATCH: 0.001 between −0.100 and +0.100) |
 | OCT− | Removes the lock (in the playing scene, the knob goes back to its own value) |
 
-![The SCENE sheet: scene 2's lock on voice 1's MULTIPLY](img/screen-scene-sheet.png "SCENE")
+![The SCENE sheet: the DEMO's scene 2, nine locks; the first two switch voice 1's CONTOUR GATE from its lane to LFO 2](img/screen-scene-sheet.png "SCENE")
 
 ## 9. GLO
 

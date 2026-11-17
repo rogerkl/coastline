@@ -380,7 +380,8 @@ Definitions (milestone 6):
 - **DEMO** is a project made on the instrument (or in the browser emulator), saved, backed up ("Save backup"), and
   turned into data by `tools/demo_from_backup.py BACKUP --slot N` (app/proj/demo_data.h, named DEMO). It loads only if
   it fits the current project format (or one the firmware upgrades); else the coded demo, which is also the host
-  scripts' fixture ("demo shipped" gives a script the real one).
+  scripts' fixture ("demo shipped" gives a script the real one). It starts on scene 1, whichever scene was playing
+  when it was saved (that scene's locked knobs at their own values); its SWITCH is as saved.
 - **Formats:** a project from before the matrix's mix rows (PJ03; presets VP02) is upgraded as it loads, the new rows
   empty (decision 31); one from before the scenes (PJ04, PJ03) loads with scene 1 playing, its lanes as they were,
   scenes 2–4 empty, SWITCH at the bar and no locks (decision 33): slots, presets, the DEMO and older backups. A slot is

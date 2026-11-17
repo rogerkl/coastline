@@ -148,43 +148,32 @@ turn K2 1
 wait 1500
 shot screen-lfoset.png
 turn K2 -1
-# the scenes: scene 1 copied into 2 (SAVE held + key 14), 2 asked for while 1 plays; then a lock on voice 1's
-# MULTIPLY in scene 2 (HOME + key 14 tapped, TIMBRE's K3) and its SCENE sheet (HOME + key 14 held)
+# the scenes, from the shipped DEMO (loaded from PROJECT's DEMO entry, OCT+ twice: the changes above unsaved): it plays
+# scene 1 (SWITCH at 1A END; its 1A 2 bars); scene 2 asked for (white key 14 on HOME): its box flashes until 1A ends.
+# Then scene 2's SCENE sheet (HOME + key 14 held): its nine locks, CONTOUR GATE from LFO 2 on BASS and LOCK OCTAVE
+demo shipped
+tap SAVE
+turn K1 20
+tap OCT+
+tap OCT+
+wait 2300
 tap HOME
 turn SELECT -9
-press SAVE
 key w13 down
 key w13 up
-release SAVE
-wait 300
-key w13 down
-key w13 up
-wait 610
+wait 2000
 shot screen-scenes.png
-wait 2000
-press HOME
-key w13 down
-key w13 up
-release HOME
-tap EDIT
-turn SELECT -1
-turn K3 15 45
-tap HOME
-wait 2000
+wait 2300
 press HOME
 key w13 down
 wait 600
 shot screen-scene-sheet.png
 key w13 up
 release HOME
-# a fine amount (decision 35): LFO 1's sine into voice 1's 1V/OCT at +0.004, a slight vibrato
+# a fine amount (decision 35): the DEMO's LFO 3 sine into BASS's 1V/OCT at +0.002, a slight vibrato
 tap LFO
 turn K1 -20
 turn K2 -2
 turn K2 1
-tap OCT-
-spin K3 87
-turn K4 -90 45
-turn K4 -96 45
 wait 600
 shot screen-patch-fine.png
