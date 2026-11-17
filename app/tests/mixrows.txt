@@ -14,15 +14,16 @@ turn K2 1
 spin K3 86
 expect m016as 86
 expect m016n 0
-expect m016aa 100
+expect m016aa 1000
 wait 50
 expect mix0p 1000
 turn K4 -50 45
-expect m016aa 50
+expect m016aa 500
 wait 50
 expect mix0p 1000
-turn K4 -75 45
-expect m016aa -25
+# (slowly: 40 detents to +0.10, 200 through +-0.100 a thousandth each, 15 to -0.25: decision 35)
+turn K4 -255 45
+expect m016aa -250
 wait 50
 expect mix0p -500
 turn K2 -1
@@ -41,9 +42,9 @@ tap OCT-
 expect m016as 0
 spin K3 87
 expect m016as 87
-expect m016aa 100
+expect m016aa 1000
 turn K4 -20
-expect m016aa 80
+expect m016aa 800
 tap GLO
 tap GLO
 tap GLO
@@ -79,7 +80,7 @@ turn K1 -1
 expect prow 15
 spin K3 38
 expect m015as 38
-expect m015aa 100
+expect m015aa 1000
 turn K2 -1
 turn K4 -80 45
 expect v0p17 0

@@ -146,8 +146,8 @@ static int sheet_turn(uint32_t enc, int32_t e)
     t = &s->t[sheet.sel < s->n ? sheet.sel : s->n - 1u];
     if (enc == EN_K2 || enc == EN_K3) {
         float *x = enc == EN_K2 ? &t->lo : &t->hi;
-        float step = t->kind == MT_CABLE ? 1.0f : is_global(t) ? 0.01f : knob_of(t->idx)->step;
-        *x = clampf(*x + (float)accel(e) * step, range_lo(t), range_hi(t));
+        float step = is_global(t) ? 0.01f : knob_of(t->idx)->step;
+        *x = clampf(t->kind == MT_CABLE ? pct_step(*x, accel(e)) : *x + (float)accel(e) * step, range_lo(t), range_hi(t));
     } else if (enc == EN_K4 && !is_global(t)) {   /* (an FX or LFO parameter has no voice) */
         t->voice = (uint8_t)clamp((int32_t)t->voice + e, 0, MV_ALL);
     }
@@ -190,7 +190,7 @@ static void home_turn(uint32_t enc, int32_t e)
 static void target_value(const mtarget_t *t, float x, char *out)
 {
     if (t->kind == MT_CABLE) {
-        fixed_text(roundi(x), 2, 1, out);
+        amt_text(roundi(x * 10.0f), out);
     } else if (is_global(t)) {
         fixed_text(roundi(x * 100.0f), 0, 0, out);
         text_cat(out, "%");

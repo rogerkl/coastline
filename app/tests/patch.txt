@@ -17,7 +17,7 @@ expect pslot 1
 turn K3 1
 expect m003as 1
 expect m003n 0
-expect m003aa 100
+expect m003aa 1000
 expect m003ao 1
 turn K3 2
 expect m003as 3
@@ -30,7 +30,7 @@ turn K3 7
 expect m003as 8
 # the amount; on N: OCT+ the normal back on, K4 the input's own knob (MULT CV 25 -> 20 %); the cable off and on
 turn K4 -10
-expect m003aa 90
+expect m003aa 900
 turn K2 -1
 tap OCT+
 expect m003n 1
@@ -99,3 +99,30 @@ tap OCT+
 expect octave 1
 tap OCT-
 expect octave 0
+# a fine amount (decision 35): LF1.SIN into 1V/OCT, a slight vibrato. Within +-0.100 K4 moves the amount by 0.001 a
+# detent (shown with three decimals), beyond by 0.01; slowly: 90 detents from +1.00 to +0.10, 96 more to +0.004
+tap LFO
+expect group 4
+turn ALGO -2
+expect voice 0
+turn K1 -3
+expect prow 0
+expect pslot 1
+spin K3 87
+expect m000as 87
+expect m000aa 1000
+turn K4 -90 45
+expect m000aa 100
+turn K4 -96 45
+expect m000aa 4
+shot patch-fine.png
+turn K4 -10 45
+expect m000aa -6
+turn K4 10 45
+expect m000aa 4
+turn K4 97 45
+expect m000aa 110
+turn K4 -1 45
+expect m000aa 100
+turn K4 -1 45
+expect m000aa 99

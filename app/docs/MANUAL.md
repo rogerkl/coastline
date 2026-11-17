@@ -230,7 +230,7 @@ directly.
 ## 7. The patch matrix: PATCH and CABLES
 
 Every input of every voice is a row with its **normal** (the 0-Coast's internal connection, switchable) and two
-**cables**, A and B: each a source and an amount from −1.00 to +1.00. So are the voice's place in the mix, its LEVEL,
+**cables**, A and B: each a source and an amount from −1.000 to +1.000. So are the voice's place in the mix, its LEVEL,
 PAN and SEND (below). A row is its normal (when on) plus its cables;
 the panel's knob for that input still scales the sum, as on the hardware. A cable in slot A turns the normal off, as
 plugging into a switching jack does (except 1V/OCT, where the lane's pitch stays and cables add to it); you can turn the
@@ -287,13 +287,21 @@ Press **LFO**: the selected voice's rows (the selected lane's voice; ALGORITHM m
 | K2 | The slot: N, A, B |
 | K3 | The slot's source (on LIN FM and BAL IN the audio sources come first: TRI, SQR, SLP, DYN of each voice) |
 | PRESETS | The source a group at a time (a voice's outputs, a voice's lanes, the clock and offset, MIDI) |
-| K4 | The amount. On N: the input's own knob on LIN FM, OVT CV, MULT CV, MATH CH2, LEVEL, PAN and SEND (below); on the other rows, the normal on or off |
+| K4 | The amount: 0.01 a detent, and 0.001 between −0.100 and +0.100 (below). On N: the input's own knob on LIN FM, OVT CV, MULT CV, MATH CH2, LEVEL, PAN and SEND (below); on the other rows, the normal on or off |
 | OCT− | Clears the slot |
 | OCT+ | Switches the slot's cable off and on (it keeps its source and amount); on N, the normal |
 | LFO again | CABLES |
 
 A small pulse marks the rows that take a gate (above 2 V; a negative amount from a positive source never fires them).
 An **@** marks a row whose cables close a loop through the voices.
+
+**Fine amounts.** Between −0.100 and +0.100, K4 moves the amount by 0.001 a detent, and the amount shows three
+decimals (`LF1.SIN +0.004`). Further out it moves by 0.01, as before. That is for small, exact amounts, above all on
+1V/OCT, where 1 V is an octave. **For a slight vibrato**, put an LFO (±5 V) on 1V/OCT at about +0.002 to +0.004: each
+0.001 is ±5 mV, about ±6 cents. Turned fast, K4 still moves 3 or 8 times as far, so crossing the fine zone takes
+about 25 quick detents. Macros and scene locks on a cable move in the same steps.
+
+![PATCH: LFO 1's sine into 1V/OCT at +0.004, a slight vibrato](img/screen-patch-fine.png "PATCH")
 
 **The inputs with a knob.** On LIN FM, OVT CV, MULT CV and MATH CH2, the input's knob (on the EDIT pages: OSC's LIN
 FM, TIMBRE's OVT CV and MULT CV, UTIL's MATH CH2) scales everything that comes in, cables too, as on the 0-Coast.
@@ -352,8 +360,7 @@ has no voice). The page lists the targets of the slot turned last; under each
 knob are its name (made from its targets: `BAL 1+2`, `MULT ALL`, `C3 DYN CV` for a cable, a `+` when there are other
 targets), REL or ABS, and where it is.
 
-- **REL** (the default): each detent moves every target by 1 % of its range (cable amounts by whole steps, one at
-  least). A target inside its range stays inside it; one outside walks in, never jumping. The knob shows the targets'
+- **REL** (the default): each detent moves every target by 1 % of its range (cable amounts by 0.001 at least). A target inside its range stays inside it; one outside walks in, never jumping. The knob shows the targets'
   mean place in their ranges.
 - **ABS**: the slot has a position from 0 to 100 %, and every target is set to MIN + position × (MAX − MIN); they jump
   to it on the first move.
@@ -423,7 +430,7 @@ PATCH.
 | Control | Does |
 | --- | --- |
 | K1 | The lock |
-| K4 | Its value |
+| K4 | Its value (a cable's in the steps K4 has in PATCH: 0.001 between −0.100 and +0.100) |
 | OCT− | Removes the lock (in the playing scene, the knob goes back to its own value) |
 
 ![The SCENE sheet: scene 2's lock on voice 1's MULTIPLY](img/screen-scene-sheet.png "SCENE")

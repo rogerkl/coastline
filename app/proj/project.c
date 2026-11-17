@@ -309,7 +309,7 @@ static int row_ok(const row_t *r)
     if (r->n > 1u)
         return 0;
     for (c = 0; c < 2u; c++)
-        if (r->c[c].src >= NSRC || r->c[c].amt < -100 || r->c[c].amt > 100 || r->c[c].on > 1u)
+        if (!cable_ok(&r->c[c]))
             return 0;
     return 1;
 }

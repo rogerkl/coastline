@@ -74,7 +74,7 @@ expect prow 3
 turn K2 1
 spin K3 87
 expect m003as 87
-expect m003aa 100
+expect m003aa 1000
 wav lfo-mult.wav
 wait 3000
 wavstop

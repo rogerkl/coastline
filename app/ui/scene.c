@@ -111,13 +111,14 @@ static int lks_turn(uint32_t enc, int32_t e)     /* the SCENE sheet's knobs, whi
     if (enc != EN_K4 || !s->n)
         return 1;
     l = &s->l[lks.sel < s->n ? lks.sel : s->n - 1u];
-    step = l->kind == MT_CABLE ? 1.0f : l->kind == MT_PARAM ? knob_of(l->idx)->step : 0.01f;
+    step = l->kind == MT_PARAM ? knob_of(l->idx)->step : 0.01f;
     if ((uint32_t)lks.scene == prj.scene) {      /* playing: the live value (the frame keeps the lock with it) */
-        slock_put(&c, l, slock_live(&c, l) + (float)accel(e) * step);
+        x = slock_live(&c, l);
+        slock_put(&c, l, l->kind == MT_CABLE ? pct_step(x, accel(e)) : x + (float)accel(e) * step);
         l->val = slock_live(&c, l);
-    } else {
-        x = l->val + (float)accel(e) * step;
-        l->val = clampf(l->kind == MT_CABLE ? (float)roundi(x) : x, lock_lo(l), lock_hi(l));
+    } else {                                     /* (a cable's: finer near 0, as K4 in PATCH) */
+        x = l->kind == MT_CABLE ? pct_step(l->val, accel(e)) : l->val + (float)accel(e) * step;
+        l->val = clampf(x, lock_lo(l), lock_hi(l));
     }
     set_dirty = 1;
     return 1;

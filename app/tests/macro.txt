@@ -98,9 +98,9 @@ turn K1 3
 turn K2 1
 turn K3 1
 expect m103as 1
-expect m103aa 100
+expect m103aa 1000
 turn K4 -50
-expect m103aa 50
+expect m103aa 500
 tap HOME
 expect learn 0
 expect page 1
@@ -111,9 +111,9 @@ expect q12t0i 3
 expect q12t0s 0
 expect q12t0l 100000
 expect q12t0h 50000
-# REL back towards MIN: whole percents, one at least a detent (1 % of 50 is half)
+# REL back towards MIN: 1 % of the range a detent (of 50: half a percent, the amount's thousandths: decision 35)
 turn K2 -10
-expect m103aa 60
+expect m103aa 550
 # a second tap ends a learn too
 press HOME
 key w2 down
@@ -166,4 +166,4 @@ expect q11t0l 200
 expect q12t0k 2
 expect q12t0h 50000
 expect q23t0h 950
-expect m103aa 60
+expect m103aa 550

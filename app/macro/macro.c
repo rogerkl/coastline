@@ -67,7 +67,7 @@ static float clampx(float x, float a, float b) { return x < a ? a : x > b ? b : 
 float mt_get(const macro_ctx_t *c, const mtarget_t *t, uint32_t v)
 {
     if (t->kind == MT_CABLE)
-        return (float)c->mx->r[v][t->idx].c[t->slot & 1u].amt;
+        return (float)cable_milli(&c->mx->r[v][t->idx].c[t->slot & 1u]) * 0.1f;   /* (in %, to a tenth) */
     if (t->kind == MT_FX)
         return c->fx[t->idx];
     if (t->kind == MT_LFO)
@@ -79,7 +79,7 @@ void mt_set(const macro_ctx_t *c, const mtarget_t *t, uint32_t v, float x)
 {
     x = clampx(x, lo_of(t), hi_of(t));
     if (t->kind == MT_CABLE)
-        c->mx->r[v][t->idx].c[t->slot & 1u].amt = (int8_t)(x < 0.0f ? x - 0.5f : x + 0.5f);
+        cable_set_milli(&c->mx->r[v][t->idx].c[t->slot & 1u], (int32_t)(x < 0.0f ? x * 10.0f - 0.5f : x * 10.0f + 0.5f));
     else if (t->kind == MT_FX)
         c->fx[t->idx] = x;
     else if (t->kind == MT_LFO)
@@ -108,9 +108,9 @@ void macro_turn(mslot_t *s, const macro_ctx_t *c, int32_t d)
                 mt_set(c, t, v, t->lo + s->pos * (t->hi - t->lo));
             } else {                            /* REL: by the range's share; inside, stay in it; outside, walk in */
                 float cur = mt_get(c, t, v), dx = step * (t->hi - t->lo), x;
-                if (t->kind == MT_CABLE && dx != 0.0f) {   /* amounts are whole percents: whole steps, one at least */
-                    int32_t n = (int32_t)(dx < 0.0f ? dx - 0.5f : dx + 0.5f);
-                    dx = n ? (float)n : dx < 0.0f ? -1.0f : 1.0f;
+                if (t->kind == MT_CABLE && dx != 0.0f) {   /* amounts are in tenths of a %: whole tenths, one at least */
+                    int32_t n = (int32_t)(dx < 0.0f ? dx * 10.0f - 0.5f : dx * 10.0f + 0.5f);
+                    dx = n ? (float)n * 0.1f : dx < 0.0f ? -0.1f : 0.1f;
                 }
                 x = cur + dx;
                 if (cur >= a && cur <= b)

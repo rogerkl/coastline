@@ -92,16 +92,40 @@ int main(void)
     CHECK(mx.r[2][D_DYN].c[0].amt == 25, "a cable faded in: %d", mx.r[2][D_DYN].c[0].amt);
     macro_label(&s, t);
     CHECK(!strcmp(t, "C3 DYN CV"), "label %s", t);
-    /* REL on a narrow range (100 -> 50: half a percent a detent): whole steps both ways, never stuck */
+    /* REL on a narrow range (100 -> 50: half a percent a detent, the amount's thousandths: decision 35) */
     memset(&s, 0, sizeof s);
     macro_learn(&s, MT_CABLE, 2, D_DYN, 0, 100.0f, 50.0f);
     mx.r[2][D_DYN].c[0].amt = 60;
     for (i = 0; i < 10; i++)
         macro_turn(&s, &C, 1);
-    CHECK(mx.r[2][D_DYN].c[0].amt == 50, "REL cable towards MAX: %d", mx.r[2][D_DYN].c[0].amt);
+    CHECK(cable_milli(&mx.r[2][D_DYN].c[0]) == 550, "REL cable towards MAX: %d", (int)cable_milli(&mx.r[2][D_DYN].c[0]));
     for (i = 0; i < 10; i++)
+        macro_turn(&s, &C, 1);
+    CHECK(cable_milli(&mx.r[2][D_DYN].c[0]) == 500, "REL cable at MAX: %d", (int)cable_milli(&mx.r[2][D_DYN].c[0]));
+    for (i = 0; i < 20; i++)
         macro_turn(&s, &C, -1);
-    CHECK(mx.r[2][D_DYN].c[0].amt == 60, "REL cable back: %d", mx.r[2][D_DYN].c[0].amt);
+    CHECK(cable_milli(&mx.r[2][D_DYN].c[0]) == 600, "REL cable back: %d", (int)cable_milli(&mx.r[2][D_DYN].c[0]));
+    /* narrower (100 -> 99: a hundredth of a percent a detent): a thousandth a detent at least, both ways, never stuck */
+    memset(&s, 0, sizeof s);
+    macro_learn(&s, MT_CABLE, 2, D_DYN, 0, 100.0f, 99.0f);
+    mx.r[2][D_DYN].c[0].amt = 100;
+    for (i = 0; i < 3; i++)
+        macro_turn(&s, &C, 1);
+    CHECK(cable_milli(&mx.r[2][D_DYN].c[0]) == 997, "REL cable, a thousandth a detent: %d",
+          (int)cable_milli(&mx.r[2][D_DYN].c[0]));
+    for (i = 0; i < 20; i++)
+        macro_turn(&s, &C, 1);
+    CHECK(cable_milli(&mx.r[2][D_DYN].c[0]) == 990, "REL cable, at MAX: %d", (int)cable_milli(&mx.r[2][D_DYN].c[0]));
+    for (i = 0; i < 4; i++)
+        macro_turn(&s, &C, -1);
+    CHECK(cable_milli(&mx.r[2][D_DYN].c[0]) == 994, "REL cable, back: %d", (int)cable_milli(&mx.r[2][D_DYN].c[0]));
+    /* ABS to a fraction of a percent: 0 -> 1 % at a quarter, 0.25 %: +0.003 (rounded to the thousandth) */
+    memset(&s, 0, sizeof s);
+    macro_learn(&s, MT_CABLE, 2, D_DYN, 0, 0.0f, 1.0f);
+    s.mode = MM_ABS;
+    macro_turn(&s, &C, 25);
+    CHECK(cable_milli(&mx.r[2][D_DYN].c[0]) == 3, "ABS, a fine amount: %d", (int)cable_milli(&mx.r[2][D_DYN].c[0]));
+    CHECK(fabsf(mt_get(&C, &s.t[0], 2) - 0.3f) < 1e-5f, "read back in %%: %.3f", (double)mt_get(&C, &s.t[0], 2));
 
     /* an FX parameter: the plate's DECAY 0.6 -> 0.9, ABS; the label */
     memset(&s, 0, sizeof s);

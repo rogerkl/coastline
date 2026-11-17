@@ -128,7 +128,7 @@ static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+:
         if (b == B_OCTDN) {
             if (c && c->src != SRC_NONE) {
                 c->src = SRC_NONE;
-                c->amt = 0;
+                cable_set_milli(c, 0);
                 c->on = 0;
                 set_dirty = 1;
             } else if (pt.from_edit) {
@@ -165,7 +165,7 @@ static void patch_turn(uint32_t enc, int32_t e)
         } else if (enc == EN_K4 && pt.csel < n) {
             uint16_t c = list[pt.csel];
             cable_t *cb = &prj.mx.r[c >> 8][(c >> 1) & 0x7Fu].c[c & 1u];
-            cb->amt = (int8_t)clamp(cb->amt + accel(e), -100, 100);
+            cable_set_milli(cb, amt_step(cable_milli(cb), accel(e)));
             set_dirty = 1;
         }
         return;
@@ -192,7 +192,7 @@ static void patch_turn(uint32_t enc, int32_t e)
             matrix_set_src(&prj.mx, set.voice, pt.row, pt.slot - 1,
                            enc == EN_K3 ? src_pick(c->src, e, audio) : src_group_jump(c->src, e, audio));
             if (c->src == SRC_NONE) {
-                c->amt = 0;
+                cable_set_milli(c, 0);
                 c->on = 0;
             } else if (was == SRC_NONE && row_shut(set.voice, pt.row)) {   /* patched into a closed input */
                 char t[24];
@@ -214,9 +214,10 @@ static void patch_turn(uint32_t enc, int32_t e)
                 if (dst_normal(pt.row) && pt.row != D_VOCT)
                     r->n = e > 0;                /* the normal on or off (1V/OCT's stays on) */
             } else if (c->src != SRC_NONE) {
-                float before = (float)c->amt;
-                c->amt = (int8_t)clamp(c->amt + accel(e), -100, 100);
-                learn_cable(set.voice, pt.row, pt.slot - 1, before, (float)c->amt);   /* (a macro learning takes it) */
+                float before = (float)cable_milli(c) * 0.1f;   /* (in %, as the macros and locks have it) */
+                cable_set_milli(c, amt_step(cable_milli(c), accel(e)));   /* (finer near 0: decision 35) */
+                learn_cable(set.voice, pt.row, pt.slot - 1, before, (float)cable_milli(c) * 0.1f);   /* (a macro or
+                                                                                               * lock learning takes it) */
             }
             break;
         default:
@@ -227,7 +228,7 @@ static void patch_turn(uint32_t enc, int32_t e)
 }
 
 /* ------------------------------------------------------------------- draw --- */
-static void cable_text(const cable_t *c, char *t, int with_amt)   /* "2.SLP +0.62" */
+static void cable_text(const cable_t *c, char *t, int with_amt)   /* "2.SLP +0.62", "LF1.SIN +0.004" */
 {
     char u[12];
     src_name(c->src, t);
@@ -238,7 +239,7 @@ static void cable_text(const cable_t *c, char *t, int with_amt)   /* "2.SLP +0.6
     }
     if (with_amt) {
         text_cat(t, " ");
-        fixed_text(c->amt, 2, 1, u);
+        amt_text(cable_milli(c), u);
         text_cat(t, u);
     }
 }

@@ -185,6 +185,37 @@ void matrix_init(matrix_t *m)
             m->r[v][d].n = (uint8_t)DNORMAL[d];
 }
 
+/* the stored format: a cable 3 bytes, a row 7, on every compiler (the device's too) */
+typedef char cable_size_check[sizeof(cable_t) == 3u && sizeof(row_t) == 7u ? 1 : -1];
+
+int32_t cable_milli(const cable_t *c) { return (int32_t)c->amt * 10 + (int32_t)c->fine; }
+
+void cable_set_milli(cable_t *c, int32_t m)
+{
+    m = m < -1000 ? -1000 : m > 1000 ? 1000 : m;
+    c->amt = (int8_t)(m / 10);                  /* (both toward 0: fine has amt's sign) */
+    c->fine = (int8_t)(m % 10);
+}
+
+float cable_gain(const cable_t *c) { return (float)cable_milli(c) * 0.001f; }
+
+int cable_ok(const cable_t *c)
+{
+    int32_t m = cable_milli(c);
+    return c->src < NSRC && c->amt >= -100 && c->amt <= 100 && c->fine >= -9 && c->fine <= 9 && m >= -1000 && m <= 1000;
+}
+
+static int32_t floor10(int32_t m) { return m >= 0 ? m / 10 * 10 : -((-m + 9) / 10 * 10); }
+
+int32_t amt_step(int32_t m, int32_t d)
+{
+    for (; d > 0 && m < 1000; d--)              /* up: fine from -0.100 to +0.099, else to the next hundredth */
+        m = m < -AMT_FINE || m >= AMT_FINE ? floor10(m) + 10 : m + 1;
+    for (; d < 0 && m > -1000; d++)             /* down: the mirror */
+        m = m > AMT_FINE || m <= -AMT_FINE ? -floor10(-m) - 10 : m - 1;
+    return m < -1000 ? -1000 : m > 1000 ? 1000 : m;
+}
+
 int matrix_ok(const matrix_t *m)
 {
     uint32_t v, d, s;
@@ -194,7 +225,7 @@ int matrix_ok(const matrix_t *m)
                 return 0;
             for (s = 0; s < 2u; s++) {
                 const cable_t *c = &m->r[v][d].c[s];
-                if (c->src >= NSRC || c->amt < -100 || c->amt > 100 || c->on > 1u)
+                if (!cable_ok(c))
                     return 0;
             }
         }
@@ -206,7 +237,7 @@ void matrix_set_src(matrix_t *m, int v, int d, int slot, uint32_t src)
     row_t *r = &m->r[v][d];
     cable_t *c = &r->c[slot & 1];
     if (c->src == SRC_NONE && src != SRC_NONE) {
-        c->amt = 100;
+        cable_set_milli(c, 1000);
         c->on = 1;
         if (slot == 0 && d != D_VOCT && DNORMAL[d])
             r->n = 0;                           /* a switching jack: the cable replaces the normal */

@@ -25,7 +25,7 @@ shot cables.png
 turn K1 1
 expect csel 1
 turn K4 -20
-expect m211ba 80
+expect m211ba 800
 tap OCT+
 expect m211bo 0
 shot cables-off.png

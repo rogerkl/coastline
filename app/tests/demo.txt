@@ -25,14 +25,14 @@ expect s4l7len 16
 expect v0mode 3
 expect m009n 0
 expect m009as 3
-expect m009aa 100
+expect m009aa 1000
 expect v0p20 500
 expect m116as 98
-expect m116aa 65
+expect m116aa 650
 expect m217as 95
-expect m217aa 50
+expect m217aa 500
 expect m317as 95
-expect m317aa -50
+expect m317aa -500
 expect vmute 0
 tap OCT-
 wait 2000

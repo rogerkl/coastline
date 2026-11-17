@@ -74,7 +74,7 @@ float row_cables(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, u
     uint32_t k;
     for (k = 0; k < 2u; k++)
         if (r->c[k].on && r->c[k].src != SRC_NONE)
-            s += (float)r->c[k].amt * 0.01f * src_at(c, r->c[k].src, off);
+            s += cable_gain(&r->c[k]) * src_at(c, r->c[k].src, off);
     return s;
 }
 
@@ -117,7 +117,7 @@ int eval_audio(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, flo
         int sv;
         if (!cb->on || cb->src == SRC_NONE)
             continue;
-        a = (float)cb->amt * 0.01f;
+        a = cable_gain(cb);
         sv = src_voice(cb->src);
         if (!any)
             for (i = 0; i < n; i++)

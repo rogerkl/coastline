@@ -72,6 +72,17 @@ static void fixed_text(int32_t v, int dec, int plus, char *b)
 
 static int32_t roundi(float x) { return (int32_t)fm_floorf(x + 0.5f); }
 
+static void amt_text(int32_t m, char *b)         /* a cable's amount (thousandths): "+0.62", "+0.045" (decision 35) */
+{
+    if (m % 10)
+        fixed_text(m, 3, 1, b);
+    else
+        fixed_text(m / 10, 2, 1, b);
+}
+
+/* an amount in % (a macro's or lock's, to a tenth) turned d detents as K4 turns a cable's (finer near 0: amt_step) */
+static float pct_step(float x, int32_t d) { return (float)amt_step(roundi(x * 10.0f), d) * 0.1f; }
+
 static void time_text(float s, char *t)  /* 0.20MS, 12.3MS, 456MS, 1.23S, 12.3S */
 {
     t[0] = 0;

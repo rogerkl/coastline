@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* The patch matrix (DESIGN.md section 7): every input of every voice is a row with its normal (switchable) and two
- * cables, each a source and an amount (-1..+1) that can be switched off; so are the voice's LEVEL, PAN and SEND in the
+ * cables, each a source and an amount (-1.000..+1.000) that can be switched off; so are the voice's LEVEL, PAN and SEND in the
  * mix (decision 31). This is the data and what the pages need to
  * know about it (names, the source picker's order, loops); eval.h turns it into the voices' inputs. */
 #pragma once
@@ -33,10 +33,13 @@ enum { MO_NT, MO_VEL, MO_MW, MO_AT, NMO };
 #define NSRC (SRC_OFS + 1u + MX_LFOS * NLFO_W)
 #define OFFSET_V 8.0f                           /* OFS: one unit sweeps a knob's range */
 
+/* a cable's amount, -1.000..+1.000 (decision 35): amt its hundredths, fine its thousandths (-9..+9, amt's sign). fine
+ * sits in the byte that held only on, at 0 in a project or preset saved before: they read as they were */
 typedef struct {
     uint8_t src;                                /* SRC_*, SRC_NONE: an empty slot */
-    int8_t amt;                                 /* -100..+100 % */
-    uint8_t on;                                 /* switched on (an off cable keeps its source and amount) */
+    int8_t amt;                                 /* -100..+100 hundredths */
+    uint8_t on : 1;                             /* switched on (an off cable keeps its source and amount) */
+    int8_t fine : 7;                            /* -9..+9 thousandths */
 } cable_t;
 typedef struct {
     cable_t c[2];                               /* slots A and B */
@@ -60,6 +63,15 @@ void src_lfo_shapes(const uint8_t *shapes);     /* the LFOs' assignable waves (l
  * outputs, a voice's lanes, the clock and offset, MIDI, the LFOs) */
 uint32_t src_pick(uint32_t src, int e, int audio_row);
 uint32_t src_group_jump(uint32_t src, int e, int audio_row);
+
+/* the amount in thousandths, -1000..+1000; set (clamped), as a gain (-1..+1); a cable as loaded makes sense */
+int32_t cable_milli(const cable_t *c);
+void cable_set_milli(cable_t *c, int32_t m);
+float cable_gain(const cable_t *c);
+int cable_ok(const cable_t *c);
+/* m (thousandths) turned d detents: by 0.001 within +-0.100 (AMT_FINE), beyond by 0.01 (to the next hundredth) */
+#define AMT_FINE 100
+int32_t amt_step(int32_t m, int32_t d);
 
 void matrix_init(matrix_t *m);                  /* the normals on, no cables */
 int matrix_ok(const matrix_t *m);               /* (a loaded one makes sense) */

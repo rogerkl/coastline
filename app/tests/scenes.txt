@@ -312,3 +312,38 @@ key w12 up
 wait 20
 expect scene 1
 expect v0p5 350
+# a cable's lock (decision 35: the amount's thousandths): OFS into voice 1's 1V/OCT at +0.10, LOCK learn in scene 1
+# (playing) turned to +0.050 (5 %); in the SCENE sheet K4 moves it as K4 in PATCH, 0.001 a detent near 0
+tap LFO
+expect group 4
+turn K2 1
+spin K3 86
+expect m000as 86
+turn K4 -90 45
+expect m000aa 100
+tap HOME
+press HOME
+key w12 down
+key w12 up
+release HOME
+wait 20
+expect lock 1
+tap LFO
+turn K4 -50 45
+expect m000aa 50
+expect lk1n 1
+expect lk1i0k 2
+expect lk1i0x 5000
+tap HOME
+expect lock 0
+press HOME
+key w12 down
+wait 500
+expect lkheld 1
+turn K4 -10 45
+wait 20
+expect lk1i0x 4000
+expect m000aa 40
+shot scene-sheet-cable.png
+key w12 up
+release HOME

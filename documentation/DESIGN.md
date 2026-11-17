@@ -183,8 +183,10 @@ Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DY
   (+8 V: one unit sweeps a knob's range). On screen `1.SLP`, `2B.CV`, `4A.GT`, `M1.VEL`, `CLK`, `OFS` (the fonts have
   no middle dot). Since decision 29, 98: and the four LFOs' SIN, SQR and assignable wave (`LF1.SIN`, `LF1.SQR`,
   `LF1.TRI` by its shape), ±5 V or 0–5 V, read every 32 samples on control rows and every sample on audio rows.
-- A row is its normal (when on) plus its cables, each amount (−1…+1) × the source in volts; the panel's knob for that
-  input scales the sum. A cable can be switched off and keeps its source and amount (section 12, decision 15).
+- A row is its normal (when on) plus its cables, each amount (−1.000…+1.000) × the source in volts; the panel's knob
+  for that input scales the sum. A cable can be switched off and keeps its source and amount (section 12, decision 15).
+  The amount is in thousandths: within ±0.100 K4 moves it by 0.001 a detent (shown with three decimals), beyond by
+  0.01 to the next hundredth (decision 35).
 - Every cable from a voice's output is one block late (5.8 ms), whatever the patch (decision 13). Lanes, the clock,
   MIDI and the offset are on time. Control rows are read at each lane or clock change and every 32 samples; the audio
   rows (LIN FM, BALANCE IN) a sample each.
@@ -242,8 +244,8 @@ Matrix amounts (attenuverters) are valid macro targets, so a knob can "fade in a
   page shows the learning slot; HOME returns to its Macro page and ends the learn.
 - ABS: the slot keeps a position 0–1; turning moves it and sets each target to MIN + position × (MAX − MIN): they jump on
   the first move. REL, the default: each detent adds 1 % of each target's range (MAX − MIN, so MIN > MAX turns it the
-  other way); a target inside its range stays in it, one outside walks in without a jump. A cable's amount is a whole
-  percent, so it moves by whole steps, one at least a detent. Knobs accelerate as elsewhere. Switching a slot from REL
+  other way); a target inside its range stays in it, one outside walks in without a jump. A cable's amount is in
+  thousandths (decision 35), so it moves by whole thousandths, one at least a detent. Knobs accelerate as elsewhere. Switching a slot from REL
   to ABS starts its position at the targets' mean place in their ranges.
 - ALL applies a target to the same parameter (or row and slot) on every voice.
 - Labels and page names are automatic in v1 ("BAL 1+2", "MULT ALL", "C3 DYN CV" for a cable, PATCH's row names; "MACRO 1"…"MACRO 8";
@@ -440,6 +442,7 @@ Decided Nov 15, 2026. Do not reopen them.
 32. **A voice preset loads with its patch rows** (PATCH on when the unit starts): a preset is the whole voice, and loading half of it was the surprise. K4 turns PATCH off for the panel and name only (the voice keeps its cables) until it is turned on again or the unit restarts; the choice isn't saved.
 33. **Scenes**: four a project, each its own eight lanes, on white keys 13–16 of the HOME pages (free there: 1–8 mute the lanes, 9–12 the voices). Stopped, a key switches at once; playing, the scene is asked for and starts as the project's **SWITCH** says (GLO CLOCK, K3): at the next **BAR** (the default; every lane from FIRST), at each lane's next **STEP** (where it is), or when lane **1A ENDs** its cycle (every lane from FIRST). The pages edit the playing scene; SAVE held + white 13–16 copies it into another. **Mutes carry over**: a lane mute is that lane's in every scene. Saved: the store's projects become a pool (five objects a slot), projects PJ05 (the older ones load with scenes 2–4 empty), backups version 2 (`tools/backup_upgrade.py` for older ones). This replaces section 8's earlier idea of two voice snapshots with a morph.
 34. **Scene locks**, not whole voice snapshots: each voice has one sound for every scene, and a scene locks only the parameters chosen (up to 16; anything a macro can learn), learned as a macro is (HOME + white 13–16 tapped; held, the SCENE sheet: K1 the lock, K4 its value, OCT− removes it). Turning a locked knob changes the scene's value, any other the project's; a switch puts the old scene's own values back and applies the new one's. One project save keeps it all.
+35. **Fine cable amounts**: a cable's amount has thousandths (−1.000…+1.000), so small amounts are exact: an LFO (±5 V) into 1V/OCT moves ±6 cents a thousandth, a slight vibrato, where a hundredth was ±60 cents. K4 moves it by 0.001 a detent within ±0.100 and by 0.01 beyond (to the next hundredth); no extra control. Shown with three decimals when it has thousandths (`+0.004`), two when not (`+0.62`). Macros and scene locks keep a cable's amount in % (to a tenth) and move it the same way. The thousandths sit in the cable's byte that held only its on/off, so projects and presets keep their formats and load as they were.
 
 ## 13. Firmwares worth studying for flow
 

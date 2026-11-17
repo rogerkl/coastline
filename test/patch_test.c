@@ -145,6 +145,57 @@ int main(void)
     eval_inputs(&m, 1, &lb, &c, 0, &in);
     CHECK(in.gate < GATE_ON, "OFS at -100 %% into CONTOUR GATE: %.1f V, below the threshold", (double)in.gate);
 
+    /* the amount's thousandths (decision 35): in the byte that held only on, so what was saved before reads the same */
+    {
+        cable_t k;
+        uint8_t raw[3] = {(uint8_t)SRC_OFS, (uint8_t)(int8_t)-37, 1u};
+        int32_t x, y;
+        CHECK(sizeof(cable_t) == 3u && sizeof(row_t) == 7u, "a cable 3 bytes, a row 7 (the formats unchanged)");
+        memcpy(&k, raw, 3);
+        CHECK(k.src == SRC_OFS && k.on == 1u && k.fine == 0 && cable_milli(&k) == -370 && cable_ok(&k),
+              "a cable saved before: on, -0.37, no thousandths");
+        raw[2] = 0u;
+        memcpy(&k, raw, 3);
+        CHECK(k.on == 0u && cable_milli(&k) == -370, "off");
+        cable_set_milli(&k, -45);
+        CHECK(k.amt == -4 && k.fine == -5 && k.on == 0u && cable_milli(&k) == -45 && cable_ok(&k), "-0.045: -4, -5");
+        cable_set_milli(&k, 1007);
+        CHECK(cable_milli(&k) == 1000 && k.fine == 0, "clamped at +1.000");
+        k.on = 1u;
+        k.fine = 3;
+        CHECK(!cable_ok(&k), "+1.003 refused");
+        k.amt = 50;
+        k.fine = -9;
+        CHECK(cable_ok(&k) && cable_milli(&k) == 491, "a thousandths' byte of either sign reads (+0.491)");
+        CHECK(amt_step(0, 1) == 1 && amt_step(0, 8) == 8 && amt_step(95, 8) == 130 && amt_step(99, 1) == 100 &&
+              amt_step(100, 1) == 110 && amt_step(105, 1) == 110 && amt_step(110, -1) == 100 && amt_step(100, -1) == 99 &&
+              amt_step(105, -1) == 100, "K4 up and down: by 0.001 within +-0.100, by 0.01 beyond, to the hundredth");
+        CHECK(amt_step(0, -1) == -1 && amt_step(-99, -1) == -100 && amt_step(-100, -1) == -110 &&
+              amt_step(-105, 1) == -100 && amt_step(-105, -1) == -110 && amt_step(-100, 1) == -99,
+              "the same below 0");
+        CHECK(amt_step(990, 8) == 1000 && amt_step(-995, -3) == -1000, "stops at +-1.000");
+        x = 0;
+        for (y = 0; y < 150; y++)
+            x = amt_step(x, 1);
+        for (y = 0; y < 150; y++)
+            x = amt_step(x, -1);
+        CHECK(x == 0, "150 detents up (+0.600) and down: back at 0 (%d)", (int)x);
+        /* a slight vibrato: +0.004 x OFS (8 V) into 1V/OCT: 32 mV, 38 cents; 1 % would have been 80 mV */
+        matrix_init(&m);
+        matrix_set_src(&m, 0, D_VOCT, 0, SRC_OFS);
+        cable_set_milli(&m.r[0][D_VOCT].c[0], 4);
+        CHECK(matrix_ok(&m), "a fine amount makes sense");
+        CHECK(fabs((double)row_cables(&m, 0, D_VOCT, &c, 0) - 0.032) < 1e-6, "+0.004 x 8 V: %.4f V",
+              (double)row_cables(&m, 0, D_VOCT, &c, 0));
+        m.r[0][D_VOCT].c[0].fine = 10;
+        CHECK(!matrix_ok(&m), "ten thousandths refused");
+        matrix_init(&m);
+        matrix_set_src(&m, 1, D_MULT, 0, SRC_V(0, VO_SLP));
+        m.r[1][D_MULT].c[0].amt = 50;
+        matrix_set_src(&m, 1, D_MULT, 1, SRC_OFS);
+        m.r[1][D_MULT].c[1].amt = -10;
+    }
+
     /* lanes: the gate from the change list, a key over it, the wrap pulse; the clock; MIDI */
     {
         lane_change_t ch[2];

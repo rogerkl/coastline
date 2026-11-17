@@ -27,7 +27,7 @@ typedef struct {
     uint8_t voice;                              /* 0..3, MV_ALL */
     uint8_t idx;                                /* MT_PARAM: VP_*; MT_CABLE: the row (D_*); MT_FX: FXP_*; MT_LFO: LFP_* */
     uint8_t slot;                               /* MT_CABLE: 0 A, 1 B */
-    float lo, hi;                               /* MIN and MAX: the parameter's own units; a cable's amount -100..100 */
+    float lo, hi;                               /* MIN and MAX: the parameter's own units; a cable's amount in %, -100..100 to a tenth */
 } mtarget_t;
 typedef struct {
     mtarget_t t[NMTARGETS];

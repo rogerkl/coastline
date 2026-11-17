@@ -53,8 +53,8 @@ static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *
     return 0;
 }
 
-/* mVDDx: voice V's row DD (two digits, patch/matrix.h D_*): n its normal; as / aa / ao slot A's source, amount, on;
- * bs / ba / bo slot B's */
+/* mVDDx: voice V's row DD (two digits, patch/matrix.h D_*): n its normal; as / aa / ao slot A's source, amount (in
+ * thousandths: 1000 is +1.00), on; bs / ba / bo slot B's */
 static int matrix_field(const char *w, int *got)
 {
     int v = w[1] - '0', d = (w[2] - '0') * 10 + (w[3] - '0');
@@ -68,7 +68,7 @@ static int matrix_field(const char *w, int *got)
     }
     if ((w[4] == 'a' || w[4] == 'b') && w[5] && !w[6]) {
         const cable_t *c = &r->c[w[4] == 'b'];
-        *got = w[5] == 's' ? c->src : w[5] == 'a' ? c->amt : c->on;
+        *got = w[5] == 's' ? c->src : w[5] == 'a' ? (int)cable_milli(c) : c->on;
         return 1;
     }
     return 0;

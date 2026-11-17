@@ -177,3 +177,14 @@ wait 600
 shot screen-scene-sheet.png
 key w13 up
 release HOME
+# a fine amount (decision 35): LFO 1's sine into voice 1's 1V/OCT at +0.004, a slight vibrato
+tap LFO
+turn K1 -20
+turn K2 -2
+turn K2 1
+tap OCT-
+spin K3 87
+turn K4 -90 45
+turn K4 -96 45
+wait 600
+shot screen-patch-fine.png
