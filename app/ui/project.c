@@ -33,10 +33,11 @@ static struct {
     uint8_t what, n, drawn;                      /* a save to do (PEND_*), its slot or preset, "SAVING" drawn */
 } pend;
 static struct {
-    uint8_t on, sel, cur, patch;                 /* the sheet; its entry (0 INIT, 1..32); the name's cursor; PATCH */
+    uint8_t on, sel, cur, patch;                 /* the sheet; its entry (0 INIT, 1..32); the name's cursor; PATCH (on
+                                                  * at start, decision 32) */
     uint8_t ask;
     uint32_t ask_until;
-} vp;
+} vp = {0, 0, 0, 1, 0, 0};
 
 static int asked(uint8_t what, uint8_t sel, uint8_t ask, uint8_t ask_sel, uint32_t until)
 {

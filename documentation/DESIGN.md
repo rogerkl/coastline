@@ -341,8 +341,9 @@ Definitions (milestone 6):
   held + black key 1–8**: copy the selected lane (its steps and settings; the target keeps its role, FOLLOW and mute)
   into that lane.
 - **PRESETS turned on an EDIT page**: the VOICE PRESETS sheet (the voice's name, INIT, the 32 presets): OCT+ loads the
-  selected one into the voice, K4 brings its patch rows too (PATCH on), SAVE stores the voice in it (a used one: SAVE
-  once more); OCT− or EDIT closes it. A preset keeps its voice's patch rows; loaded into another voice, the sources that
+  selected one into the voice with its patch rows (PATCH on, as the sheet starts; K4 left turns PATCH off: the panel and
+  name only, the voice's cables stay; decision 32), SAVE stores the voice in it (a used one: SAVE once more); OCT− or
+  EDIT closes it. A preset keeps its voice's patch rows; loaded into another voice, the sources that
   were the voice's own (its outputs, its lanes, its MIDI channel) become the new voice's, the others stay.
 - Saving works while playing: the sound pauses for the flash erase (decision 21). A project loads between two blocks;
   the panels glide to the new values and the lanes take their new steps from the next step.
@@ -400,6 +401,7 @@ Decided Nov 15, 2026. Do not reopen them.
 29. **Four global LFOs** after Xaoc Batumi (FREE, QUAD, PHASE, DIVIDE; SIN, SQR and an assignable wave each, ±5 V or 0–5 V), each FREE or locked to the clock, set on GLO (they are global, not a voice's), patchable into every input; no LFO inputs for now, macros can move their knobs.
 30. **The voice follows a measured 0-Coast** (documentation/0coast-measurements.md, 2026-11-16): the time laws, the curves, Sustain, Dynamics, Balance, Overtone and Multiply as the unit measured (tables in app/dsp/tune.c), with these choices: **Pitch stays ±36 semitones** round the note (the unit's goes up from the note, about six octaves); **Overtone follows the hardware** (the clipped Triangle, the spikes, the Slope added), not the earlier "3rd harmonic, then 2nd"; **Sustain goes above the Onset's peak** (about 9.1 V at full) and **a gate from high up overshoots** the peak, as measured; the **Slope's Response keeps linear at the middle** of the UI's knob (LOG ↔ LIN ↔ EXP), each side mapped to the measured range (the unit's linear mark is at 10:00); **saved projects keep their knob positions** (no format change: they sound as a 0-Coast does at those positions).
 31. **The mix's LEVEL, PAN and SEND are matrix rows** (after RANDOM CLOCK), so an LFO can pan a voice: no normal, the knob is the offset and the cables add (8 V sweeps the knob's whole range, as everywhere: PAN's −1…+1 takes ±4 V, so an LFO's ±5 V at 80 % pans hard left to hard right), clamped to the knob's range; a mute or solo still silences the voice and SEND stays after LEVEL. The mix reads them every 32 samples and ramps between (a voice's output as source one block late, decision 13); they don't feed the voice, so they never close a loop. PATCH shows their knobs as decision 25's rows (K4 on N sets it; the knob doesn't silence the cables), EDIT's LEVEL and PAN patch from here, the mixer pages mark where a patched voice is now. Projects become PJ04 and presets VP03; the older ones upgrade as they load.
+32. **A voice preset loads with its patch rows** (PATCH on when the unit starts): a preset is the whole voice, and loading half of it was the surprise. K4 turns PATCH off for the panel and name only (the voice keeps its cables) until it is turned on again or the unit restarts; the choice isn't saved.
 
 ## 13. Firmwares worth studying for flow
 

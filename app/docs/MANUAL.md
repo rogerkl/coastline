@@ -492,7 +492,7 @@ A preset keeps the voice's panel, name and patch rows.
 | --- | --- |
 | K1 or PRESETS | The preset |
 | K2, K3 | The voice's name: the cursor, the character |
-| K4 | PATCH off or on: loading brings the preset's patch rows too |
+| K4 | PATCH on or off. On (the default): loading brings the preset's patch rows too. Off: only the panel and name, the voice keeps its cables |
 | OCT+ | Loads the preset into the voice (ALGORITHM picks the voice) |
 | SAVE | Stores the voice in the preset (a used one asks first: SAVE once more) |
 | OCT− or EDIT | Closes the sheet |

@@ -1,9 +1,10 @@
 # COASTLINE, voice presets and voice copy: ./build.sh --host, then
 #   app/build/host/coastline_host app/tests/preset.txt app/build/host
 # PRESETS on an EDIT page opens the VOICE PRESETS sheet (vpon; vpsel 0 INIT, 1..32): K1 the preset, K2/K3 the voice's
-# name (vchVK), K4 PATCH; SAVE stores the voice (a used preset asks first; presetNN 0-based), OCT+ loads it into the
-# selected voice (PATCH on: its rows too, its own sources made the new voice's: mVDDas, 1 1.TRI, 19 3.TRI, 28 4.TRI),
-# OCT- or EDIT closes. SAVE held + ALGORITHM on EDIT: the voice copied into the voice turned to.
+# name (vchVK), K4 PATCH (vpatch: on at start, decision 32); SAVE stores the voice (a used preset asks first; presetNN
+# 0-based), OCT+ loads it into the selected voice (PATCH on: its rows too, its own sources made the new voice's: mVDDas,
+# 1 1.TRI, 19 3.TRI, 28 4.TRI; off: the panel and name only), OCT- or EDIT closes. SAVE held + ALGORITHM on EDIT: the
+# voice copied into the voice turned to.
 wait 600
 # voice 1's LIN FM from its own Triangle (PATCH)
 tap LFO
@@ -16,6 +17,7 @@ tap EDIT
 turn PRESET 1
 expect vpon 1
 expect vpsel 0
+expect vpatch 1
 turn K1 3
 expect vpsel 3
 tap SAVE
@@ -28,11 +30,14 @@ shot presets.png
 turn ALGO 4
 expect voice 2
 expect vpon 1
+turn K4 -1
+expect vpatch 0
 tap OCT+
 expect v2p5 350
 expect vch20 66
 expect m201as 0
 turn K4 1
+expect vpatch 1
 tap OCT+
 expect m201as 19
 expect dirty 1

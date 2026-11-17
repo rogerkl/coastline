@@ -15,11 +15,11 @@
  *             s cable slot, l MIN x 1000, h MAX x 1000
  *   proj (the current slot, 0-based; -1 none), psel (PROJECT's entry: 8 INIT, 9 DEMO), slotN (1: slot N, 0-based, holds
  *   a project), pchK (the project name's character K, as a number), vchVK (voice V's name), presetNN (1: preset NN,
- *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), udirty (the unit's
- *   settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the delay in SYNC), fxran (the send
- *   effect ran in the last block), solo (the voice soloed, 1..4; 0 none), lfmode, lfsel (LFO SET's LFO), lfpN (the
- *   LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN v x 1000), mixVx (voice V's
- *   level l, pan p, send s in the mix now, the knobs and the matrix's rows: x 1000) */
+ *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), vpatch (its PATCH: loading
+ *   brings the rows), udirty (the unit's settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the
+ *   delay in SYNC), fxran (the send effect ran in the last block), solo (the voice soloed, 1..4; 0 none), lfmode, lfsel
+ *   (LFO SET's LFO), lfpN (the LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN
+ *   v x 1000), mixVx (voice V's level l, pan p, send s in the mix now, the knobs and the matrix's rows: x 1000) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -192,13 +192,14 @@ int app_expect(const char *what, int *got)
         static const char *const K[] = {"voice", "lane", "group", "quality", "overdrive", "drift", "wood", "cores",
                                         "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
-                                        "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "udirty", "dsync",
-                                        "fxran", "solo", "lfmode", "lfsel"};
+                                        "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "vpatch", "udirty",
+                                        "dsync", "fxran", "solo", "lfmode", "lfsel"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood, set.cores,
                          clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot, set.clock_src,
                          set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
                          learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
-                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, unit_dirty, prj.dsync, fx_ran, solo, prj.lfo.mode, lfo_sel};
+                         set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, vp.patch, unit_dirty, prj.dsync,
+                         fx_ran, solo, prj.lfo.mode, lfo_sel};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {
