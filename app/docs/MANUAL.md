@@ -166,7 +166,8 @@ playhead's column is lit; dots mark steps past the lane's end.
 ### LANES
 
 Eight rows, one a lane: its cycle as a bar (as long as the lane takes, so lanes of different lengths show it), its
-moving playhead, and its division. **White keys 1–8** mute and unmute the lanes; **black keys 1–8** pick one.
+moving playhead, and its division. **White keys 1–8** mute and unmute the lanes (in every scene); **black keys 1–8**
+pick one.
 
 ![LANES: the eight lanes' cycles and playheads](img/screen-lanes.png "LANES")
 
@@ -215,8 +216,8 @@ directly.
 
 - On the EDIT, PATCH, GLO and FX pages the keys **play the selected lane**, and on LANE the white keys do: a held key
   takes over its pitch and gate (the lane runs on underneath). OCT− / OCT+ shift the keys an octave.
-- On SEQ, LANES and the HOME pages the white keys are steps and mutes. **SCL** (tapped) turns **keyboard mode** on
-  (lit), so they play there too; tap again for off.
+- On SEQ, LANES and the HOME pages the white keys are steps and mutes (and on HOME, keys 13–16 the scenes: section 8).
+  **SCL** (tapped) turns **keyboard mode** on (lit), so they play there too; tap again for off.
 - **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them).
 - **REC** arms recording (lit). Notes from the keys, or MIDI on the voice's channel (into its A lane), are written into
   the lane:
