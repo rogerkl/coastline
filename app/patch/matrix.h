@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* The patch matrix (DESIGN.md section 7): every input of every voice is a row with its normal (switchable) and two
- * cables, each a source and an amount (-1..+1) that can be switched off. This is the data and what the pages need to
+ * cables, each a source and an amount (-1..+1) that can be switched off; so are the voice's LEVEL, PAN and SEND in the
+ * mix (decision 31). This is the data and what the pages need to
  * know about it (names, the source picker's order, loops); eval.h turns it into the voices' inputs. */
 #pragma once
 #include <stdint.h>
@@ -9,10 +10,12 @@
 #define MX_VOICES 4u
 #define MX_LANES 8u
 
-/* the rows: a voice's inputs */
+/* the rows: a voice's inputs, then its place in the mix (decision 31: LEVEL, PAN, SEND; the knob the offset) */
 enum { D_VOCT, D_LINFM, D_OVT, D_MULT, D_TRIG, D_TIME, D_CYCLE, D_GATE, D_DECAY, D_BALIN, D_BALCV, D_DYN, D_MATH1,
-       D_MATH2, D_CLOCK, NDST };
-enum { DK_CV, DK_GATE, DK_AUDIO };              /* a row's kind: read as a level, as a gate (above 2 V), a sample each */
+       D_MATH2, D_CLOCK, D_LEVEL, D_PAN, D_SEND, NDST };
+#define NDST_PJ03 15u                           /* the rows before decision 31 (proj/project.c's upgrade) */
+/* a row's kind: read as a level, as a gate (above 2 V), a sample each; read by the mix (not the voice: no loop) */
+enum { DK_CV, DK_GATE, DK_AUDIO, DK_MIX };
 
 /* the sources: none, each voice's outputs, each lane's, the clock, MIDI on each voice's channel, the offset */
 enum { VO_TRI, VO_SQR, VO_SLP, VO_EOC, VO_CON, VO_EON, VO_DYN, VO_RND, VO_MTH, NVO };
@@ -64,5 +67,6 @@ int matrix_ok(const matrix_t *m);               /* (a loaded one makes sense) */
  * a new cable starts on, at +100 % */
 void matrix_set_src(matrix_t *m, int v, int d, int slot, uint32_t src);
 int matrix_loop(const matrix_t *m, int v, int d);   /* the row's cables (on) close a loop through the voices */
+int matrix_row_on(const matrix_t *m, int v, int d); /* the row has a cable on (with a source) */
 /* every cable with a source, by voice, row and slot: v << 8 | d << 1 | slot; their count (at most max) */
 int matrix_list(const matrix_t *m, uint16_t *out, int max);

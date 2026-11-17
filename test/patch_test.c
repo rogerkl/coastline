@@ -96,6 +96,25 @@ int main(void)
               "the cables, by voice, row and slot: %d", n);
     }
 
+    /* the mix's rows (decision 31): after RND CLOCK, no normal, read by the mix; they close no loop */
+    CHECK(NDST == 18 && D_LEVEL == 15 && D_PAN == 16 && D_SEND == 17 && NDST_PJ03 == 15u, "18 rows, the three appended");
+    CHECK(!strcmp(dst_name(D_LEVEL), "LEVEL") && !strcmp(dst_name(D_PAN), "PAN") && !strcmp(dst_name(D_SEND), "SEND"),
+          "their names");
+    CHECK(dst_kind(D_LEVEL) == DK_MIX && dst_kind(D_PAN) == DK_MIX && dst_kind(D_SEND) == DK_MIX &&
+          !dst_normal(D_LEVEL) && !dst_normal(D_PAN) && !dst_normal(D_SEND), "the mix's, no normals");
+    CHECK(!m.r[3][D_PAN].n && !matrix_row_on(&m, 3, D_PAN), "PAN: empty");
+    matrix_set_src(&m, 3, D_PAN, 0, SRC_LFO(0, 0));
+    CHECK(!m.r[3][D_PAN].n && matrix_row_on(&m, 3, D_PAN) && m.r[3][D_PAN].c[0].amt == 100, "an LFO into PAN");
+    matrix_set_src(&m, 2, D_LEVEL, 0, SRC_V(2, VO_DYN));
+    CHECK(!matrix_loop(&m, 2, D_LEVEL), "a voice into its own LEVEL: no loop");
+    matrix_set_src(&m, 0, D_SEND, 0, SRC_V(1, VO_CON));
+    matrix_set_src(&m, 1, D_SEND, 0, SRC_V(0, VO_CON));
+    CHECK(!matrix_loop(&m, 0, D_SEND) && !matrix_loop(&m, 1, D_SEND) && !matrix_loop(&m, 1, D_MULT),
+          "1 -> 2's SEND, 2 -> 1's SEND: no loop");
+    m.r[3][D_PAN].c[0].on = 0;
+    CHECK(!matrix_row_on(&m, 3, D_PAN), "a cable off: the row isn't on");
+    CHECK(matrix_ok(&m), "the matrix makes sense");
+
     /* a row's sum: the normal (when on) and the cables */
     ctx_zero(&c);
     for (v = 0; v < MX_VOICES; v++)
@@ -180,6 +199,11 @@ int main(void)
               fabsf(src_at(&c, SRC_LFO(1, LW_SQR), 100) - 5.0f) < 0.01f &&
               fabsf(src_at(&c, SRC_LFO(1, LW_ASG), 100) + 2.5f) < 0.01f, "the three waves of an LFO at sample 100");
         matrix_init(&m);
+        matrix_set_src(&m, 0, D_PAN, 0, SRC_LFO(1, LW_SIN));
+        matrix_set_src(&m, 0, D_LEVEL, 0, SRC_LFO(1, LW_SQR));
+        CHECK(eval_next_cut(&m, 0, &c, 0, 256) == 256, "an LFO into PAN and LEVEL: the voice isn't cut for it (%u)",
+              eval_next_cut(&m, 0, &c, 0, 256));
+        CHECK(fabsf(row_cables(&m, 0, D_PAN, &c, 100) - 5.0f) < 0.01f, "PAN's cables: the LFO at sample 100");
         matrix_set_src(&m, 0, D_DYN, 0, SRC_LFO(1, LW_SIN));
         CHECK(eval_next_cut(&m, 0, &c, 0, 256) == TICK, "an LFO in a cable: every %u samples", TICK);
         c.lch[6] = 0;

@@ -8,9 +8,10 @@ browser emulator ("Save backup"), becomes the firmware's DEMO (the first start a
 
 The backup (fm1-base tools/fm1_backup.py's format, magic CSTL) is checked whole; the slot's two objects (the project and
 its lanes: app.h OBJ_PROJ0 + 2 x (slot - 1), and the next) must carry this firmware's magics (proj/project.h PROJ_MAGIC,
-LANES_MAGIC); the project is renamed (--name), and both are written as C data. The firmware loads it only if it still
-makes sense (proj_ok, lanes_ok) and is the size its structs have now; else the coded demo (app.c demo_fixture). After a
-change of the project's format: save it again in the new firmware, back it up, and run this again."""
+or PJ03, which the firmware upgrades as it loads; LANES_MAGIC); the project is renamed (--name), and both are written as
+C data. The firmware loads it only if it is its format (or one proj_upgrade takes) and still makes sense (proj_ok,
+lanes_ok); else the coded demo (app.c demo_fixture). After a change of the project's format with no upgrade: save it
+again in the new firmware, back it up, and run this again."""
 import argparse
 import struct
 import sys
@@ -19,7 +20,7 @@ from pathlib import Path
 
 MAGIC = b"CSTL"                                 # app.h APP_BACKUP_MAGIC
 OBJ_PROJ0 = 5                                   # app.h: OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_PRESETS0, OBJ_PRESETS1, ..
-PROJ_MAGIC = 0x504A3033                         # proj/project.h "PJ03"
+PROJ_MAGICS = {0x504A3034: "PJ04", 0x504A3033: "PJ03"}   # proj/project.h PROJ_MAGIC, and PJ03 (upgraded at load)
 LANES_MAGIC = 0x4C4E3031                        # "LN01"
 NAME_AT, NAME_LEN, VNAME_AT = 4, 12, 16         # proj_t: magic, name[12], vname[4][12]
 VMUTE_AT = 425                                  # proj_t.vmute (after the four panels, the tempo, the scale, character)
@@ -64,7 +65,7 @@ def main():
     proj, lanes = bytearray(objs.get(pid, b"")), objs.get(pid + 1, b"")
     if not proj or not lanes:
         raise SystemExit(f"slot {a.slot} holds no project in this backup")
-    if struct.unpack_from("<I", proj)[0] != PROJ_MAGIC or struct.unpack_from("<I", lanes)[0] != LANES_MAGIC:
+    if struct.unpack_from("<I", proj)[0] not in PROJ_MAGICS or struct.unpack_from("<I", lanes)[0] != LANES_MAGIC:
         raise SystemExit("the slot's project is another format than this firmware's (save it again, back it up again)")
     name = a.name.upper()[:NAME_LEN].ljust(NAME_LEN)
     if not set(name) <= NAMES:
@@ -78,8 +79,9 @@ def main():
         "/* SPDX-License-Identifier: MPL-2.0\n * Copyright (C) 2026 Roger Klaveness */\n"
         f"/* The DEMO project (DESIGN.md section 10), made by tools/demo_from_backup.py from {Path(a.backup).name}, slot "
         f"{a.slot}\n * (\"{was}\", named {name.rstrip()}; its voices {', '.join(voices)}): proj_t and lanes_store_t as they "
-        "were saved. app.c demo_project\n * takes them only if they are the size those structs have now and make sense; "
-        "else the coded demo. Do not edit:\n * run the tool again. */\n#pragma once\n#include <stdint.h>\n\n"
+        f"were saved ({PROJ_MAGICS[struct.unpack_from('<I', proj)[0]]}). app.c demo_project\n * takes them if they are "
+        "this format or one proj_upgrade takes, and make sense; else the coded demo. Do not\n * edit: run the tool "
+        "again. */\n#pragma once\n#include <stdint.h>\n\n"
         + c_array("DEMO_PROJ", proj) + "\n" + c_array("DEMO_LANES", lanes))
     print(f"{a.out}: slot {a.slot} \"{was}\" as {name.rstrip()} ({len(proj)} + {len(lanes)} bytes); voices "
           f"{', '.join(voices)}")

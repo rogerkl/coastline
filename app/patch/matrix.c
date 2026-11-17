@@ -5,10 +5,10 @@
 
 static const char *const DNAME[NDST] = {"1V/OCT", "LIN FM", "OVT CV", "MULT CV", "SLP TRIG", "SLP TIME",   /* (9 at most: */
                                         "SLP CYCLE", "CNT GATE", "CNT DECAY", "BAL IN", "BAL CV", "DYN CV",   /* PATCH's   */
-                                        "MATH CH1", "MATH CH2", "RND CLOCK"};                                 /* column)   */
+                                        "MATH CH1", "MATH CH2", "RND CLOCK", "LEVEL", "PAN", "SEND"};          /* column)   */
 static const uint8_t DKIND[NDST] = {DK_CV, DK_AUDIO, DK_CV, DK_CV, DK_GATE, DK_CV, DK_GATE, DK_GATE, DK_CV, DK_AUDIO,
-                                    DK_CV, DK_CV, DK_CV, DK_CV, DK_GATE};
-static const uint8_t DNORMAL[NDST] = {1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1};
+                                    DK_CV, DK_CV, DK_CV, DK_CV, DK_GATE, DK_MIX, DK_MIX, DK_MIX};
+static const uint8_t DNORMAL[NDST] = {1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0};
 static const char *const VO_NAME[NVO] = {"TRI", "SQR", "SLP", "EOC", "CON", "EON", "DYN", "RND", "MTH"};
 static const char *const LO_NAME[NLO] = {"CV", "GT", "MOD", "WRP"};
 static const char *const MO_NAME[NMO] = {"NT", "VEL", "MW", "AT"};
@@ -218,11 +218,13 @@ int matrix_loop(const matrix_t *m, int v, int d)
 {
     uint8_t reach[MX_VOICES][MX_VOICES];
     uint32_t a, b, k, dd, s;
-    for (a = 0; a < MX_VOICES; a++)              /* a reaches b: a cable on in b's rows from a's output */
+    if (DKIND[(unsigned)d < NDST ? d : 0] == DK_MIX)
+        return 0;                                /* the mix's rows don't feed the voice */
+    for (a = 0; a < MX_VOICES; a++)              /* a reaches b: a cable on in b's (voice's) rows from a's output */
         for (b = 0; b < MX_VOICES; b++) {
             reach[a][b] = 0;
             for (dd = 0; dd < NDST; dd++)
-                for (s = 0; s < 2u; s++) {
+                for (s = 0; s < 2u && DKIND[dd] != DK_MIX; s++) {
                     const cable_t *c = &m->r[b][dd].c[s];
                     if (c->on && src_voice(c->src) == (int)a)
                         reach[a][b] = 1;
@@ -240,6 +242,12 @@ int matrix_loop(const matrix_t *m, int v, int d)
             return 1;
     }
     return 0;
+}
+
+int matrix_row_on(const matrix_t *m, int v, int d)
+{
+    const row_t *r = &m->r[v][d];
+    return (r->c[0].on && r->c[0].src != SRC_NONE) || (r->c[1].on && r->c[1].src != SRC_NONE);
 }
 
 int matrix_list(const matrix_t *m, uint16_t *out, int max)

@@ -81,6 +81,10 @@ static int knob_row(const knob_t *k)
         return D_DYN;
     case VP_MATH_ATT:
         return D_MATH2;
+    case VP_LEVEL:
+        return D_LEVEL;
+    case VP_PAN:
+        return D_PAN;
     default:
         return -1;
     }
@@ -102,16 +106,18 @@ static void patch_from_here(uint32_t enc)
 }
 
 /* the inputs whose knob scales what comes in, cables too (as on the 0-Coast): LIN FM, OVT CV, MULT CV, MATH CH2. At 0
- * (the default for three of them) a cable there does nothing: PATCH shows the knob and its N slot's K4 sets it */
+ * (the default for three of them) a cable there does nothing: PATCH shows the knob and its N slot's K4 sets it. The
+ * mix's rows (LEVEL, PAN, SEND: decision 31) show theirs the same way; there the knob is the offset the cables add to */
 static int row_knob(int d)
 {
-    return d == D_LINFM ? VP_LINFM : d == D_OVT ? VP_OVT_ATT : d == D_MULT ? VP_MULT_ATT : d == D_MATH2 ? VP_MATH_ATT : -1;
+    return d == D_LINFM ? VP_LINFM : d == D_OVT ? VP_OVT_ATT : d == D_MULT ? VP_MULT_ATT : d == D_MATH2 ? VP_MATH_ATT :
+           d == D_LEVEL ? VP_LEVEL : d == D_PAN ? VP_PAN : d == D_SEND ? VP_SEND : -1;
 }
 
 static int row_shut(uint32_t v, int d)           /* the row's knob is at 0: its cables are silent */
 {
     int k = row_knob(d);
-    return k >= 0 && prj.panel[v].f[k] == 0.0f;
+    return k >= 0 && dst_kind(d) != DK_MIX && prj.panel[v].f[k] == 0.0f;
 }
 
 static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+: the cable (N: the normal) off and on */
@@ -299,7 +305,7 @@ static void draw_patch_rows(void)
                 text_cat(t, " OFF");
         }
         cv_text(6, 2, &FONT_XS, t, C_WHITE);
-        if (row_knob(pt.row) >= 0) {             /* the input's knob: it scales the cables too */
+        if (row_knob(pt.row) >= 0) {             /* the input's knob: it scales the cables too (the mix's: their offset) */
             const knob_t *k = knob_of(row_knob(pt.row));
             int shut = row_shut(set.voice, pt.row);
             t[0] = 0;
@@ -307,6 +313,13 @@ static void draw_patch_rows(void)
             knob_value(&prj.panel[set.voice], k, u);
             text_cat(t, u);
             text_cat(t, shut ? ": THE CABLES ARE SILENT (N + K4)" : "");
+            if (dst_kind(pt.row) == DK_MIX && matrix_row_on(&prj.mx, (int)set.voice, pt.row)) {
+                voice_panel_t now = prj.panel[set.voice];   /* where the cables have it now */
+                now.f[row_knob(pt.row)] = mix_now[set.voice][pt.row - D_LEVEL];
+                knob_value(&now, k, u);
+                text_cat(t, "  NOW ");
+                text_cat(t, u);
+            }
             cv_text(6, 18, &FONT_T, t, shut ? C_AMB : C_GRAY);
         }
         if (matrix_loop(&prj.mx, (int)set.voice, pt.row))

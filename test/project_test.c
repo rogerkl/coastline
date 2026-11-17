@@ -3,7 +3,9 @@
 /* Projects and voice presets (app/proj; DESIGN.md section 10): INIT's content; a damaged project, lane or preset object
  * refused; names (the character set, stepping stops at the ends, the text without trailing spaces); a preset's own
  * sources follow it to another voice (its outputs, its lanes, its MIDI channel), the others stay; PATCH off leaves
- * the rows; voice copy; lane copy keeps the target's role, FOLLOW and mute. Built by test/run.sh */
+ * the rows; voice copy; lane copy keeps the target's role, FOLLOW and mute; the formats before decision 31 (PJ03, VP02)
+ * upgraded as they load, the shipped DEMO among them. Built by test/run.sh */
+#include <stddef.h>
 #include "test.h"
 #include "project.h"
 #include "scale.h"
@@ -11,7 +13,32 @@
 
 static proj_t p, q;
 static lanes_store_t ls;
-static presets_store_t ps;
+static presets_store_t ps, ps2;
+
+#define ROW_PJ03 (NDST_PJ03 * sizeof(row_t))     /* a voice's rows before decision 31 */
+static uint32_t up4(uint32_t n) { return (n + 3u) & ~3u; }
+
+/* a PJ03 project with a's content (its first 15 rows a voice), into the buffer o (as a store load leaves it) */
+static void make_pj03(const proj_t *a, uint8_t *o)
+{
+    uint32_t v, mc_at = up4((uint32_t)offsetof(proj_t, mx) + MX_VOICES * ROW_PJ03);
+    memset(o, 0xA5, sizeof(proj_t));            /* (what was there before: the upgrade must not need it) */
+    memcpy(o, a, offsetof(proj_t, mx));
+    for (v = 0; v < MX_VOICES; v++)
+        memcpy(o + offsetof(proj_t, mx) + v * ROW_PJ03, a->mx.r[v], ROW_PJ03);
+    memset(o + offsetof(proj_t, mx) + MX_VOICES * ROW_PJ03, 0, mc_at - offsetof(proj_t, mx) - MX_VOICES * ROW_PJ03);
+    memcpy(o + mc_at, &a->mc, sizeof a->mc);
+    ((proj_t *)(void *)o)->magic = PROJ_MAGIC_PJ03;
+}
+
+static int new_rows_empty(const row_t *r)
+{
+    uint32_t d;
+    for (d = NDST_PJ03; d < NDST; d++)
+        if (r[d].n || r[d].c[0].src || r[d].c[1].src || r[d].c[0].on || r[d].c[1].on || r[d].c[0].amt || r[d].c[1].amt)
+            return 0;
+    return 1;
+}
 
 int main(void)
 {
@@ -139,15 +166,99 @@ int main(void)
     CHECK(ls.lane[3].role == ROLE_OSC && ls.lane[3].follow == 0 && ls.lane[3].mute == 1,
           "lane copy: the target keeps its role, FOLLOW and mute");
     CHECK(lanes_ok(&ls), "lanes make sense");
-    /* the DEMO (demo_data.h, from a backup): the structs' size now, sound, named DEMO */
-    CHECK(sizeof DEMO_PROJ == sizeof(proj_t) && sizeof DEMO_LANES == sizeof(lanes_store_t),
-          "the DEMO data fits the structs (%u %u, %u %u): else run tools/demo_from_backup.py again",
-          (unsigned)sizeof DEMO_PROJ, (unsigned)sizeof(proj_t), (unsigned)sizeof DEMO_LANES, (unsigned)sizeof(lanes_store_t));
-    if (sizeof DEMO_PROJ == sizeof(proj_t) && sizeof DEMO_LANES == sizeof(lanes_store_t)) {
-        memcpy(&q, DEMO_PROJ, sizeof q);
+    /* PJ03 (before decision 31: 15 rows a voice) upgraded as it loads: every field, the rows where they were, the new
+     * rows empty, the macros after them */
+    {
+        static uint8_t o[sizeof(proj_t)];
+        proj_init(&p, &ls);
+        name_set(p.name, "OLD ONE");
+        p.bpm = 97.0f;
+        p.vmute = 5;
+        p.panel[2].f[VP_PAN] = -0.4f;
+        p.fx[FXP_DLEVEL] = 0.3f;
+        p.lfo.f[LFP_RATE + 1] = 0.7f;
+        for (v = 0; v < MX_VOICES; v++)
+            for (d = 0; d < NDST_PJ03; d++) {
+                p.mx.r[v][d].c[0].src = (uint8_t)(1u + (v * NDST_PJ03 + d) % (NSRC - 1u));
+                p.mx.r[v][d].c[0].amt = (int8_t)(d * 6u) - 40;
+                p.mx.r[v][d].c[0].on = (uint8_t)(d & 1u);
+                p.mx.r[v][d].c[1].src = (uint8_t)(NSRC - 1u - d);
+                p.mx.r[v][d].c[1].amt = (int8_t)v * 20 - 30;
+                p.mx.r[v][d].c[1].on = 1;
+                p.mx.r[v][d].n = (uint8_t)((v + d) & 1u);
+            }
+        p.mc.p[7].s[3].n = 1;
+        p.mc.p[7].s[3].t[0].kind = MT_CABLE;
+        p.mc.p[7].s[3].t[0].idx = D_CLOCK;
+        p.mc.p[7].s[3].t[0].hi = 50.0f;
+        p.mc.p[7].s[3].pos = 0.25f;
+        CHECK(proj_ok(&p), "the pattern makes sense");
+        CHECK(proj_size_pj03() == up4((uint32_t)offsetof(proj_t, mx) + MX_VOICES * ROW_PJ03) + sizeof(macros_t) &&
+              proj_size_pj03() == 2744u, "PJ03's layout: %u bytes", (unsigned)proj_size_pj03());
+        make_pj03(&p, o);
+        memcpy(&q, o, sizeof q);
+        CHECK(proj_upgrade(&q, (int)proj_size_pj03()) && q.magic == PROJ_MAGIC && proj_ok(&q), "PJ03 upgraded");
+        p.magic = PROJ_MAGIC;
+        CHECK(!memcmp(&q, &p, offsetof(proj_t, mx)), "PJ03: everything before the matrix as it was");
+        ok = 1;
+        for (v = 0; v < MX_VOICES; v++)
+            ok &= !memcmp(q.mx.r[v], p.mx.r[v], ROW_PJ03) && new_rows_empty(q.mx.r[v]);
+        CHECK(ok, "PJ03: each voice's 15 rows as they were, LEVEL, PAN and SEND empty");
+        CHECK(!memcmp(&q.mc, &p.mc, sizeof q.mc), "PJ03: the macros as they were");
+        memcpy(&q, o, sizeof q);
+        CHECK(!proj_upgrade(&q, (int)proj_size_pj03() - 4) && !proj_upgrade(&q, (int)sizeof q) &&
+              !proj_upgrade(&q, -1), "a PJ03 head with another length, or none: refused");
+        memcpy(&q, &p, sizeof q);
+        CHECK(proj_upgrade(&q, (int)sizeof q) && !memcmp(&q, &p, sizeof q), "PJ04: as it is");
+        CHECK(proj_head_ok(PROJ_MAGIC) && proj_head_ok(PROJ_MAGIC_PJ03) && !proj_head_ok(0x504A3032u),
+              "a slot's head: PJ04 or PJ03");
+    }
+
+    /* VP02 presets: each moved to its place, its rows as they were, the new ones empty */
+    {
+        static uint8_t o[sizeof(presets_store_t)];
+        uint32_t osz = (presets_size_vp02() - 4u) / PRESETS_PER_OBJ;
+        CHECK(osz == up4((uint32_t)offsetof(vpreset_t, row) + ROW_PJ03) && presets_size_vp02() == 4u + PRESETS_PER_OBJ * osz,
+              "VP02's layout: %u bytes a preset", (unsigned)osz);
+        presets_init(&ps2);
+        preset_take(&ps2.p[0], &p, 1);
+        preset_take(&ps2.p[9], &p, 3);
+        preset_take(&ps2.p[15], &p, 2);
+        name_set(ps2.p[15].name, "LAST");
+        memset(o, 0xA5, sizeof o);
+        memcpy(o, &ps2, 4);
+        for (i = 0; i < PRESETS_PER_OBJ; i++)
+            memcpy(o + 4 + i * osz, &ps2.p[i], offsetof(vpreset_t, row) + ROW_PJ03);
+        ((presets_store_t *)(void *)o)->magic = PRESETS_MAGIC_VP02;
+        memcpy(&ps, o, sizeof ps);
+        CHECK(presets_upgrade(&ps, (int)presets_size_vp02()) && ps.magic == PRESETS_MAGIC && presets_ok(&ps),
+              "VP02 upgraded");
+        ok = 1;
+        for (i = 0; i < PRESETS_PER_OBJ; i++)
+            ok &= !memcmp(&ps.p[i], &ps2.p[i], offsetof(vpreset_t, row) + ROW_PJ03) && new_rows_empty(ps.p[i].row);
+        name_text(ps.p[15].name, t);
+        CHECK(ok && ps.p[9].used && ps.p[9].from == 3 && !strcmp(t, "LAST"),
+              "VP02: each preset where it was, its rows, the new ones empty");
+        memcpy(&ps, o, sizeof ps);
+        CHECK(!presets_upgrade(&ps, (int)presets_size_vp02() + 4) && !presets_upgrade(&ps, -1), "VP02: other lengths refused");
+    }
+
+    /* the DEMO (demo_data.h, from a backup): this format or PJ03, upgraded; sound, named DEMO, its patch kept */
+    CHECK((sizeof DEMO_PROJ == sizeof(proj_t) || sizeof DEMO_PROJ == proj_size_pj03()) &&
+          sizeof DEMO_LANES == sizeof(lanes_store_t),
+          "the DEMO data is PJ04 or PJ03 (%u; %u, %u; lanes %u %u): else run tools/demo_from_backup.py again",
+          (unsigned)sizeof DEMO_PROJ, (unsigned)sizeof(proj_t), (unsigned)proj_size_pj03(), (unsigned)sizeof DEMO_LANES,
+          (unsigned)sizeof(lanes_store_t));
+    if (sizeof DEMO_PROJ <= sizeof(proj_t) && sizeof DEMO_LANES == sizeof(lanes_store_t)) {
+        memset(&q, 0, sizeof q);
+        memcpy(&q, DEMO_PROJ, sizeof DEMO_PROJ);
         memcpy(&ls, DEMO_LANES, sizeof ls);
         name_text(q.name, t);
-        CHECK(proj_ok(&q) && lanes_ok(&ls) && !strcmp(t, "DEMO"), "the DEMO makes sense: '%s'", t);
+        CHECK(proj_upgrade(&q, (int)sizeof DEMO_PROJ) && proj_ok(&q) && lanes_ok(&ls) && !strcmp(t, "DEMO"),
+              "the DEMO makes sense: '%s'", t);
+        CHECK(q.mx.r[0][D_BALIN].c[0].src == SRC_V(0, VO_SLP) && q.mx.r[0][D_BALIN].c[0].amt == 100 &&
+              !q.mx.r[0][D_BALIN].n && new_rows_empty(q.mx.r[0]) && new_rows_empty(q.mx.r[3]),
+              "the DEMO's patch: BASS's Slope into its Balance input; the mix rows empty");
     }
     CHECK(sizeof(proj_t) <= 3840u && sizeof(lanes_store_t) <= 3840u && sizeof(presets_store_t) <= 3840u,
           "store objects fit: %u %u %u", (unsigned)sizeof(proj_t), (unsigned)sizeof(lanes_store_t),

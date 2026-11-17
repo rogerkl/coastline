@@ -17,9 +17,11 @@
 #define NPRESETS 32u                            /* voice presets, */
 #define PRESETS_PER_OBJ 16u                     /* in two store objects */
 #define NAME_LEN 12u                            /* a name: padded with spaces, no NUL */
-#define PROJ_MAGIC 0x504A3033u                  /* "PJ03" */
+#define PROJ_MAGIC 0x504A3034u                  /* "PJ04" (decision 31: the matrix's mix rows) */
 #define LANES_MAGIC 0x4C4E3031u                 /* "LN01" */
-#define PRESETS_MAGIC 0x56503032u               /* "VP02" */
+#define PRESETS_MAGIC 0x56503033u               /* "VP03" */
+#define PROJ_MAGIC_PJ03 0x504A3033u             /* the formats before: upgraded as they load (proj_upgrade) */
+#define PRESETS_MAGIC_VP02 0x56503032u
 
 typedef struct {
     uint32_t magic;
@@ -62,6 +64,13 @@ void proj_init(proj_t *p, lanes_store_t *l);
 int proj_ok(const proj_t *p);                   /* a loaded one makes sense */
 int lanes_ok(const lanes_store_t *l);
 int presets_ok(const presets_store_t *s);
+/* len bytes loaded into p (s): this format, or an older one upgraded in place (the matrix's mix rows empty), 1; else 0.
+ * Then proj_ok (presets_ok) as for any load */
+int proj_upgrade(proj_t *p, int len);
+int presets_upgrade(presets_store_t *s, int len);
+int proj_head_ok(uint32_t magic);               /* a slot's head: a project, of this format or one proj_upgrade takes */
+uint32_t proj_size_pj03(void);                  /* (tests, the DEMO) */
+uint32_t presets_size_vp02(void);
 void presets_init(presets_store_t *s);          /* none used */
 
 /* names: ' ', A-Z, 0-9 and a few signs */

@@ -18,7 +18,8 @@
  *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), udirty (the unit's
  *   settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the delay in SYNC), fxran (the send
  *   effect ran in the last block), solo (the voice soloed, 1..4; 0 none), lfmode, lfsel (LFO SET's LFO), lfpN (the
- *   LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN v x 1000) */
+ *   LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN v x 1000), mixVx (voice V's
+ *   level l, pan p, send s in the mix now, the knobs and the matrix's rows: x 1000) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -160,6 +161,13 @@ int app_expect(const char *what, int *got)
         *got = !strcmp(what, "prow") ? pt.row : !strcmp(what, "pslot") ? pt.slot : !strcmp(what, "csel") ? pt.csel :
                !strcmp(what, "ploop") ? matrix_loop(&prj.mx, (int)set.voice, pt.row) :
                matrix_list(&prj.mx, list, (int)(sizeof list / sizeof list[0]));
+        return 1;
+    }
+    if (!strncmp(what, "mix", 3) && what[3] >= '0' && what[3] <= '3' && what[4] && !what[5]) {
+        int k = what[4] == 'l' ? 0 : what[4] == 'p' ? 1 : what[4] == 's' ? 2 : -1;
+        if (k < 0)
+            return 0;
+        *got = (int)roundi(mix_now[what[3] - '0'][k] * 1000.0f);
         return 1;
     }
     if (what[0] == 'v' && n >= 0 && n < (int)NVOICES && what[2] == 'p') {

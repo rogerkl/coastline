@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* Projects and voice presets (project.h) */
+#include <stddef.h>
 #include "project.h"
 #include "../seq/scale.h"
 
@@ -150,6 +151,98 @@ int lanes_ok(const lanes_store_t *s)
                 return 0;
         }
     }
+    return 1;
+}
+
+/* ---------------------------------------------------------- older formats --- */
+/* PJ03 and VP02: before decision 31 the matrix had 15 rows a voice. Frozen here for their offsets only (a later change
+ * to voice_panel_t, fx, lfo_par_t or macros_t is a new format with its own upgrade) */
+typedef struct {
+    uint32_t magic;
+    char name[NAME_LEN];
+    char vname[MX_VOICES][NAME_LEN];
+    voice_panel_t panel[MX_VOICES];
+    float bpm;
+    uint8_t gscale, groot, overdrive, drift, wood, vmute, dsync, rsv;
+    float fx[FXP_N];
+    lfo_par_t lfo;
+    row_t r[MX_VOICES][NDST_PJ03];
+    macros_t mc;
+} proj03_t;
+typedef struct {
+    char name[NAME_LEN];
+    uint8_t used, from, rsv[2];
+    voice_panel_t panel;
+    row_t row[NDST_PJ03];
+} vpreset02_t;
+typedef struct {
+    uint32_t magic;
+    vpreset02_t p[PRESETS_PER_OBJ];
+} presets02_t;
+
+uint32_t proj_size_pj03(void) { return (uint32_t)sizeof(proj03_t); }
+uint32_t presets_size_vp02(void) { return (uint32_t)sizeof(presets02_t); }
+
+static void move(void *dst, const void *src, uint32_t n)   /* (overlapping: up or down) */
+{
+    uint8_t *d = (uint8_t *)dst;
+    const uint8_t *s = (const uint8_t *)src;
+    if (d > s)
+        while (n--)
+            d[n] = s[n];
+    else
+        while (n--)
+            *d++ = *s++;
+}
+
+static void rows_new(row_t *r)                  /* the rows after NDST_PJ03: empty, their normals as matrix_init */
+{
+    uint32_t d;
+    for (d = NDST_PJ03; d < NDST; d++) {
+        zero(&r[d], sizeof r[d]);
+        r[d].n = (uint8_t)dst_normal((int)d);
+    }
+}
+
+int proj_head_ok(uint32_t magic) { return magic == PROJ_MAGIC || magic == PROJ_MAGIC_PJ03; }
+
+int proj_upgrade(proj_t *p, int len)
+{
+    uint8_t *b = (uint8_t *)p;
+    int v;
+    if (len == (int)sizeof *p)
+        return p->magic == PROJ_MAGIC;
+    if (len != (int)sizeof(proj03_t) || p->magic != PROJ_MAGIC_PJ03 ||
+        offsetof(proj03_t, r) != offsetof(proj_t, mx))
+        return 0;
+    move(&p->mc, b + offsetof(proj03_t, mc), (uint32_t)sizeof p->mc);   /* the tail first, then the rows from the last
+                                                                         * voice: each moves up, past what is left */
+    for (v = (int)MX_VOICES - 1; v >= 0; v--) {
+        move(p->mx.r[v], b + offsetof(proj03_t, r) + (uint32_t)v * NDST_PJ03 * sizeof(row_t),
+             NDST_PJ03 * (uint32_t)sizeof(row_t));
+        rows_new(p->mx.r[v]);
+    }
+    zero(b + offsetof(proj_t, mx) + sizeof p->mx, (uint32_t)(offsetof(proj_t, mc) - offsetof(proj_t, mx) - sizeof p->mx));
+    p->magic = PROJ_MAGIC;
+    return 1;
+}
+
+int presets_upgrade(presets_store_t *s, int len)
+{
+    uint8_t *b = (uint8_t *)s;
+    int i;
+    if (len == (int)sizeof *s)
+        return s->magic == PRESETS_MAGIC;
+    if (len != (int)sizeof(presets02_t) || s->magic != PRESETS_MAGIC_VP02 ||
+        offsetof(vpreset02_t, row) != offsetof(vpreset_t, row) || offsetof(presets02_t, p) != offsetof(presets_store_t, p))
+        return 0;
+    for (i = (int)PRESETS_PER_OBJ - 1; i >= 0; i--) {   /* each preset up to its place, its new rows empty */
+        move(&s->p[i], b + offsetof(presets02_t, p) + (uint32_t)i * sizeof(vpreset02_t), (uint32_t)sizeof(vpreset02_t));
+        rows_new(s->p[i].row);
+        zero((uint8_t *)&s->p[i] + offsetof(vpreset_t, row) + sizeof s->p[i].row,
+             (uint32_t)(sizeof(vpreset_t) - offsetof(vpreset_t, row) - sizeof s->p[i].row));   /* (its padding) */
+    }
+    s->magic = PRESETS_MAGIC;
     return 1;
 }
 

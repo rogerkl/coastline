@@ -171,7 +171,9 @@ Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DY
   OVERTONE CV, MULTIPLY CV (Slope), SLOPE TRIG (lane B's gate in TRIG role), SLOPE TIME (lane B in OSC role), SLOPE
   CYCLE, CONTOUR GATE (lane A's gate), CONTOUR DECAY, BALANCE IN (audio; Triangle), BALANCE CV (an offset: the knob
   sets the balance), DYNAMICS CV (Contour), MATH CH1, MATH CH2 (an offset), RANDOM CLOCK (the clock). OSC role's phase
-  reset goes with SLOPE TIME's normal (no row of its own).
+  reset goes with SLOPE TIME's normal (no row of its own). Since decision 31, 18: and the mix's LEVEL, PAN and SEND (no
+  normal; the knob is the offset, the cables add, 8 V the knob's whole range: an LFO at 80 % pans hard left to hard
+  right), read by the mix every 32 samples; they never close a loop.
 - **Sources**, 86: per voice TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH; per lane CV, GT, MOD, WRP (a 5 ms pulse as
   the lane's cycle begins); CLK (the 16ths); per voice's MIDI channel NT (1V/Oct from C3), VEL, MW, AT (0–8 V); OFS
   (+8 V: one unit sweeps a knob's range). On screen `1.SLP`, `2B.CV`, `4A.GT`, `M1.VEL`, `CLK`, `OFS` (the fonts have
@@ -346,8 +348,10 @@ Definitions (milestone 6):
   the panels glide to the new values and the lanes take their new steps from the next step.
 - **DEMO** is a project made on the instrument (or in the browser emulator), saved, backed up ("Save backup"), and
   turned into data by `tools/demo_from_backup.py BACKUP --slot N` (app/proj/demo_data.h, named DEMO). It loads only if
-  it fits the current project format; else the coded demo, which is also the host scripts' fixture ("demo shipped"
-  gives a script the real one).
+  it fits the current project format (or one the firmware upgrades); else the coded demo, which is also the host
+  scripts' fixture ("demo shipped" gives a script the real one).
+- **Formats:** a project from before the matrix's mix rows (PJ03; presets VP02) is upgraded as it loads, the new rows
+  empty (decision 31): slots, presets, the DEMO and older backups. A slot is written in the new format when saved.
 - **USB**: fm1-base's backup and restore, all or nothing: every project slot, the presets and the unit settings
   (decision 22; `fm1-base/tools/fm1_backup.py --magic CSTL`).
 
@@ -395,6 +399,7 @@ Decided Nov 15, 2026. Do not reopen them.
 28. **Lane OFFSET and DUPLICATE:** OFFSET on LANE MORE's K4, in note values shorter than a step (the step grid moves, so nothing is lost or doubled); DUPLICATE with ARP held + OCT+. FIRST stays as it is (no wrap-around), DUPLICATE covers that.
 29. **Four global LFOs** after Xaoc Batumi (FREE, QUAD, PHASE, DIVIDE; SIN, SQR and an assignable wave each, ±5 V or 0–5 V), each FREE or locked to the clock, set on GLO (they are global, not a voice's), patchable into every input; no LFO inputs for now, macros can move their knobs.
 30. **The voice follows a measured 0-Coast** (documentation/0coast-measurements.md, 2026-11-16): the time laws, the curves, Sustain, Dynamics, Balance, Overtone and Multiply as the unit measured (tables in app/dsp/tune.c), with these choices: **Pitch stays ±36 semitones** round the note (the unit's goes up from the note, about six octaves); **Overtone follows the hardware** (the clipped Triangle, the spikes, the Slope added), not the earlier "3rd harmonic, then 2nd"; **Sustain goes above the Onset's peak** (about 9.1 V at full) and **a gate from high up overshoots** the peak, as measured; the **Slope's Response keeps linear at the middle** of the UI's knob (LOG ↔ LIN ↔ EXP), each side mapped to the measured range (the unit's linear mark is at 10:00); **saved projects keep their knob positions** (no format change: they sound as a 0-Coast does at those positions).
+31. **The mix's LEVEL, PAN and SEND are matrix rows** (after RANDOM CLOCK), so an LFO can pan a voice: no normal, the knob is the offset and the cables add (8 V sweeps the knob's whole range, as everywhere: PAN's −1…+1 takes ±4 V, so an LFO's ±5 V at 80 % pans hard left to hard right), clamped to the knob's range; a mute or solo still silences the voice and SEND stays after LEVEL. The mix reads them every 32 samples and ramps between (a voice's output as source one block late, decision 13); they don't feed the voice, so they never close a loop. PATCH shows their knobs as decision 25's rows (K4 on N sets it; the knob doesn't silence the cables), EDIT's LEVEL and PAN patch from here, the mixer pages mark where a patched voice is now. Projects become PJ04 and presets VP03; the older ones upgrade as they load.
 
 ## 13. Firmwares worth studying for flow
 

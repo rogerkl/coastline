@@ -1,0 +1,125 @@
+# COASTLINE, the mix's rows (decision 31): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/mixrows.txt app/build/host
+# LEVEL, PAN and SEND in PATCH after RND CLOCK (rows 15, 16, 17): no normal; the knob is the offset (K4 on N sets it),
+# the cables add, 8 V the knob's whole range (PAN's -1..+1 takes +-4 V), clamped. mixVx: voice V's level l, pan p, send s
+# in the mix now x 1000; v0p17 / p18 / p20 its LEVEL, PAN, SEND knobs x 1000. Sources: 86 OFS (+8 V), 87 LF1.SIN
+# (+-5 V), 38 1A.GT.
+wait 600
+tap LFO
+expect group 4
+# PAN: OFS at +100 % (8 V) and +50 % (4 V): hard right; at -25 % (-2 V): -0.5; the knob (N, K4) moves the centre
+turn K1 16
+expect prow 16
+turn K2 1
+spin K3 86
+expect m016as 86
+expect m016n 0
+expect m016aa 100
+wait 50
+expect mix0p 1000
+turn K4 -50 45
+expect m016aa 50
+wait 50
+expect mix0p 1000
+turn K4 -75 45
+expect m016aa -25
+wait 50
+expect mix0p -500
+turn K2 -1
+expect pslot 0
+turn K4 10
+expect v0p18 200
+wait 50
+expect mix0p -300
+shot patch-mix.png
+turn K4 -10
+expect v0p18 0
+# PAN from LF1.SIN at 80 % (+-4 V), LFO 1 on the clock at 1/4 (0.5 s at 120 BPM): hard right a quarter cycle after
+# PLAY, hard left three quarters
+turn K2 1
+tap OCT-
+expect m016as 0
+spin K3 87
+expect m016as 87
+expect m016aa 100
+turn K4 -20
+expect m016aa 80
+tap GLO
+tap GLO
+tap GLO
+expect group 1
+expect page 2
+turn K1 10
+expect lfp0 500
+tap GLO
+expect page 3
+turn K2 1
+expect lfs0 1
+tap PLAY
+wait 200
+expect playing 0
+press PLAY
+wait 12
+expect playing 1
+release PLAY
+wait 113
+expect mix0p >900
+wait 250
+expect mix0p <-900
+# the mixer's PAN page: the knob's marker, and voice 1's where the LFO has it now
+tap FX
+tap FX
+tap FX
+expect group 7
+shot fx-mix.png
+# LEVEL from 1A's gate, its knob at 0: the voice is in the mix only while the gate is high (an eighth's first half)
+tap LFO
+expect group 4
+turn K1 -1
+expect prow 15
+spin K3 38
+expect m015as 38
+expect m015aa 100
+turn K2 -1
+turn K4 -80 45
+expect v0p17 0
+tap PLAY
+wait 200
+press PLAY
+wait 30
+release PLAY
+expect mix0l 1000
+wait 150
+expect mix0l 0
+wait 100
+expect mix0l 1000
+# SEND from LF1.SIN at +100 % (+-5 V), its knob at 0: 0.625 a quarter cycle after PLAY, 0 (clamped) three quarters
+turn K1 2
+expect prow 17
+turn K2 1
+spin K3 87
+expect m017as 87
+tap PLAY
+wait 200
+press PLAY
+wait 12
+release PLAY
+wait 113
+expect mix0s >600
+wait 250
+expect mix0s 0
+# patch from here: EDIT's OUT page, PAN (K4) with OCT+ held: PATCH at PAN, slot A
+tap EDIT
+expect group 0
+turn SELECT 4
+expect page 4
+press OCT+
+turn K4 1
+release OCT+
+expect group 4
+expect prow 16
+expect pslot 1
+tap OCT-
+tap OCT-
+expect m016as 0
+expect group 0

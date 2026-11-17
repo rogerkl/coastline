@@ -226,7 +226,8 @@ directly.
 ## 7. The patch matrix: PATCH and CABLES
 
 Every input of every voice is a row with its **normal** (the 0-Coast's internal connection, switchable) and two
-**cables**, A and B: each a source and an amount from −1.00 to +1.00. A row is its normal (when on) plus its cables;
+**cables**, A and B: each a source and an amount from −1.00 to +1.00. So are the voice's place in the mix, its LEVEL,
+PAN and SEND (below). A row is its normal (when on) plus its cables;
 the panel's knob for that input still scales the sum, as on the hardware. A cable in slot A turns the normal off, as
 plugging into a switching jack does (except 1V/OCT, where the lane's pitch stays and cables add to it); you can turn the
 normal back on so the two sum.
@@ -247,6 +248,14 @@ normal back on so the two sum.
 | DYN CV | Contour |
 | MATH CH1, MATH CH2 | –, an offset |
 | RND CLOCK | the clock |
+| LEVEL, PAN, SEND | – (the mix's: the knob is the offset) |
+
+**LEVEL, PAN and SEND** move the voice in the mix (FX's pages; LEVEL and PAN are also on EDIT's OUT page). Their knob
+sets where the voice sits, and the cables add to it: 8 V moves a knob through its whole range, as everywhere, so PAN
+goes hard left to hard right with ±4 V. **An LFO (±5 V) at +0.80 pans the voice from side to side**; at +1.00 it rests
+a moment at each side. LEVEL from a lane's gate with the knob at 0 lets the voice through only while the gate is high;
+SEND from a lane's gate throws those notes into the delay. A mute or solo still silences the voice, and the send stays
+after the level. The mix reads them every 32 samples; they never make a loop.
 
 **Sources**, 98:
 - each voice's TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH (`1.SLP`);
@@ -274,7 +283,7 @@ Press **LFO**: the selected voice's rows (the selected lane's voice; ALGORITHM m
 | K2 | The slot: N, A, B |
 | K3 | The slot's source (on LIN FM and BAL IN the audio sources come first: TRI, SQR, SLP, DYN of each voice) |
 | PRESETS | The source a group at a time (a voice's outputs, a voice's lanes, the clock and offset, MIDI) |
-| K4 | The amount. On N: the input's own knob on LIN FM, OVT CV, MULT CV and MATH CH2 (below); on the other rows, the normal on or off |
+| K4 | The amount. On N: the input's own knob on LIN FM, OVT CV, MULT CV, MATH CH2, LEVEL, PAN and SEND (below); on the other rows, the normal on or off |
 | OCT− | Clears the slot |
 | OCT+ | Switches the slot's cable off and on (it keeps its source and amount); on N, the normal |
 | LFO again | CABLES |
@@ -289,6 +298,10 @@ FM, TIMBRE's OVT CV and MULT CV, UTIL's MATH CH2) scales everything that comes i
   so when you patch into a closed input.
 - **K4 on the row's N slot** sets the knob without leaving PATCH.
 
+LEVEL, PAN and SEND show their knob the same way, and K4 on N sets it; there the knob is where the cables start from,
+not a scale, so it never silences them. With a cable on, PATCH shows where the voice is now as well
+(`KNOB R20 NOW L30`).
+
 ![PATCH: 1.TRI into LIN FM, silent until the LIN FM knob is turned up](img/screen-patch-knob.png "LIN FM's knob")
 
 ### CABLES
@@ -301,8 +314,8 @@ sets its amount, OCT+ switches it off and on; LFO goes back to PATCH at that cab
 ### Patch from here
 
 On an EDIT page, hold **OCT+** and turn a knob: PATCH opens at that knob's input, slot A (PITCH and FINE → 1V/OCT,
-MULTIPLY → MULT CV, RISE and FALL → SLP TIME, MODE → SLP CYCLE, BALANCE → BAL CV, DYNAMICS → DYN CV, and so on; a
-knob with no input says so). On the empty slot OCT− goes back to the EDIT page; EDIT does too. OCT− and OCT+ alone on
+MULTIPLY → MULT CV, RISE and FALL → SLP TIME, MODE → SLP CYCLE, BALANCE → BAL CV, DYNAMICS → DYN CV, LEVEL → LEVEL,
+PAN → PAN, and so on; a knob with no input says so). On the empty slot OCT− goes back to the EDIT page; EDIT does too. OCT− and OCT+ alone on
 the EDIT, SEQ and LANE pages shift the keys' octave when released.
 
 ## 8. HOME: Perform and Macro
@@ -495,7 +508,9 @@ Every project slot, the presets and the unit's settings go to a file and back, a
     python3 fm1-base/tools/fm1_backup.py backup coastline.bak --magic CSTL
     python3 fm1-base/tools/fm1_backup.py restore coastline.bak
 
-A backup takes what is saved (the working project's unsaved changes are not in it). A restore asks on the FM-1 first
+A backup takes what is saved (the working project's unsaved changes are not in it). Projects, presets and backups
+from before LEVEL, PAN and SEND were patch rows load as they were, those rows empty; a project is kept in the new form
+the next time it is saved. A restore asks on the FM-1 first
 (SEL yes, HOME no), is refused while playing (STOP FIRST), and replaces everything.
 
 ## 11. FX: the mixer, the delay and the reverb
@@ -515,7 +530,8 @@ be learned into a macro.
 | REVERB | DECAY (RT60 0.3–15 s) | TONE (damping) | FROM DELAY (the repeats into the plate) | LEVEL (its return) |
 
 LEVEL and PAN are the same as the OUT page's. On LEVEL, SEND and PAN four strips show each voice's level (the white
-line) with its meter, its send and its pan.
+line) with its meter, its send and its pan. A voice whose LEVEL, PAN or SEND has a cable (PATCH) also shows where the
+cables have it now, in its colour: a tick beside the level, a bar under the send, a mark under the pan.
 
 ![FX LEVEL: the four voices' levels and meters, sends and pans](img/screen-mixer.png "FX LEVEL")
 

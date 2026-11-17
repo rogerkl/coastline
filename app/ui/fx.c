@@ -113,6 +113,15 @@ static void draw_strips(void)                    /* LEVEL, SEND, PAN: the four v
         cv_text(x + 28, 62, &FONT_T, "PAN", set.fx_page == FP_PAN ? C_WHITE : C_DIM);   /* the pan */
         cv_rect(x + 28, 78, 26, 2, C_LINE);
         cv_rect(x + 28 + roundi((p->f[VP_PAN] + 1.0f) * 12.0f), 74, 2, 10, set.fx_page == FP_PAN ? C_WHITE : C_GRAY);
+        /* where the matrix's rows have them now (decision 31), in the voice's colour */
+        if (matrix_row_on(&prj.mx, (int)v, D_LEVEL)) {
+            h = roundi(mix_now[v][0] * 80.0f);
+            cv_rect(x + 2, 99 - h, 5, 3, c);
+        }
+        if (matrix_row_on(&prj.mx, (int)v, D_SEND))
+            cv_rect(x + 28, 55, roundi(mix_now[v][2] * 26.0f), 2, c);
+        if (matrix_row_on(&prj.mx, (int)v, D_PAN))
+            cv_rect(x + 28 + roundi((mix_now[v][1] + 1.0f) * 12.0f), 86, 2, 4, c);
     }
 }
 

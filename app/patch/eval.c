@@ -156,8 +156,8 @@ uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_
     best = lane_next(c, 2u * v, pos, best);      /* its own lanes (the normals) */
     best = lane_next(c, 2u * v + 1u, pos, best);
     for (d = 0; d < NDST; d++) {
-        if (dst_kind((int)d) == DK_AUDIO)
-            continue;
+        if (dst_kind((int)d) == DK_AUDIO || dst_kind((int)d) == DK_MIX)
+            continue;                            /* (a sample each; the mix's) */
         for (k = 0; k < 2u; k++) {
             const cable_t *cb = &r[d].c[k];
             int l;

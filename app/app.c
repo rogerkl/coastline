@@ -134,7 +134,7 @@ static int host_shipped_demo;
 #endif
 
 /* DEMO, the first start and PROJECT's DEMO entry: proj/demo_data.h (a project saved and backed up, made into data by
- * tools/demo_from_backup.py), if it is the size the structs have now and makes sense; else the coded demo */
+ * tools/demo_from_backup.py), if it is this format or one proj_upgrade takes, and makes sense; else the coded demo */
 static void demo_project(proj_t *p, lanes_store_t *l)
 {
     uint32_t i;
@@ -144,12 +144,12 @@ static void demo_project(proj_t *p, lanes_store_t *l)
         return;
     }
 #endif
-    if (sizeof *p == sizeof DEMO_PROJ && sizeof *l == sizeof DEMO_LANES) {
-        for (i = 0; i < sizeof *p; i++)
+    if (sizeof DEMO_PROJ <= sizeof *p && sizeof *l == sizeof DEMO_LANES) {
+        for (i = 0; i < sizeof DEMO_PROJ; i++)
             ((uint8_t *)p)[i] = DEMO_PROJ[i];
         for (i = 0; i < sizeof *l; i++)
             ((uint8_t *)l)[i] = DEMO_LANES[i];
-        if (proj_ok(p) && lanes_ok(l))
+        if (proj_upgrade(p, (int)sizeof DEMO_PROJ) && proj_ok(p) && lanes_ok(l))
             return;
     }
     demo_fixture(p, l);
@@ -292,6 +292,8 @@ static volatile uint32_t cpu_us, cpu_peak10, cpu_avg10;
 static volatile uint32_t meas_peak10, meas_sum10, meas_n, meas_reset;
 static uint32_t win_n, win_peak, win_sum;
 static float gain_now, pan_l[NVOICES], pan_r[NVOICES], send_g[NVOICES];
+static volatile float mix_now[NVOICES][3];        /* each voice's LEVEL, PAN and SEND as the mix has them now (the
+                                                  * knobs and the matrix's rows, decision 31): the mixer pages */
 /* the send effect (fx/fx.h): its lines in the pool; the mix and the send a block */
 static fx_t fxs;
 static int16_t fx_dline[2u * FX_DLEN] PLAT_POOL, fx_rline[FX_RLEN] PLAT_POOL;
@@ -353,6 +355,25 @@ static void midi_in(uint32_t t0)
             }
         }
     }
+}
+
+/* voice v's gains in the mix at the block's sample off: its LEVEL, PAN and SEND knobs (as the voice has them now) plus
+ * their rows' cables (decision 31: the knob the offset, CV_FULL its whole range), clamped; a mute or solo silences it
+ * (a mute ramps), the send is after the level */
+static void mix_target(uint32_t v, uint32_t off, float *tl, float *tr, float *ts)
+{
+    const float *f = voices[v].sm.f;
+    float lv = fm_clampf(f[VP_LEVEL] + row_cables(&prj.mx, v, D_LEVEL, &ctx, off) * (1.0f / CV_FULL), 0.0f, 1.0f);
+    float pn = fm_clampf(f[VP_PAN] + row_cables(&prj.mx, v, D_PAN, &ctx, off) * (2.0f / CV_FULL), -1.0f, 1.0f);
+    float sn = fm_clampf(f[VP_SEND] + row_cables(&prj.mx, v, D_SEND, &ctx, off) * (1.0f / CV_FULL), 0.0f, 1.0f);
+    float on = v < nvoices_now && !(prj.vmute >> v & 1u) && (!solo || solo == v + 1u) ? 1.0f : 0.0f;
+    float a = (pn + 1.0f) * (FM_PI * 0.25f), g = lv * on;
+    *tl = g * fm_cosf(a);
+    *tr = g * fm_sinf(a);
+    *ts = g * (set.worst == 2u ? 1.0f : sn);    /* (BENCH's +FX: every send full) */
+    mix_now[v][0] = lv;
+    mix_now[v][1] = pn;
+    mix_now[v][2] = sn;
 }
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
@@ -425,44 +446,54 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         cpu2_job(0);                             /* it dropped the job (cpu2_fallback): here */
 
     /* the mix: 5 V = -6 dBFS a voice, level, pan and the FX send (after the level and the mute) ramped across the
-     * block; the send effect's returns; x MASTER, then the soft clipper (four voices rarely peak together: the defaults
-     * peak at -6 dBFS at full MASTER) */
+     * block, or every TICK samples for a voice whose LEVEL, PAN or SEND row has a cable (decision 31); the send
+     * effect's returns; x MASTER, then the soft clipper (four voices rarely peak together: the defaults peak at -6 dBFS
+     * at full MASTER) */
     k = 0.5f / OSC_V;
     {
         float sg[NVOICES], sd[NVOICES], vp[NVOICES], fxp[FXP_N], speak = 0.0f;
+        uint32_t cabled = 0, i0, i1;
         for (v = 0; v < NVOICES; v++) {
-            float lv = v < nvoices_now && !(prj.vmute >> v & 1u) && (!solo || solo == v + 1u) ? voices[v].sm.f[VP_LEVEL]
-                                                                                                 : 0.0f;   /* (a mute
-                                                                                                            * ramps) */
-            float a = (voices[v].sm.f[VP_PAN] + 1.0f) * (FM_PI * 0.25f), tl = lv * fm_cosf(a), tr = lv * fm_sinf(a);
-            float ts = lv * (set.worst == 2u ? 1.0f : voices[v].sm.f[VP_SEND]);   /* (BENCH's +FX: every send full) */
             gl[v] = pan_l[v];
             gr[v] = pan_r[v];
             sg[v] = send_g[v];
-            dl[v] = (tl - gl[v]) / (float)n;
-            dr[v] = (tr - gr[v]) / (float)n;
-            sd[v] = (ts - sg[v]) / (float)n;
-            pan_l[v] = tl;
-            pan_r[v] = tr;
-            send_g[v] = ts;
             vp[v] = 0.0f;
+            if (matrix_row_on(&prj.mx, (int)v, D_LEVEL) || matrix_row_on(&prj.mx, (int)v, D_PAN) ||
+                matrix_row_on(&prj.mx, (int)v, D_SEND))
+                cabled |= 1u << v;
         }
-        for (i = 0; i < n; i++) {
-            float sl = 0.0f, sr = 0.0f, ss = 0.0f;
-            for (v = 0; v < nvoices_now; v++) {
-                float y = vbuf[vcur][v][6][i];
-                sl += y * gl[v];
-                sr += y * gr[v];
-                ss += y * sg[v];
-                vp[v] = fm_maxf(vp[v], fm_fabsf(y));
-                gl[v] += dl[v];
-                gr[v] += dr[v];
-                sg[v] += sd[v];
+        for (i0 = 0; i0 < n; i0 = i1) {
+            i1 = cabled ? (i0 + TICK < n ? i0 + TICK : n) : n;   /* (none cabled: the block in one) */
+            for (v = 0; v < NVOICES; v++) {
+                float tl, tr, ts, span;
+                if (i0 && !(cabled >> v & 1u))
+                    continue;                    /* (its block-long ramp goes on) */
+                span = (float)((cabled >> v & 1u) ? i1 - i0 : n);
+                mix_target(v, (cabled >> v & 1u) ? i1 - 1u : n - 1u, &tl, &tr, &ts);
+                dl[v] = (tl - gl[v]) / span;
+                dr[v] = (tr - gr[v]) / span;
+                sd[v] = (ts - sg[v]) / span;
+                pan_l[v] = tl;
+                pan_r[v] = tr;
+                send_g[v] = ts;
             }
-            mix_l[i] = sl;
-            mix_r[i] = sr;
-            mix_s[i] = ss;
-            speak = fm_maxf(speak, fm_fabsf(ss));
+            for (i = i0; i < i1; i++) {
+                float sl = 0.0f, sr = 0.0f, ss = 0.0f;
+                for (v = 0; v < nvoices_now; v++) {
+                    float y = vbuf[vcur][v][6][i];
+                    sl += y * gl[v];
+                    sr += y * gr[v];
+                    ss += y * sg[v];
+                    vp[v] = fm_maxf(vp[v], fm_fabsf(y));
+                    gl[v] += dl[v];
+                    gr[v] += dr[v];
+                    sg[v] += sd[v];
+                }
+                mix_l[i] = sl;
+                mix_r[i] = sr;
+                mix_s[i] = ss;
+                speak = fm_maxf(speak, fm_fabsf(ss));
+            }
         }
         for (v = 0; v < NVOICES; v++)            /* the meters: after the level */
             vmeter[v] = fm_maxf(vmeter[v], vp[v] * fm_sqrtf(pan_l[v] * pan_l[v] + pan_r[v] * pan_r[v]));
@@ -553,7 +584,8 @@ static void presets_load(void)
 {
     uint32_t i;
     for (i = 0; i < 2u; i++)
-        if (plat_store_load(OBJ_PRESETS0 + i, &pre[i], sizeof pre[i]) != (int)sizeof pre[i] || !presets_ok(&pre[i]))
+        if (!presets_upgrade(&pre[i], plat_store_load(OBJ_PRESETS0 + i, &pre[i], sizeof pre[i])) ||
+            !presets_ok(&pre[i]))
             presets_init(&pre[i]);
 }
 
@@ -566,7 +598,7 @@ static void slots_scan(void)                     /* which slots hold a project, 
     uint32_t s, i;
     slot_used = 0;
     for (s = 0; s < NPROJ; s++) {
-        if (plat_store_head(OBJ_PROJ0 + 2u * s, &h, sizeof h) != (int)sizeof h || h.magic != PROJ_MAGIC ||
+        if (plat_store_head(OBJ_PROJ0 + 2u * s, &h, sizeof h) != (int)sizeof h || !proj_head_ok(h.magic) ||
             !name_ok(h.name))
             continue;
         slot_used |= (uint8_t)(1u << s);
@@ -575,9 +607,10 @@ static void slots_scan(void)                     /* which slots hold a project, 
     }
 }
 
-static int proj_read(uint32_t s, proj_t *p, lanes_store_t *l)   /* slot s, whole and sound: 1 */
+static int proj_read(uint32_t s, proj_t *p, lanes_store_t *l)   /* slot s, whole and sound (an older format
+                                                                 * upgraded): 1 */
 {
-    return s < NPROJ && plat_store_load(OBJ_PROJ0 + 2u * s, p, sizeof *p) == (int)sizeof *p && proj_ok(p) &&
+    return s < NPROJ && proj_upgrade(p, plat_store_load(OBJ_PROJ0 + 2u * s, p, sizeof *p)) && proj_ok(p) &&
            plat_store_load(OBJ_PROJ0 + 2u * s + 1u, l, sizeof *l) == (int)sizeof *l && lanes_ok(l);
 }
 

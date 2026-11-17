@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* The DEMO project (DESIGN.md section 10), made by tools/demo_from_backup.py from coastline-backup-2026-11-17.bak, slot 1
- * ("DEMO", named DEMO; its voices BASS, LOCK OCTAVE, PERC, PLUCK): proj_t and lanes_store_t as they were saved. app.c demo_project
- * takes them only if they are the size those structs have now and make sense; else the coded demo. Do not edit:
- * run the tool again. */
+ * ("DEMO", named DEMO; its voices BASS, LOCK OCTAVE, PERC, PLUCK): proj_t and lanes_store_t as they were saved (PJ03). app.c demo_project
+ * takes them if they are this format or one proj_upgrade takes, and make sense; else the coded demo. Do not
+ * edit: run the tool again. */
 #pragma once
 #include <stdint.h>
 
