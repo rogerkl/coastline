@@ -257,8 +257,9 @@ int main(void)
         CHECK(proj_upgrade(&q, (int)sizeof DEMO_PROJ) && proj_ok(&q) && lanes_ok(&ls) && !strcmp(t, "DEMO"),
               "the DEMO makes sense: '%s'", t);
         CHECK(q.mx.r[0][D_BALIN].c[0].src == SRC_V(0, VO_SLP) && q.mx.r[0][D_BALIN].c[0].amt == 100 &&
-              !q.mx.r[0][D_BALIN].n && new_rows_empty(q.mx.r[0]) && new_rows_empty(q.mx.r[3]),
-              "the DEMO's patch: BASS's Slope into its Balance input; the mix rows empty");
+              !q.mx.r[0][D_BALIN].n, "the DEMO's patch: BASS's Slope into its Balance input");
+        CHECK(q.mx.r[1][D_PAN].c[0].src == SRC_LFO(3, 2) && q.mx.r[3][D_SEND].c[0].src == SRC_LFO(2, 2) &&
+              q.mx.r[3][D_SEND].c[0].amt == -50, "the DEMO's mix rows: LFO 4 pans LOCK OCTAVE, LFO 3 into PLUCK's send");
     }
     CHECK(sizeof(proj_t) <= 3840u && sizeof(lanes_store_t) <= 3840u && sizeof(presets_store_t) <= 3840u,
           "store objects fit: %u %u %u", (unsigned)sizeof(proj_t), (unsigned)sizeof(lanes_store_t),
