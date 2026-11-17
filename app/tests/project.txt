@@ -29,7 +29,7 @@ expect pch2 78
 expect pch3 71
 expect dirty 1
 shot project-name.png
-# into slot 2 (empty: no question); back to EDIT
+# into slot 2 (empty: no question; all five objects written: the project, its four scenes); back to EDIT
 turn K1 1
 expect psel 1
 tap SAVE
@@ -38,6 +38,7 @@ expect slot1 1
 expect proj 1
 expect dirty 0
 expect group 0
+expect wrote 31
 # a change, then slot 1 (empty), INIT (unsaved: OCT+ twice), slot 2 again
 turn K1 5
 expect v0p0 5000
@@ -86,7 +87,7 @@ tap SAVE
 wait 100
 expect proj 1
 expect group 0
-# a quick save (SAVE held): the current slot; with none, PROJECT asks for one
+# a quick save (SAVE held): the current slot (only what changed: the project); with none, PROJECT asks for one
 turn K1 3
 expect dirty 1
 press SAVE
@@ -95,6 +96,7 @@ release SAVE
 wait 100
 expect dirty 0
 expect proj 1
+expect wrote 1
 tap SAVE
 turn K1 7
 tap OCT+
@@ -125,7 +127,7 @@ expect l6s00n 36
 expect group 0
 expect dirty 1
 expect proj 1
-# saving while playing: the lanes carry on
+# saving while playing: the lanes carry on (only scene 1's lanes written: the lane copy)
 expect playing 1
 press SAVE
 wait 700
@@ -133,6 +135,7 @@ release SAVE
 wait 300
 expect dirty 0
 expect playing 1
+expect wrote 2
 # a restart: the current slot and its content
 turn K1 2
 reboot

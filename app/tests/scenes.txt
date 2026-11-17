@@ -1,0 +1,314 @@
+# COASTLINE, scenes (DESIGN.md decision 33): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/scenes.txt app/build/host
+# Four scenes a project, each its own eight lanes; white keys 13..16 on the HOME pages (w12..w15) pick one: stopped at
+# once, playing as SWITCH (GLO CLOCK K3; sw 0 BAR: every lane from FIRST at the next bar line, 1 STEP: each lane at its
+# next step where it is, 2 1A END: every lane from FIRST when lane 1A wraps). scene: the one playing (1..4), sq: asked
+# for, lscN: the scene lane N plays, sKlN...: scene K's lane N (lN...: the playing scene's). Lane mutes are every
+# scene's; SAVE held + a key 13..16 copies the playing scene there. The fixture: 1A 8 eighths, 2A 5 (l2), at 120 BPM
+# (an eighth 250 ms, a bar 2 s).
+wait 600
+expect scene 1
+expect sq 1
+expect sw 0
+expect playing 1
+tap HOME
+expect group 5
+# scenes 2..4 start empty (16 empty steps a lane)
+expect s1l0len 8
+expect s2l0len 16
+expect s2l0s00g 0
+expect s4l2len 16
+# stopped: a key switches at once, and the pages show and edit the scene playing
+tap PLAY
+wait 30
+expect playing 0
+key w13 down
+key w13 up
+wait 20
+expect scene 2
+expect sq 2
+expect l0len 16
+expect lsc0 2
+expect lsc7 2
+shot scenes-perform.png
+key w12 down
+key w12 up
+wait 20
+expect scene 1
+expect l0len 8
+# the playing scene copied into scene 2 (SAVE held + key 14), then 2's lane 1A shortened to 4 (ARP + white key 4)
+press SAVE
+key w13 down
+key w13 up
+wait 20
+release SAVE
+expect s2l0len 8
+expect s2l0s00g 1
+expect s2l2len 5
+expect dirty 1
+key w13 down
+key w13 up
+wait 20
+expect scene 2
+tap SEQ
+press ARP
+key w3 down
+wait 30
+key w3 up
+release ARP
+expect s2l0len 4
+expect s1l0len 8
+# mutes are every scene's: lane 3 (1B) muted on HOME, in all four
+tap HOME
+key w2 down
+key w2 up
+expect s1l2mute 1
+expect s2l2mute 1
+expect s4l2mute 1
+key w2 down
+key w2 up
+expect s3l2mute 0
+# BAR: from scene 1, PLAY, scene 2 asked for half a second in: still 1 just before the bar, 2 just after it, and 2A
+# from its FIRST step (playing on it would be at step 4: 8 eighths in a 5-step lane)
+key w12 down
+key w12 up
+wait 20
+expect scene 1
+press PLAY
+wait 12
+expect playing 1
+release PLAY
+wait 486
+key w13 down
+key w13 up
+wait 20
+expect sq 2
+expect scene 1
+shot scenes-queued.png
+wait 1440
+expect scene 1
+expect lsc2 1
+wait 120
+expect scene 2
+expect lsc0 2
+expect lsc7 2
+expect l2now 0
+expect sq 2
+# STEP: stopped, scene 1, SWITCH to STEP (GLO CLOCK K3); PLAY; scene 2 asked for 300 ms in: each lane takes it at its
+# next step (the eighths at 500 ms), where it is (2A at its third step, not its first)
+tap PLAY
+wait 30
+key w12 down
+key w12 up
+wait 20
+expect scene 1
+tap GLO
+turn SELECT -5
+turn SELECT 1
+expect page 1
+turn K3 1
+expect sw 1
+shot glo-switch.png
+tap HOME
+press PLAY
+wait 12
+release PLAY
+wait 286
+key w13 down
+key w13 up
+wait 150
+expect lsc2 1
+expect scene 2
+wait 70
+expect lsc2 2
+expect lsc0 2
+expect l2now 2
+wait 120
+expect lsc7 2
+# 1A END: stopped, scene 2 (its 1A 4 eighths: wraps every second), scene 1 asked for 300 ms in: when 1A wraps every
+# lane starts again (2A from its first step, where it would be at its fifth)
+tap PLAY
+wait 30
+key w13 down
+key w13 up
+wait 20
+expect scene 2
+tap GLO
+turn K3 1
+expect sw 2
+tap HOME
+press PLAY
+wait 12
+release PLAY
+wait 286
+key w12 down
+key w12 up
+wait 640
+expect scene 2
+expect lsc2 2
+wait 120
+expect scene 1
+expect lsc0 1
+expect lsc2 1
+expect lsc7 1
+expect l2now 0
+# asked for and taken back: the playing scene's key cancels (playing, SWITCH at the bar)
+tap GLO
+turn K3 -2
+expect sw 0
+tap HOME
+key w14 down
+key w14 up
+wait 20
+expect sq 3
+key w12 down
+key w12 up
+wait 20
+expect sq 1
+wait 2100
+expect scene 1
+expect lsc0 1
+# scene locks (decision 34), stopped (a switch at once): voice 1's MULTIPLY at 0 for every scene; HOME + key 14 tapped:
+# LOCK learn for scene 2 (it starts playing); MULTIPLY turned to 30 %: locked there, its own value 0
+tap PLAY
+wait 30
+expect playing 0
+tap EDIT
+expect page 0
+turn SELECT 1
+expect page 1
+turn K3 -100
+expect v0p5 0
+tap HOME
+press HOME
+key w13 down
+wait 30
+key w13 up
+release HOME
+wait 20
+expect lock 2
+expect scene 2
+expect group 5
+tap EDIT
+turn K3 30 45
+wait 20
+expect v0p5 300
+expect lk2n 1
+expect lk2i0k 1
+expect lk2i0v 0
+expect lk2i0i 5
+expect lk2i0x 300
+expect lk2i0o 0
+shot scene-lock-edit.png
+tap HOME
+expect lock 0
+expect group 5
+# scene 1: MULTIPLY back to its own value; scene 2: the lock's again
+key w12 down
+key w12 up
+wait 20
+expect scene 1
+expect v0p5 0
+expect lk1n 0
+key w13 down
+key w13 up
+wait 20
+expect v0p5 300
+# a locked knob turned in its scene moves the lock; an unlocked one (OVERTONE) changes every scene
+tap EDIT
+turn K3 10 45
+turn K1 -50
+wait 20
+expect v0p5 400
+expect lk2i0x 400
+expect v0p3 0
+tap HOME
+key w12 down
+key w12 up
+wait 20
+expect v0p5 0
+expect v0p3 0
+# a preset into voice 1 in scene 2 (INIT): its own sound changes (MULTIPLY's own 35 %), the lock stays on
+key w13 down
+key w13 up
+wait 20
+tap EDIT
+turn PRESET 1
+expect vpsel 0
+tap OCT+
+tap OCT-
+wait 20
+expect v0p5 400
+expect lk2i0o 350
+expect v0p3 500
+# the SCENE sheet (HOME + key 15 held, scene 3, not playing): no locks; key 14's: K4 its value, OCT- removes it (in the
+# scene playing: back to its own value)
+tap HOME
+press HOME
+key w14 down
+wait 500
+expect lkheld 3
+expect lk3n 0
+key w14 up
+expect lock 0
+key w13 down
+wait 500
+expect lkheld 2
+turn K4 -10 45
+wait 20
+expect lk2i0x 300
+expect v0p5 300
+shot scene-sheet.png
+tap OCT-
+expect lk2n 0
+expect v0p5 350
+key w13 up
+release HOME
+wait 20
+expect lkheld 0
+expect lock 0
+expect group 5
+# learned again for the save: MULTIPLY at 60 % in scene 2
+press HOME
+key w13 down
+key w13 up
+release HOME
+wait 20
+expect lock 2
+tap EDIT
+turn K3 25 45
+wait 20
+expect lk2i0x 600
+tap HOME
+expect lock 0
+# saved and started again: the scenes, the playing one and SWITCH kept
+key w13 down
+key w13 up
+wait 2100
+expect scene 2
+tap SAVE
+expect group 6
+tap SAVE
+wait 100
+expect dirty 0
+reboot
+wait 300
+expect scene 2
+expect sw 0
+expect l0len 4
+expect s1l0len 8
+expect s2l2len 5
+expect s3l0len 16
+expect lk2n 1
+expect v0p5 600
+expect lk2i0o 350
+expect group 0
+expect playing 1
+tap PLAY
+wait 30
+tap HOME
+key w12 down
+key w12 up
+wait 20
+expect scene 1
+expect v0p5 350

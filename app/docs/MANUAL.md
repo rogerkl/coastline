@@ -5,8 +5,8 @@ with a patch matrix and live Perform and Macro pages. Each voice is inspired by 
 
 **This is a development build (milestone 7).** It has the four voices and their EDIT pages, the eight lanes with the
 SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
-CABLES pages, the Perform page and eight Macro pages with learn, projects and voice presets (with names, voice and lane
-copy, and a backup over USB), the FX mixer with a shared delay and plate reverb, and GLO with a BENCH page that measures
+CABLES pages, the Perform page and eight Macro pages with learn, four scenes a project (with scene locks), projects and
+voice presets (with names, voice and lane copy, and a backup over USB), the FX mixer with a shared delay and plate reverb, and GLO with a BENCH page that measures
 what it all costs. It has not run on an FM-1 yet: the CPU numbers come from BENCH when one does (DESIGN.md,
 CLAUDE.md).
 
@@ -23,7 +23,7 @@ CLAUDE.md).
 5. SEQ, LANES and LANE
 6. The keys, SCL and REC
 7. The patch matrix: PATCH and CABLES
-8. HOME: Perform and Macro
+8. HOME: Perform, Macro and scenes
 9. GLO
 10. Projects and presets
 11. FX: the mixer, the delay and the reverb
@@ -99,6 +99,9 @@ that plays. Notes are quantised to the lane's scale (or the global one), then tr
 
 At the first start, each A lane plays a short pattern in eighths (8, 5, 7 and 3 steps). The B lanes are empty; 2B is
 in OSC role, so voice 2's Slope tracks its melody.
+
+A project has **four scenes**, each its own eight lanes; one plays, and the SEQ, LANES and LANE pages edit it. White
+keys 13–16 on the HOME pages switch between them (section 8).
 
 ## 4. The EDIT pages
 
@@ -318,20 +321,20 @@ MULTIPLY → MULT CV, RISE and FALL → SLP TIME, MODE → SLP CYCLE, BALANCE �
 PAN → PAN, and so on; a knob with no input says so). On the empty slot OCT− goes back to the EDIT page; EDIT does too. OCT− and OCT+ alone on
 the EDIT, SEQ and LANE pages shift the keys' octave when released.
 
-## 8. HOME: Perform and Macro
+## 8. HOME: Perform, Macro and scenes
 
 Press **HOME**: the Perform page; HOME again (or SELECT) for MACRO 1 to 8, then Perform again. HOME acts when released,
 unless it was held for a key.
 
 On every HOME page the **white keys mute**: keys 1–8 the lanes (1A, 1B, 2A ... 4B, as on LANES), keys 9–12 the voices.
 The lit keys are what plays. A muted voice is silent in the mix but keeps running, so its outputs still reach the patch.
-In keyboard mode (SCL) the keys play instead.
+Keys 13–16 are the **scenes** (below). In keyboard mode (SCL) the keys play instead.
 
 ### Perform
 
 The selected voice (ALGORITHM), its colour framing the page, over its output: four large knobs, as the EDIT pages step
 them, and the eight lanes' playheads at the bottom (a dim lane is muted). The squares at the top left are the voices'
-mutes.
+mutes; at the top right, the four scenes (the playing one lit, one asked for flashing).
 
 | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- |
@@ -377,6 +380,53 @@ held (a key released within 0.4 s with no knob turned is a tap: learn).
 
 ![MACRO EDIT: K1's two targets, the first selected](img/screen-macro-sheet.png "MACRO EDIT")
 
+### Scenes
+
+A project has four scenes. Each has its own eight lanes (their steps and settings) and up to 16 **locks**: knobs it
+holds at its own values while it plays. Everything else is the project's, the same in every scene: the voices' sounds,
+the patch, the macros, the LFOs, the FX, the tempo, and the mutes (a lane muted is muted in every scene).
+
+**White keys 13–16** on a HOME page pick scene 1–4. Stopped, the scene changes at once. Playing, it is asked for (the
+top bar flashes `S1>3`) and starts as **SWITCH** says (GLO, CLOCK page, K3; saved with the project):
+
+| SWITCH | The scene starts |
+| --- | --- |
+| BAR (the default) | At the next bar line (4 beats from PLAY); every lane from its first step |
+| STEP | At each lane's own next step, where the lane is (wrapped into its new length) |
+| 1A END | When lane 1A starts its cycle again; every lane from its first step |
+
+The playing scene's key takes a request back. The SEQ, LANES and LANE pages edit the playing scene, and every page's top
+bar shows it (`S2`) where its tabs leave room. A new project's scenes 2–4 are empty (16 empty steps a lane), and so are
+those of a project saved before there were scenes.
+
+**SAVE held + white key 13–16** (on a HOME page) copies the playing scene, its lanes and its locks, into that scene: a
+quick way to make a variation.
+
+![Perform with the scenes at the top right, scene 2 asked for while 1 plays](img/screen-scenes.png "Scenes")
+
+**Scene locks.** Each voice has one sound for every scene; a scene changes only what it locks. Anything a macro can
+learn can be locked: a knob on the EDIT pages (but MODE), on Perform, on FX or on the LFO page, or K4 on a cable in
+PATCH.
+
+- Hold HOME and **tap** white key 13–16: LOCK learn for that scene (`LOCK S2` flashes at the top of every page; tap
+  again for off). If it is not the playing scene, it is asked for, and the learn starts when it plays. Every knob then
+  turned is locked in the scene at the value it was turned to (16 at most: `LOCK FULL`). Press **HOME** to end it.
+- In the playing scene, turning a locked knob changes the scene's value; any other knob changes the project, so every
+  scene hears it. A locked knob has the scene's number by its arc.
+- When the scene stops playing, its locked knobs go back to their own values; the next scene's locks apply. They glide
+  there, as on a project load.
+- Loading a voice preset or copying a voice changes the voice's own sound; the playing scene's locks on it stay on.
+
+**The SCENE sheet.** Hold HOME and **hold** white key 13–16: that scene's locks, while the key is held.
+
+| Control | Does |
+| --- | --- |
+| K1 | The lock |
+| K4 | Its value |
+| OCT− | Removes the lock (in the playing scene, the knob goes back to its own value) |
+
+![The SCENE sheet: scene 2's lock on voice 1's MULTIPLY](img/screen-scene-sheet.png "SCENE")
+
 ## 9. GLO
 
 Press **GLO**; GLO again (or SELECT) for the next page: GLOBAL, CLOCK, LFO, LFO SET, MIDI, BENCH. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
@@ -384,13 +434,13 @@ Press **GLO**; GLO again (or SELECT) for the next page: GLOBAL, CLOCK, LFO, LFO 
 that came too late since power-on), then the last block's render time and the cores in use. After a save, **SAVE** at the
 right is how long the flash took (the sound pauses meanwhile).
 
-OVERDRIVE, DRIFT, WOODINESS and the BPM belong to the project; QUALITY, the clock's source, the MIDI channels and the
+OVERDRIVE, DRIFT, WOODINESS, the BPM and SWITCH belong to the project; QUALITY, the clock's source, the MIDI channels and the
 BENCH settings to the unit (section 10).
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
-| CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | – | – |
+| CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene starts, BAR, STEP or 1A END (section 8) | – |
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
 | BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate) | CORES (1 or 2, from the next start: save first) |
 
@@ -446,7 +496,8 @@ skips everything after its oscillator.
 
 A **project** is everything that makes the sound:
 - the four voices, with their names;
-- the patch, the eight lanes (with their mutes), the macro pages and the voice mutes;
+- the patch, the four scenes (each its eight lanes and locks; the lanes' mutes), which scene plays and SWITCH, the
+  macro pages and the voice mutes;
 - the BPM, the global scale and root, OVERDRIVE, DRIFT and WOODINESS.
 
 The **unit** keeps the rest: QUALITY, CORES, the MIDI channels and clock source, the keys' octave and keyboard mode,
@@ -461,8 +512,10 @@ a unit setting) has changed since it was saved.
 | SAVE held (0.6 s), released | Quick save into the current slot (with none, PROJECT asks for one) |
 | SAVE held + ALGORITHM, on EDIT | Copies the selected voice (panel, name, patch rows) into the voice turned to, on release |
 | SAVE held + black key 1–8 | Copies the selected lane (steps and settings) into that lane; it keeps its role, FOLLOW and mute |
+| SAVE held + white key 13–16, on HOME | Copies the playing scene (lanes and locks) into that scene (section 8) |
 
-A save stops the sound for a moment (the flash is erased) and works while playing: the lanes carry on. A project loads
+A save stops the sound for a moment (the flash is erased) and works while playing: the lanes carry on. It writes only
+what changed since the slot was loaded or saved (the project's settings, a scene's lanes), so the pause is short. A project loads
 between two blocks: the knobs glide to the new values and the lanes take their new steps from their next step.
 
 ### PROJECT
@@ -509,8 +562,13 @@ Every project slot, the presets and the unit's settings go to a file and back, a
     python3 fm1-base/tools/fm1_backup.py restore coastline.bak
 
 A backup takes what is saved (the working project's unsaved changes are not in it). Projects, presets and backups
-from before LEVEL, PAN and SEND were patch rows load as they were, those rows empty; a project is kept in the new form
-the next time it is saved. A restore asks on the FM-1 first
+from before LEVEL, PAN and SEND were patch rows load as they were, those rows empty; projects from before the scenes
+load with scenes 2–4 empty. A project is kept in the new form the next time it is saved.
+
+A backup made before the scenes (version 1) is refused as it is: turn it into this firmware's first, then restore that
+file:
+
+    python3 tools/backup_upgrade.py coastline-old.bak coastline-new.bak A restore asks on the FM-1 first
 (SEL yes, HOME no), is refused while playing (STOP FIRST), and replaces everything.
 
 ## 11. FX: the mixer, the delay and the reverb

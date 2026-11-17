@@ -34,4 +34,6 @@ for s in app/tests/*.txt; do
     echo "$out" | grep -q "EXPECTATIONS FAILED" && { echo "$out" | grep -E "FAIL"; echo "FAILED: $s"; exit 1; }
     echo "$(basename "$s"): $(echo "$out" | tail -1)"
 done
+# a backup from before the scenes made this firmware's (tools/backup_upgrade.py), against project.txt's backup
+"$PY" test/backup_test.py app/build/host/coastline.bak
 echo "test/run.sh: all passed"

@@ -52,8 +52,9 @@ typedef struct {
 } settings_t;
 static settings_t set;
 static proj_t prj;                       /* the working project */
-static lanes_store_t ls;                 /* its lanes */
-#define lanes (ls.lane)
+static lanes_store_t scn[NSCENES];       /* its scenes' lanes */
+static volatile uint8_t scene_play;      /* the scene playing (the render's): its lanes are `lanes` */
+#define lanes (scn[scene_play].lane)
 #define mc (prj.mc)                      /* its macros */
 static uint8_t set_dirty;                /* the project changed since it was loaded or saved */
 static uint8_t unit_dirty;               /* the unit's settings changed since they were saved */
@@ -100,7 +101,15 @@ static void voice_defaults(uint32_t v, voice_panel_t *p)
     }
 }
 
-static void demo_fixture(proj_t *p, lanes_store_t *l)
+static void proj_new(proj_t *p, lanes_store_t *l)   /* INIT: four scenes (l[NSCENES]), all empty */
+{
+    uint32_t k;
+    proj_init(p, &l[0]);
+    for (k = 1; k < NSCENES; k++)
+        lanes_init(&l[k]);
+}
+
+static void demo_fixture(proj_t *p, lanes_store_t *l)   /* (l[NSCENES]: scene 1's lanes, the others empty) */
 {
     static const int8_t P0[8] = {-12, 0, -5, -2, -12, 3, -5, -7}, P1[5] = {7, 10, 12, 15, 10},
                         P2[7] = {12, 19, 15, 24, 17, 22, 14}, P3[3] = {24, 31, 27};
@@ -108,7 +117,7 @@ static void demo_fixture(proj_t *p, lanes_store_t *l)
     static const uint8_t LEN[NVOICES] = {8, 5, 7, 3};
     static const char *const NAME[NVOICES] = {"BASS", "LOCK OCTAVE", "PERC", "PLUCK"};
     uint32_t v, i;
-    proj_init(p, l);
+    proj_new(p, l);
     name_set(p->name, "DEMO");
     for (v = 0; v < NVOICES; v++) {
         lane_t *a = &l->lane[2 * v];
@@ -134,10 +143,11 @@ static int host_shipped_demo;
 #endif
 
 /* DEMO, the first start and PROJECT's DEMO entry: proj/demo_data.h (a project saved and backed up, made into data by
- * tools/demo_from_backup.py), if it is this format or one proj_upgrade takes, and makes sense; else the coded demo */
+ * tools/demo_from_backup.py), if it is this format or one proj_upgrade takes, and makes sense; else the coded demo.
+ * l[NSCENES]: scene 1's lanes, and the others' where the DEMO has them (DEMO_SCENE2..4), else empty */
 static void demo_project(proj_t *p, lanes_store_t *l)
 {
-    uint32_t i;
+    uint32_t i, k;
 #ifdef SCRIPT_FIXTURE
     if (!host_shipped_demo) {
         demo_fixture(p, l);
@@ -149,8 +159,20 @@ static void demo_project(proj_t *p, lanes_store_t *l)
             ((uint8_t *)p)[i] = DEMO_PROJ[i];
         for (i = 0; i < sizeof *l; i++)
             ((uint8_t *)l)[i] = DEMO_LANES[i];
-        if (proj_upgrade(p, (int)sizeof DEMO_PROJ) && proj_ok(p) && lanes_ok(l))
+        for (k = 1; k < NSCENES; k++)
+            lanes_init(&l[k]);
+#ifdef DEMO_SCENES
+        for (k = 1; k < NSCENES; k++)
+            if (DEMO_SCENE[k - 1] && DEMO_SCENE_LEN[k - 1] == sizeof l[k])
+                for (i = 0; i < sizeof l[k]; i++)
+                    ((uint8_t *)&l[k])[i] = DEMO_SCENE[k - 1][i];
+#endif
+        for (k = 0; k < NSCENES && lanes_ok(&l[k]); k++)
+            ;
+        if (proj_upgrade(p, (int)sizeof DEMO_PROJ) && proj_ok(p) && k == NSCENES) {
+            scenes_mutes(l, p->scene);
             return;
+        }
     }
     demo_fixture(p, l);
 }
@@ -209,6 +231,17 @@ static uint32_t wrap_ago[NLANES];
 
 static clk_t clk;
 static lane_run_t lrun[NLANES];
+/* the scenes in the render (DESIGN.md decision 33): the UI asks for one (scene_q; scene_play: none asked), the render
+ * switches the lanes to it as SWITCH says (prj.sw: at the bar, at each lane's next step, when lane 1A wraps) or at once
+ * while stopped; lsc: the scene each lane plays meanwhile. scene_play follows at the first lane switched */
+#define BAR_TICKS (4u * PPQN)
+static volatile uint8_t scene_q;
+static uint8_t lsc[NLANES];
+static struct {
+    uint8_t on, target, mode, started, wrapped;  /* armed; for which scene; SW_*; a lane switched; 1A did (SW_1AEND) */
+    uint32_t at;                                 /* the tick (SW_BAR, SW_1AEND once 1A switched; SW_STEP: from) */
+} swr;
+#define rlane(l) (scn[lsc[l]].lane[l])          /* the lane l plays (the render's) */
 static lane_change_t lch[NLANES][MAXCH];
 static uint32_t nlch[NLANES];
 static volatile int32_t ov_note[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* a held key or MIDI note on the lane */
@@ -266,7 +299,7 @@ static void render_voice(uint32_t v)
         lin = vbuf[vcur ^ 1u][v][2];
     while (pos < block_n) {                      /* cut where an input may change */
         uint32_t next = eval_next_cut(&prj.mx, v, &ctx, pos, block_n);
-        eval_inputs(&prj.mx, v, &lanes[2u * v + 1u], &ctx, pos, &in);
+        eval_inputs(&prj.mx, v, &rlane(2u * v + 1u), &ctx, pos, &in);
         in.linfm_audio = lin ? lin + pos : 0;
         in.balance_audio = bal ? bal + pos : 0;
         voice_render(&voices[v], &block_panel[v], &in, &out, pos, next - pos);
@@ -376,6 +409,74 @@ static void mix_target(uint32_t v, uint32_t off, float *tl, float *tr, float *ts
     mix_now[v][2] = sn;
 }
 
+static void scene_arm(void)                      /* the block's start: a switch to arm (or done at once, stopped) */
+{
+    uint32_t q = scene_q, l, t;
+    if (q >= NSCENES)
+        return;
+    if (!clk.running) {                          /* stopped: at once */
+        for (l = 0; l < NLANES; l++)
+            lsc[l] = (uint8_t)q;
+        scene_play = (uint8_t)q;
+        swr.on = swr.started = swr.wrapped = 0;
+        return;
+    }
+    if (swr.started)                             /* (under way: it finishes first) */
+        return;
+    if (q == scene_play) {                       /* none asked, or taken back */
+        swr.on = 0;
+        return;
+    }
+    if (swr.on && swr.target == q)
+        return;
+    t = clk.tick + (clk.frac > 0.0f ? 1u : 0u);  /* (now, in whole ticks) */
+    swr.on = 1;
+    swr.target = (uint8_t)q;
+    swr.mode = prj.sw < SW_N ? prj.sw : SW_BAR;
+    swr.wrapped = 0;
+    swr.at = swr.mode == SW_BAR ? (t + BAR_TICKS - 1u) / BAR_TICKS * BAR_TICKS : t;
+}
+
+static lane_sw_t *scene_lane_sw(uint32_t l, lane_sw_t *sw)   /* lane l's switch this block, 0 none */
+{
+    if (!swr.on || lsc[l] == swr.target)
+        return 0;
+    sw->next = &scn[swr.target].lane[l];
+    sw->done = 0;
+    sw->tick = 0;
+    sw->restart = swr.mode != SW_STEP;
+    sw->at = swr.at;
+    if (swr.mode == SW_1AEND) {                  /* lane 1A when it wraps; the others at that tick, once it has */
+        if (l == 0)
+            sw->at = LANE_SW_WRAP;
+        else if (!swr.wrapped)
+            return 0;
+    }
+    return sw;
+}
+
+static void scene_lane_done(uint32_t l, uint32_t tick)
+{
+    lsc[l] = swr.target;
+    swr.started = 1;
+    scene_play = swr.target;
+    if (l == 0 && swr.mode == SW_1AEND) {
+        swr.wrapped = 1;
+        swr.at = tick;
+    }
+}
+
+static void scene_block_end(void)               /* every lane switched: done */
+{
+    uint32_t l;
+    if (!swr.on)
+        return;
+    for (l = 0; l < NLANES && lsc[l] == swr.target; l++)
+        ;
+    if (l == NLANES)
+        swr.on = swr.started = swr.wrapped = 0;
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t t0 = plat_ticks24(), v, l, i, us, pct10, on2, sv;
@@ -395,12 +496,17 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
     tr_req = 0;
     clk_block_begin(&clk, n);
+    scene_arm();
     for (l = 0; l < NLANES; l++) {
+        lane_sw_t sw, *ps = scene_lane_sw(l, &sw);
         if (was && !clk.running)
             lrun[l].o.gate = 0.0f;               /* stopped: the gates down */
         ctx.lstart[l] = lrun[l].o;
-        nlch[l] = lane_block(&lanes[l], &lrun[l], &clk, n, gs, groot, lch[l], MAXCH);
+        nlch[l] = lane_block_sw(&rlane(l), &lrun[l], &clk, n, gs, groot, lch[l], MAXCH, ps);
+        if (ps && sw.done)
+            scene_lane_done(l, sw.tick);
     }
+    scene_block_end();
     clock_edges(n);
     for (v = 0; v < NVOICES; v++) {              /* the block's sources: the voices' from last block */
         for (i = 0; i < NOUT; i++)
@@ -414,7 +520,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         ctx.lch[l] = lch[l];
         ctx.nlch[l] = nlch[l];
         ctx.ov[l] = ov_note[l];
-        ctx.mute[l] = lanes[l].mute;
+        ctx.mute[l] = rlane(l).mute;
         ctx.wrap_ago[l] = wrap_ago[l];
     }
     ctx.cl_start = cl_start;
@@ -572,11 +678,14 @@ void app_panic(void)
 /* the voice presets, whole; a project read and checked before it replaces the working one; the slots' names */
 static presets_store_t pre[2] PLAT_POOL;
 static proj_t pbuf PLAT_POOL;
-static lanes_store_t lbuf PLAT_POOL;
+static lanes_store_t lbuf[NSCENES] PLAT_POOL;
 static char slot_name[NPROJ][NAME_LEN];
 static uint8_t slot_used;                        /* bit s: slot s holds a project */
 static uint8_t save_hold;                        /* a backup streams: no saves meanwhile */
 static uint32_t save_us;                         /* the last save took (for the device's number: GLO's debug line) */
+static uint8_t saved_slot = PROJ_NONE;           /* the slot the working project was loaded from or saved into, */
+static uint32_t saved_crc[1u + NSCENES];         /* and its objects' CRCs then (proj_write: unchanged, not written) */
+static uint8_t saved_mask;                       /* what the last project save wrote: bit 0 the project, 1 + k scene k */
 
 static vpreset_t *preset(uint32_t i) { return &pre[(i / PRESETS_PER_OBJ) & 1u].p[i % PRESETS_PER_OBJ]; }
 
@@ -607,20 +716,50 @@ static void slots_scan(void)                     /* which slots hold a project, 
     }
 }
 
-static int proj_read(uint32_t s, proj_t *p, lanes_store_t *l)   /* slot s, whole and sound (an older format
-                                                                 * upgraded): 1 */
+static uint32_t scn_obj(uint32_t s, uint32_t k)  /* slot s's scene k (app.h) */
 {
-    return s < NPROJ && proj_upgrade(p, plat_store_load(OBJ_PROJ0 + 2u * s, p, sizeof *p)) && proj_ok(p) &&
-           plat_store_load(OBJ_PROJ0 + 2u * s + 1u, l, sizeof *l) == (int)sizeof *l && lanes_ok(l);
+    return k ? OBJ_SCN0 + 3u * s + k - 1u : OBJ_PROJ0 + 2u * s + 1u;
 }
 
-static void proj_take(const proj_t *p, const lanes_store_t *l)  /* the working project replaced between two blocks:
-                                                                 * the panels glide there, the lanes take their new
-                                                                 * steps from the next step */
+static int proj_read(uint32_t s, proj_t *p, lanes_store_t *l)   /* slot s, whole and sound (an older format upgraded;
+                                                                 * l[NSCENES]: scenes 2..4 absent, empty): 1 */
 {
-    uint32_t f = plat_lock();
+    uint32_t k;
+    if (s >= NPROJ || !proj_upgrade(p, plat_store_load(OBJ_PROJ0 + 2u * s, p, sizeof *p)) || !proj_ok(p))
+        return 0;
+    for (k = 0; k < NSCENES; k++) {
+        int n = plat_store_load(scn_obj(s, k), &l[k], sizeof l[k]);
+        if (n < 0 && k)
+            lanes_init(&l[k]);
+        else if (n != (int)sizeof l[k] || !lanes_ok(&l[k]))
+            return 0;
+    }
+    scenes_mutes(l, p->scene);
+    return 1;
+}
+
+static void proj_take(const proj_t *p, const lanes_store_t *l, uint32_t s)   /* the working project replaced between
+                                                                              * two blocks (s: the slot it came from,
+                                                                              * PROJ_NONE): the panels glide there,
+                                                                              * the lanes take their new steps from
+                                                                              * the next step */
+{
+    uint32_t f, k;
+    saved_slot = PROJ_NONE;
+    if (s < NPROJ) {
+        saved_crc[0] = proj_crc(p, sizeof *p);
+        for (k = 0; k < NSCENES; k++)
+            saved_crc[1u + k] = proj_crc(&l[k], sizeof l[k]);
+        saved_slot = (uint8_t)s;
+    }
+    f = plat_lock();
     prj = *p;
-    ls = *l;
+    for (k = 0; k < NSCENES; k++)
+        scn[k] = l[k];
+    scene_play = scene_q = p->scene;
+    for (k = 0; k < NLANES; k++)
+        lsc[k] = p->scene;
+    swr.on = swr.started = swr.wrapped = 0;
     plat_unlock(f);
     set_dirty = 0;
 }
@@ -633,19 +772,37 @@ static int settings_save(void)
     return 1;
 }
 
-static int proj_write(uint32_t s)                /* the working project into slot s, and the unit's settings */
+static int proj_write(uint32_t s)                /* the working project into slot s, and the unit's settings: the
+                                                  * objects that changed since the slot was loaded or saved (another
+                                                  * slot: all five) */
 {
-    uint32_t t0 = plat_ticks24(), i;
-    int ok;
+    uint32_t t0 = plat_ticks24(), i, k, c[1u + NSCENES];
+    int ok = 1;
     if (save_hold || s >= NPROJ)
         return 0;
     prj.magic = PROJ_MAGIC;
-    ls.magic = LANES_MAGIC;
-    ok = plat_store_save(OBJ_PROJ0 + 2u * s, &prj, sizeof prj) == 0 &&
-         plat_store_save(OBJ_PROJ0 + 2u * s + 1u, &ls, sizeof ls) == 0;
+    c[0] = proj_crc(&prj, sizeof prj);
+    for (k = 0; k < NSCENES; k++) {
+        scn[k].magic = LANES_MAGIC;
+        c[1u + k] = proj_crc(&scn[k], sizeof scn[k]);
+    }
+    saved_mask = 0;
+    if (saved_slot != s || c[0] != saved_crc[0]) {
+        ok = plat_store_save(OBJ_PROJ0 + 2u * s, &prj, sizeof prj) == 0;
+        saved_mask |= 1u;
+    }
+    for (k = 0; ok && k < NSCENES; k++)
+        if (saved_slot != s || c[1u + k] != saved_crc[1u + k]) {
+            ok = plat_store_save(scn_obj(s, k), &scn[k], sizeof scn[k]) == 0;
+            saved_mask |= (uint8_t)(2u << k);
+        }
     save_us = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
+    saved_slot = PROJ_NONE;                      /* (part written: the next save writes them all) */
     if (!ok)
         return 0;
+    for (k = 0; k < 1u + NSCENES; k++)
+        saved_crc[k] = c[k];
+    saved_slot = (uint8_t)s;
     slot_used |= (uint8_t)(1u << s);
     for (i = 0; i < NAME_LEN; i++)
         slot_name[s][i] = prj.name[i];
@@ -662,14 +819,17 @@ static int presets_write(uint32_t i)             /* the object that holds preset
     return ok;
 }
 
-static void load_all(void)                       /* the settings, the presets, the slots and the current project */
+static uint32_t load_all(void)                   /* the settings, the presets, the slots and the current project (into
+                                                  * pbuf, lbuf): the slot it came from, PROJ_NONE (the DEMO) */
 {
     if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || !settings_ok())
         settings_defaults();
     presets_load();
     slots_scan();
-    if (!proj_read(set.proj, &pbuf, &lbuf))      /* (none, empty or damaged: DEMO) */
-        demo_project(&pbuf, &lbuf);
+    if (proj_read(set.proj, &pbuf, lbuf))
+        return set.proj;
+    demo_project(&pbuf, lbuf);                   /* (none, empty or damaged: DEMO) */
+    return PROJ_NONE;
 }
 
 /* backup and restore over USB (app.h, fm1-base device/backup.c) */
@@ -682,18 +842,15 @@ void app_backup_flush(void)
 void app_backup_hold(int on) { save_hold = (uint8_t)(on != 0); }
 void app_backup_restored(void)
 {
-    load_all();
-    proj_take(&pbuf, &lbuf);
+    proj_take(&pbuf, lbuf, load_all());
     unit_dirty = 0;
 }
 
 void app_init(void)
 {
     uint32_t v;
-    load_all();
+    proj_take(&pbuf, lbuf, load_all());
     solo = 0;                                    /* (a solo is not kept) */
-    prj = pbuf;
-    ls = lbuf;
     for (v = 0; v < NVOICES; v++)
         voice_init(&voices[v], &prj.panel[v], 1u + v);
     for (v = 0; v < NLANES; v++)
@@ -710,6 +867,62 @@ void app_init(void)
 }
 
 #include "ui/common.c"
+
+/* ------------------------------------------------------------------ scenes --- */
+static const char *const SW_NAME[SW_N] = {"BAR", "STEP", "1A END"};
+
+static void lane_mute(uint32_t l, uint32_t m)    /* lane l's mute, in every scene (decision 33) */
+{
+    uint32_t k;
+    for (k = 0; k < NSCENES; k++)
+        scn[k].lane[l].mute = (uint8_t)(m != 0);
+    set_dirty = 1;
+}
+
+static void scene_frame(void)                    /* each frame: a turned locked target into its lock; the render
+                                                  * switched scenes: the old one's own values back, the new one's
+                                                  * locks on (the panels glide there) */
+{
+    macro_ctx_t c = {prj.panel, &prj.mx, prj.fx, prj.lfo.f};
+    uint8_t s = scene_play;
+    scene_sync(&c, &prj.lk[prj.scene]);
+    if (s == prj.scene)
+        return;
+    scene_leave(&c, &prj.lk[prj.scene], prj.own);
+    prj.scene = s;
+    scene_enter(&c, &prj.lk[s], prj.own);
+    set_dirty = 1;
+    ui.redraw = 1;
+}
+
+static void locks_lift(void)                     /* around a change of a voice's own sound (a preset, a voice copy): */
+{                                                /* the playing scene's locks off, */
+    macro_ctx_t c = {prj.panel, &prj.mx, prj.fx, prj.lfo.f};
+    scene_sync(&c, &prj.lk[prj.scene]);
+    scene_leave(&c, &prj.lk[prj.scene], prj.own);
+}
+static void locks_put(void)                      /* and on again over it */
+{
+    macro_ctx_t c = {prj.panel, &prj.mx, prj.fx, prj.lfo.f};
+    scene_enter(&c, &prj.lk[prj.scene], prj.own);
+}
+
+static void scene_pick(uint32_t s)               /* a scene key tapped: asked for (at once while stopped); the playing
+                                                  * one's: a switch asked for taken back */
+{
+    static const char *const WHEN[SW_N] = {"AT THE BAR", "AT THE NEXT STEP", "WHEN 1A ENDS"};
+    char t[12] = "SCENE 1";
+    t[6] = (char)('1' + s);
+    if (s >= NSCENES)
+        return;
+    scene_q = (uint8_t)s;
+    if (s == scene_play)
+        app_say(t, "PLAYS");
+    else
+        app_say(t, clk.running ? WHEN[prj.sw < SW_N ? prj.sw : 0] : "");
+    ui.redraw = 1;
+}
+
 #include "ui/edit.c"
 #include "ui/lfo.c"
 #include "ui/glo.c"
@@ -719,6 +932,7 @@ void app_init(void)
 #include "ui/patch.c"
 #include "ui/perform.c"
 #include "ui/macro.c"
+#include "ui/scene.c"
 #include "ui/project.c"
 #include "ui/fx.c"
 
@@ -797,7 +1011,8 @@ static void input(void)
                     oct_used |= 3u;
                 else if (k == B_OCTUP && offer_take())   /* (the OSC offer, ui/edit.c) */
                     oct_used |= 2u;
-                else if (k == B_OCTDN && sheet_remove())  /* (the MACRO EDIT sheet, ui/macro.c) */
+                else if (k == B_OCTDN && (sheet_remove() || lks_remove()))   /* (the MACRO EDIT sheet, ui/macro.c;
+                                                                               * the SCENE sheet, ui/scene.c) */
                     oct_used |= 1u;
                 else if (set.group == GRP_PATCH)
                     patch_oct(k), oct_used |= 3u;
@@ -827,7 +1042,7 @@ static void input(void)
         if (k == EN_ALGO) {                      /* the lane, on every page, and with it its voice */
             if (!save_algo(e))                   /* (SAVE held on EDIT: a voice copy's target) */
                 algo_lane(e);
-        } else if (sheet_turn(k, e)) {           /* the MACRO EDIT sheet while a slot key is held */
+        } else if (sheet_turn(k, e) || lks_turn(k, e)) {   /* the MACRO EDIT or SCENE sheet while its key is held */
             ;
         } else if (presets_turn(k, e)) {         /* the VOICE PRESETS sheet (PRESETS on EDIT) */
             ;
@@ -871,6 +1086,7 @@ void app_frame(void)
 {
     uint32_t now = plat_ms();
     static uint32_t last_seq;
+    scene_frame();
     input();
     speak();
     save_poll();                                 /* a save waiting for "SAVING" to be drawn (ui/project.c) */

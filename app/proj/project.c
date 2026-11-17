@@ -82,7 +82,7 @@ int name_step(char *n, uint32_t cur, int32_t e)
 /* ---------------------------------------------------------------- projects --- */
 void proj_init(proj_t *p, lanes_store_t *l)
 {
-    uint32_t v, i;
+    uint32_t v;
     zero(p, sizeof *p);
     p->magic = PROJ_MAGIC;
     name_set(p->name, "INIT");
@@ -101,6 +101,20 @@ void proj_init(proj_t *p, lanes_store_t *l)
     lfo_defaults(&p->lfo);
     matrix_init(&p->mx);
     macros_init(&p->mc);
+    lanes_init(l);                              /* (scene 1 playing, SWITCH at the bar, no locks: zero) */
+}
+
+void scenes_mutes(lanes_store_t *l, uint32_t from)
+{
+    uint32_t k, i;
+    for (k = 0; k < NSCENES; k++)
+        for (i = 0; i < MX_LANES; i++)
+            l[k].lane[i].mute = l[from % NSCENES].lane[i].mute;
+}
+
+void lanes_init(lanes_store_t *l)
+{
+    uint32_t i;
     zero(l, sizeof *l);
     l->magic = LANES_MAGIC;
     for (i = 0; i < MX_LANES; i++)
@@ -123,10 +137,17 @@ int proj_ok(const proj_t *p)
     uint32_t v;
     if (p->magic != PROJ_MAGIC || !name_ok(p->name) || !(p->bpm >= 20.0f && p->bpm <= 300.0f) ||
         p->gscale >= SC_N || p->groot > 11u || p->overdrive > 1u || p->drift > 100u || p->wood > 100u ||
-        p->vmute > 0x0Fu || p->dsync > 1u || !fx_par_ok(p->fx) || !lfo_par_ok(&p->lfo) || !matrix_ok(&p->mx) || !macros_ok(&p->mc))
+        p->vmute > 0x0Fu || p->dsync > 1u || !fx_par_ok(p->fx) || !lfo_par_ok(&p->lfo) || !matrix_ok(&p->mx) ||
+        !macros_ok(&p->mc) || p->scene >= NSCENES || p->sw >= SW_N)
         return 0;
     for (v = 0; v < MX_VOICES; v++)
         if (!name_ok(p->vname[v]) || !panel_ok(&p->panel[v]))
+            return 0;
+    for (v = 0; v < NSCENES; v++)
+        if (!slocks_ok(&p->lk[v]))
+            return 0;
+    for (v = 0; v < p->lk[p->scene].n; v++)
+        if (!(p->own[v] >= -100.0f && p->own[v] <= 100.0f))
             return 0;
     return 1;
 }
@@ -155,8 +176,9 @@ int lanes_ok(const lanes_store_t *s)
 }
 
 /* ---------------------------------------------------------- older formats --- */
-/* PJ03 and VP02: before decision 31 the matrix had 15 rows a voice. Frozen here for their offsets only (a later change
- * to voice_panel_t, fx, lfo_par_t or macros_t is a new format with its own upgrade) */
+/* PJ03 and VP02: before decision 31 the matrix had 15 rows a voice; PJ04: before decisions 33-34 a project had no
+ * scenes (proj_t up to its macros). Frozen here for their offsets only (a later change to voice_panel_t, fx, lfo_par_t,
+ * matrix_t or macros_t is a new format with its own upgrade) */
 typedef struct {
     uint32_t magic;
     char name[NAME_LEN];
@@ -170,6 +192,18 @@ typedef struct {
     macros_t mc;
 } proj03_t;
 typedef struct {
+    uint32_t magic;
+    char name[NAME_LEN];
+    char vname[MX_VOICES][NAME_LEN];
+    voice_panel_t panel[MX_VOICES];
+    float bpm;
+    uint8_t gscale, groot, overdrive, drift, wood, vmute, dsync, rsv;
+    float fx[FXP_N];
+    lfo_par_t lfo;
+    matrix_t mx;
+    macros_t mc;
+} proj04_t;
+typedef struct {
     char name[NAME_LEN];
     uint8_t used, from, rsv[2];
     voice_panel_t panel;
@@ -181,6 +215,7 @@ typedef struct {
 } presets02_t;
 
 uint32_t proj_size_pj03(void) { return (uint32_t)sizeof(proj03_t); }
+uint32_t proj_size_pj04(void) { return (uint32_t)sizeof(proj04_t); }
 uint32_t presets_size_vp02(void) { return (uint32_t)sizeof(presets02_t); }
 
 static void move(void *dst, const void *src, uint32_t n)   /* (overlapping: up or down) */
@@ -204,7 +239,10 @@ static void rows_new(row_t *r)                  /* the rows after NDST_PJ03: emp
     }
 }
 
-int proj_head_ok(uint32_t magic) { return magic == PROJ_MAGIC || magic == PROJ_MAGIC_PJ03; }
+int proj_head_ok(uint32_t magic)
+{
+    return magic == PROJ_MAGIC || magic == PROJ_MAGIC_PJ04 || magic == PROJ_MAGIC_PJ03;
+}
 
 int proj_upgrade(proj_t *p, int len)
 {
@@ -212,17 +250,26 @@ int proj_upgrade(proj_t *p, int len)
     int v;
     if (len == (int)sizeof *p)
         return p->magic == PROJ_MAGIC;
-    if (len != (int)sizeof(proj03_t) || p->magic != PROJ_MAGIC_PJ03 ||
-        offsetof(proj03_t, r) != offsetof(proj_t, mx))
+    if (offsetof(proj04_t, mc) != offsetof(proj_t, mc) || sizeof(proj04_t) > offsetof(proj_t, scene))
         return 0;
-    move(&p->mc, b + offsetof(proj03_t, mc), (uint32_t)sizeof p->mc);   /* the tail first, then the rows from the last
-                                                                         * voice: each moves up, past what is left */
-    for (v = (int)MX_VOICES - 1; v >= 0; v--) {
-        move(p->mx.r[v], b + offsetof(proj03_t, r) + (uint32_t)v * NDST_PJ03 * sizeof(row_t),
-             NDST_PJ03 * (uint32_t)sizeof(row_t));
-        rows_new(p->mx.r[v]);
+    if (len == (int)sizeof(proj03_t) && p->magic == PROJ_MAGIC_PJ03 && offsetof(proj03_t, r) == offsetof(proj_t, mx)) {
+        move(&p->mc, b + offsetof(proj03_t, mc), (uint32_t)sizeof p->mc);   /* PJ03 to PJ04: the tail first, then the
+                                                                             * rows from the last voice: each moves up,
+                                                                             * past what is left */
+        for (v = (int)MX_VOICES - 1; v >= 0; v--) {
+            move(p->mx.r[v], b + offsetof(proj03_t, r) + (uint32_t)v * NDST_PJ03 * sizeof(row_t),
+                 NDST_PJ03 * (uint32_t)sizeof(row_t));
+            rows_new(p->mx.r[v]);
+        }
+        zero(b + offsetof(proj_t, mx) + sizeof p->mx,
+             (uint32_t)(offsetof(proj_t, mc) - offsetof(proj_t, mx) - sizeof p->mx));
+        p->magic = PROJ_MAGIC_PJ04;
+        len = (int)sizeof(proj04_t);
     }
-    zero(b + offsetof(proj_t, mx) + sizeof p->mx, (uint32_t)(offsetof(proj_t, mc) - offsetof(proj_t, mx) - sizeof p->mx));
+    if (len != (int)sizeof(proj04_t) || p->magic != PROJ_MAGIC_PJ04)
+        return 0;
+    zero(b + sizeof(proj04_t), (uint32_t)(sizeof *p - sizeof(proj04_t)));   /* PJ04 to PJ05: scene 1 playing, SWITCH
+                                                                             * at the bar, no locks */
     p->magic = PROJ_MAGIC;
     return 1;
 }
@@ -367,4 +414,22 @@ void lane_copy(lane_t *dst, const lane_t *src)
     dst->role = role;
     dst->follow = follow;
     dst->mute = mute;
+}
+
+void scene_copy(proj_t *p, lanes_store_t *l, uint32_t from, uint32_t to)
+{
+    if (from >= NSCENES || to >= NSCENES || from == to)
+        return;
+    l[to] = l[from];
+    p->lk[to] = p->lk[from];
+}
+
+uint32_t proj_crc(const void *d, uint32_t n)
+{
+    const uint8_t *b = (const uint8_t *)d;
+    uint32_t c = 0xFFFFFFFFu, k;
+    while (n--)
+        for (c ^= *b++, k = 0; k < 8u; k++)
+            c = c >> 1 ^ (0xEDB88320u & (0u - (c & 1u)));
+    return ~c;
 }

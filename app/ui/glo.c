@@ -2,7 +2,9 @@
  * Copyright (C) 2026 Roger Klaveness */
 /* GLO: global settings over four pages (GLO again, or SELECT, for the next):
  *   GLOBAL: the CPU debug line (CLAUDE.md); K1 QUALITY (alias control), K2 Lin FM OVERDRIVE, K3 DRIFT, K4 WOODINESS.
- *   CLOCK: K1 BPM (the internal clock), K2 SOURCE (INT, or MIDI clock in: tempo and transport from MIDI).
+ *   CLOCK: K1 BPM (the internal clock), K2 SOURCE (INT, or MIDI clock in: tempo and transport from MIDI), K3 SWITCH
+ *          (the project's: when a scene asked for while playing starts: at the BAR, at each lane's next STEP, when
+ *          lane 1A ENDs its cycle; decision 33).
  *   LFO, LFO SET: the four global LFOs (ui/lfo.c).
  *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
@@ -179,6 +181,8 @@ static void glo_turn(uint32_t enc, int32_t e)
             prj.bpm = clampf((float)roundi(prj.bpm) + (float)accel(e), 20.0f, 300.0f), unit = 0;
         else if (enc == EN_K2)
             set.clock_src = e > 0 ? CLK_MIDI : CLK_INT;
+        else if (enc == EN_K3)
+            prj.sw = (uint8_t)clamp((int32_t)prj.sw + e, 0, SW_N - 1), unit = 0;
         else
             return;
         break;
@@ -300,6 +304,7 @@ static void draw_glo(void)
             draw_knob(30, 28, (prj.bpm - 20.0f) / 280.0f, 0, C_HI, "BPM", t);
             draw_knob(90, 28, set.clock_src == CLK_MIDI ? 1.0f : 0.0f, 0, C_HI, "SOURCE",
                       set.clock_src == CLK_MIDI ? "MIDI" : "INT");
+            draw_knob(150, 28, (float)prj.sw / (float)(SW_N - 1u), 0, C_HI, "SWITCH", SW_NAME[prj.sw % SW_N]);
         } else {
             static const char *const V[NVOICES] = {"VOICE 1", "VOICE 2", "VOICE 3", "VOICE 4"};
             for (c = 0; c < NVOICES; c++) {

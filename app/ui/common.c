@@ -10,11 +10,22 @@ static void learn_fx(int idx, float before, float after);   /* (ui/macro.c: an F
 static void learn_lfo(int idx, float before, float after);  /* (ui/macro.c: an LFO knob, ui/glo.c) */
 static int presets_close(void);                  /* (ui/project.c: EDIT closes the VOICE PRESETS sheet) */
 static int save_black(int b);                    /* (ui/project.c: SAVE held + a black key, a lane copy) */
+static int save_white(int w);                    /* (ui/project.c: SAVE held + a white key 13..16 on HOME, a scene
+                                                  * copy) */
 
 /* a macro slot learning (ui/macro.c): every page's top bar says so */
 static struct {
     uint8_t on, page, slot;              /* page 0..7 (MACRO 1..8), slot 0..3 */
 } learn;
+/* a scene's LOCK learn (ui/scene.c): every page's top bar says so too */
+static struct {
+    uint8_t on, scene;
+} lock;
+static void lock_learn(uint8_t kind, uint32_t v, int idx, int slot, float before, float after);   /* (ui/scene.c) */
+static int lock_key_down(uint32_t k, int w, uint32_t btn);
+static int lock_key_up(uint32_t k);
+static int lks_held(void);                       /* (ui/scene.c: the SCENE sheet while its key is held) */
+static void draw_lks(void);
 
 static struct {
     uint32_t btn, keys;                  /* held at the last input */
@@ -132,13 +143,14 @@ void app_say(const char *a, const char *b)
 /* the top bar (22 px): a tag in its colour (the voice, or GLO), the tabs with the current one lit, or a message */
 static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint32_t ntabs, uint32_t cur)
 {
-    uint32_t i;
+    uint32_t i, sq = scene_q, sp = scene_play;
     int32_t x;
     cv_begin(240, 22, C_BLACK);
     if (plat_ms() < ui.msg_until) {
         x = cv_text(6, 3, &FONT_B, ui.msg[0], C_WHITE);
         cv_text(x + 8, 3, &FONT_B, ui.msg[1], C_HI);
     } else {
+        char t[4] = "S1";
         cv_rect(0, 0, 30, 20, c);
         cv_text((30 - text_w(&FONT_B, tag)) / 2, 2, &FONT_B, tag, C_BLACK);
         for (i = 0, x = 36; i < ntabs; i++) {
@@ -148,11 +160,29 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
                 cv_rect(x, 17, w, 2, c);
             x += w + 7;
         }
+        t[1] = (char)('1' + sp);                 /* the scene playing, where there is room (decision 33) */
+        if (x + text_w(&FONT_T, t) <= 236)
+            cv_text(236 - text_w(&FONT_T, t), 5, &FONT_T, t, C_GRAY);
+    }
+    if (sq != sp && sq < NSCENES && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* asked for:
+                                                                                                  * flashing */
+        char t[8] = "S1>3";
+        t[1] = (char)('1' + sp);
+        t[3] = (char)('1' + sq);
+        cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, C_HI);
+        cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
     }
     if (solo && plat_ms() >= ui.msg_until) {    /* a voice soloed (ui/keys.c), on every page */
         char t[8] = "SOLO V1";
         t[6] = (char)('0' + solo);
         cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, C_AMB);
+        cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
+    }
+    if (lock.on && !learn.on && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* flashing (dim
+                                                                                                 * till it plays) */
+        char t[12] = "LOCK S1";
+        t[6] = (char)('1' + lock.scene);
+        cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, lock.scene == prj.scene ? C_WHITE : C_GRAY);
         cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
     }
     if (learn.on && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* flashing */
@@ -164,6 +194,32 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
     }
     cv_rect(0, 21, 240, 1, C_LINE);
     cv_blit(0, 0);
+}
+
+/* the four scenes as white keys 13..16 (HOME pages): the playing one lit, one asked for flashing */
+static void draw_scenes(int32_t x, int32_t y)
+{
+    uint32_t i, sq = scene_q, sp = scene_play;
+    for (i = 0; i < NSCENES; i++) {
+        char d[2] = {(char)('1' + i), 0};
+        int32_t bx = x + (int32_t)i * 13;
+        int fl = i == sq && sq != sp && (plat_ms() / 300u) % 2u == 0u;
+        cv_rect(bx, y, 11, 11, i == sp ? C_WHITE : fl ? C_HI : C_LINE);
+        cv_text(bx + (12 - text_w(&FONT_T, d)) / 2, y - 1, &FONT_T, d, i == sp || fl ? C_BLACK : C_DIM);
+    }
+}
+
+static int locked(uint8_t kind, uint32_t v, int idx, int slot)   /* locked in the scene playing (its knob's mark) */
+{
+    return slock_find(&prj.lk[prj.scene % NSCENES], kind, (uint8_t)v, (uint8_t)idx, (uint8_t)slot) >= 0;
+}
+
+static void lock_mark(int32_t cx, int32_t cy, int32_t r)   /* a locked knob: the scene's number by its arc */
+{
+    char d[2] = {(char)('1' + prj.scene % NSCENES), 0};
+    int32_t x = cx + r - 3, y = cy - r - 3;
+    cv_rect(x, y, 10, 10, C_WHITE);
+    cv_text(x + (11 - text_w(&FONT_T, d)) / 2, y - 2, &FONT_T, d, C_BLACK);
 }
 
 /* a pixel of colour c blended over the canvas at coverage a (0..1), as gfx.c's text does (its canvas, unity build) */

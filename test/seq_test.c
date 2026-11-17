@@ -3,7 +3,8 @@
 /* The sequencer's engine (app/seq): scales quantise to the nearest note and step through their degrees; the clock keeps
  * its tempo to a sample and follows MIDI clock (tempo, start, stop, continue, song position); lanes go in each
  * direction, keep their divisions' timing exactly and stay aligned with each other, and play gate lengths, ties,
- * ratchets, probability, swing and MOD as DESIGN.md section 6 defines them. Built and run by test/run.sh */
+ * ratchets, probability, swing and MOD as DESIGN.md section 6 defines them; a scene switch (decision 33) restarts a
+ * lane at its tick, or at its wrap, or takes it from its next step where it is. Built and run by test/run.sh */
 #include "test.h"
 #include "scale.h"
 #include "clock.h"
@@ -73,6 +74,53 @@ static void lane_notes(lane_t *l, int n)       /* steps 0..n-1 gated, note = 48 
 }
 
 static int step_of(long at) { return (int)lround((double)cv_tl[at] * 12.0); }   /* the step index from its CV */
+
+/* lane a for n samples from the start at 120 BPM, switching to b as sw says (armed from sample arm on): the timeline
+ * as run_lane's; the tick it switched at (sw->tick), 0xFFFFFFFF none */
+static uint32_t run_sw(const lane_t *a, const lane_t *b, lane_sw_t sw, long n, long arm)
+{
+    clk_t c;
+    lane_run_t r;
+    lane_change_t ch[32];
+    const lane_t *l = a;
+    float g = 0.0f, cv = 0.0f;
+    long pos;
+    uint32_t at_tick = 0xFFFFFFFFu;
+    clk_init(&c, 120.0f);
+    lane_run_init(&r, 7u);
+    clk_start(&c);
+    sw.next = b;
+    sw.done = 0;
+    for (pos = 0; pos < n; pos += BLK) {
+        uint32_t k, cnt, i, at = 0;
+        clk_block_begin(&c, BLK);
+        cnt = lane_block_sw(l, &r, &c, BLK, SC_CHROMATIC, 0, ch, 32, at_tick == 0xFFFFFFFFu && pos >= arm ? &sw : 0);
+        if (at_tick == 0xFFFFFFFFu && sw.done) {
+            at_tick = sw.tick;
+            l = b;
+        }
+        for (i = 0; i < BLK && pos + (long)i < n; i++) {
+            for (k = at; k < cnt && ch[k].off == i; k++) {
+                g = ch[k].o.gate;
+                cv = ch[k].o.cv;
+                at = k + 1;
+            }
+            gate_tl[pos + (long)i] = g;
+            cv_tl[pos + (long)i] = cv;
+        }
+        clk_block_end(&c, BLK);
+    }
+    return at_tick;
+}
+static long tick_at(uint32_t t) { return (long)ceil((double)t * COAST_FS * 60.0 / (120.0 * PPQN)); }   /* its sample */
+static long rise_after(long from)              /* the first rise at or after sample from, -1 none */
+{
+    long i;
+    for (i = from > 0 ? from : 1; i < N; i++)
+        if (gate_tl[i] > 1.0f && gate_tl[i - 1] < 1.0f)
+            return i;
+    return -1;
+}
 
 int main(void)
 {
@@ -312,6 +360,58 @@ int main(void)
         CHECK(same, "the copy follows the steps played, round past 64");
         l.length = 40;
         CHECK(!lane_duplicate(&l) && l.length == 40, "past 64 steps: refused, nothing changed");
+    }
+
+    /* a scene switch (lane_block_sw, decision 33): a 5-step lane in 16ths switching to an 8-step one (its notes 20
+     * up). Restart at the bar (tick 384): its first step right there, where the old lane would be at its second;
+     * STEP: from the next step after tick 50 (72), where it is (the old one's third becomes the new one's fourth);
+     * at its wrap (lane 1A, SW_1AEND): when it would start its cycle again (tick 120); a restart off its grid with a
+     * note held across it: the gate down there and up again a gap later, the new lane's note */
+    {
+        lane_t a, b;
+        lane_sw_t sw;
+        uint32_t t;
+        long r0, s0;
+        int k;
+        lane_notes(&a, 5);
+        lane_notes(&b, 8);
+        for (k = 0; k < (int)LANE_STEPS; k++)
+            b.step[k].note = (uint8_t)(68 + k);
+        memset(&sw, 0, sizeof sw);
+        sw.restart = 1;
+        sw.at = 384;
+        t = run_sw(&a, &b, sw, 44118L * 4L, 0);
+        s0 = tick_at(384);
+        r0 = rise_after(s0 - 2);
+        CHECK(t == 384 && labs(r0 - s0) <= 1 && step_of(r0 + 10) == 20 && step_of(s0 - 300) == 0,
+              "restart at the bar: the new lane's first step at tick 384 (rise %ld, the tick's sample %ld; step %d, "
+              "before it %d)", r0, s0, step_of(r0 + 10), step_of(s0 - 300));
+        CHECK(step_of(tick_at(384 + 24) + 10) == 21 && step_of(tick_at(384 + 24 * 8) + 10) == 20,
+              "then its second step, and round its 8 (%d, %d)", step_of(tick_at(384 + 24) + 10),
+              step_of(tick_at(384 + 24 * 8) + 10));
+        sw.restart = 0;
+        sw.at = 50;
+        t = run_sw(&a, &b, sw, 44118L, 0);
+        CHECK(t == 72 && step_of(tick_at(72) + 10) == 23 && step_of(tick_at(48) + 10) == 2,
+              "STEP: at the next step (tick %u), where it is: the new lane's 4th (%d), after the old one's 3rd", t,
+              step_of(tick_at(72) + 10));
+        lane_notes(&a, 3);
+        sw.restart = 1;
+        sw.at = LANE_SW_WRAP;
+        t = run_sw(&a, &b, sw, 44118L, tick_at(10));
+        CHECK(t == 72 && step_of(tick_at(72) + 10) == 20 && step_of(tick_at(48) + 10) == 2,
+              "at its wrap: the old lane's 3 steps, then the new one from its first at tick %u", t);
+        lane_notes(&a, 5);
+        a.div = DIV_D2;                         /* (48 ticks a step, its gates the whole step) */
+        for (k = 0; k < 5; k++)
+            a.step[k].len = 100;
+        sw.at = 120;
+        t = run_sw(&a, &b, sw, 44118L, 0);
+        s0 = tick_at(120);
+        r0 = rise_after(s0 - 2);
+        CHECK(t == 120 && gate_tl[s0 + 2] < 1.0f && r0 > s0 && r0 - s0 < 200 && step_of(r0 + 10) == 20,
+              "a restart off the grid, a note held across it: the gate down at tick 120, up again %ld samples later "
+              "with the new lane's note", r0 - s0);
     }
     return done("seq");
 }

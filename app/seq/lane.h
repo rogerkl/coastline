@@ -87,5 +87,20 @@ float lane_note_volts(const lane_t *l, int note, int gscale, int groot);
 /* the lane's changes in this block (n samples; the clock at the block's start): up to max, in order; their count */
 uint32_t lane_block(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, int gscale, int groot,
                     lane_change_t *ch, uint32_t max);
+/* a scene switch (seq/scene.h, DESIGN.md decision 33): the lane plays next from then on.
+ *   restart 1: at tick `at` it starts again from FIRST (its step count from 0, its steps from there; the step it was
+ *     in ends there); at LANE_SW_WRAP: at the step where it would begin its cycle again (lane 1A in SW_1AEND)
+ *   restart 0: from its next step at or after tick at, where it is (its place wrapped into the new length)
+ * lane_block_sw sets done, and tick: the step's tick where it switched */
+#define LANE_SW_WRAP 0xFFFFFFFFu
+typedef struct {
+    const lane_t *next;
+    uint32_t at;
+    uint8_t restart;
+    uint8_t done;
+    uint32_t tick;
+} lane_sw_t;
+uint32_t lane_block_sw(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, int gscale, int groot,
+                       lane_change_t *ch, uint32_t max, lane_sw_t *sw);   /* (sw 0: none, as lane_block) */
 /* the step the lane is on (its index in step[]), -1 before the first */
 int lane_now(const lane_t *l, const lane_run_t *r);

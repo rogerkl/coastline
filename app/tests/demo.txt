@@ -4,7 +4,7 @@
 # proj/demo_data.h (tools/demo_from_backup.py), as the FM-1 and the emulator have it. Loaded from PROJECT's DEMO entry:
 # its name, its settings (not the fixture's: 1A at /4 an octave up; BASS's Slope in LOCK, its Balance input instead of
 # the Triangle; LFO 4's assignable wave (98) panning LOCK OCTAVE, LFO 3's (95) into PERC's and PLUCK's sends, opposite;
-# all four voices unmuted), and it plays.
+# all four voices unmuted), and it plays. Saved before the scenes (PJ04): scene 1 plays, scenes 2..4 empty.
 wait 300
 expect l0div 6
 demo shipped
@@ -17,6 +17,11 @@ expect pch0 68
 expect pch1 69
 expect l0div 8
 expect l0oct 1
+expect scene 1
+expect sw 0
+expect s2l0len 16
+expect s2l0s00g 0
+expect s4l7len 16
 expect v0mode 3
 expect m009n 0
 expect m009as 3

@@ -12,6 +12,14 @@ static uint8_t home_used;                        /* HOME held for a key: no page
 
 static void home_button(void)
 {
+    if (lock.on) {                               /* a scene's LOCK learn done */
+        char t[12] = "LOCK S1";
+        t[6] = (char)('1' + lock.scene);
+        lock.on = 0;
+        set.group = GRP_HOME;
+        app_say(t, "DONE");
+        return;
+    }
     if (learn.on) {                              /* back to the learning slot's page: the learn is done */
         set.group = GRP_HOME;
         set.home_page = (uint8_t)(learn.page + 1u);
@@ -57,10 +65,13 @@ static void draw_perform(void)
         if (m)
             cv_text(10 + (int32_t)i * 12, 2, &FONT_T, "M", C_WHITE);
     }
+    draw_scenes(180, 3);
     for (i = 0; i < 2u; i++) {
         const knob_t *k = perform_knob(i);
         knob_value(p, k, t);
         draw_knob_r(60 + 120 * (int32_t)i, 50, 28, knob_frac(p, k), k->lo < 0.0f, c, k->name, t);
+        if (locked(MT_PARAM, set.voice, k->idx, 0))
+            lock_mark(60 + 120 * (int32_t)i, 50, 28);
     }
     cv_blit(0, 22);
     cv_begin(240, 102, C_BLACK);
@@ -72,6 +83,8 @@ static void draw_perform(void)
         knob_value(p, k, t);
         draw_knob_r(60 + 120 * (int32_t)(i - 2u), 30, 28, knob_frac(p, k), k->lo < 0.0f, c, i == 2 ? "SLOPE RESP" :
                     "CONT RESP", t);
+        if (locked(MT_PARAM, set.voice, k->idx, 0))
+            lock_mark(60 + 120 * (int32_t)(i - 2u), 30, 28);
     }
     for (i = 0; i < NLANES; i++) {               /* the lanes' playheads: where in their cycles */
         const lane_run_t *r = &lrun[i];

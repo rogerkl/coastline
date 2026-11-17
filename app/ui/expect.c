@@ -19,7 +19,12 @@
  *   brings the rows), udirty (the unit's settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the
  *   delay in SYNC), fxran (the send effect ran in the last block), solo (the voice soloed, 1..4; 0 none), lfmode, lfsel
  *   (LFO SET's LFO), lfpN (the LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN
- *   v x 1000), mixVx (voice V's level l, pan p, send s in the mix now, the knobs and the matrix's rows: x 1000) */
+ *   v x 1000), mixVx (voice V's level l, pan p, send s in the mix now, the knobs and the matrix's rows: x 1000), wrote
+ *   (what the last project save wrote: bit 0 the project, bit 1 + k scene k's lanes), scene (the scene playing, 1..4),
+ *   sq (the scene asked for), sw (SWITCH: 0 BAR, 1 STEP, 2 1A END), lscN (the scene lane N plays), sKlN... (scene K's
+ *   lane N, as lN...), lock (the scene in LOCK learn, 1..4; 0 none), lkheld (the SCENE sheet's scene, 0 none), lkSn
+ *   (scene S's locks), lkSiIf (its lock I's field f: k kind (macro.h MT_*), v voice, i its index, s slot, x its value x
+ *   1000, o its own value x 1000: the scene playing's) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -180,6 +185,32 @@ int app_expect(const char *what, int *got)
     }
     if (what[0] == 'l' && n >= 0 && n < (int)NLANES && what[2])
         return lane_field(&lanes[n], &lrun[n], what + 2, got);
+    if (what[0] == 's' && what[1] >= '1' && what[1] <= '4' && what[2] == 'l' && what[3] >= '0' && what[3] <= '7' &&
+        what[4])                                 /* sKlN...: scene K's lane N (as lN...) */
+        return lane_field(&scn[what[1] - '1'].lane[what[3] - '0'], &lrun[what[3] - '0'], what + 4, got);
+    if (!strncmp(what, "lk", 2) && what[2] >= '1' && what[2] <= '4') {   /* lkSn, lkSiIf: scene S's locks */
+        const slocks_t *lk = &prj.lk[what[2] - '1'];
+        int i = atoi(what + 4);
+        const char *f = what + 4;
+        if (what[3] == 'n' && !what[4]) {
+            *got = lk->n;
+            return 1;
+        }
+        if (what[3] != 'i' || i < 0 || i >= (int)NLOCKS)
+            return 0;
+        while (*f >= '0' && *f <= '9')
+            f++;
+        if (f[1])
+            return 0;
+        *got = f[0] == 'k' ? lk->l[i].kind : f[0] == 'v' ? lk->l[i].voice : f[0] == 'i' ? lk->l[i].idx :
+               f[0] == 's' ? lk->l[i].slot : f[0] == 'x' ? (int)roundi(lk->l[i].val * 1000.0f) :
+               f[0] == 'o' ? (int)roundi(prj.own[i] * 1000.0f) : -999999;
+        return f[0] == 'k' || f[0] == 'v' || f[0] == 'i' || f[0] == 's' || f[0] == 'x' || f[0] == 'o';
+    }
+    if (!strncmp(what, "lsc", 3) && what[3] >= '0' && what[3] <= '7' && !what[4]) {
+        *got = lsc[what[3] - '0'] + 1;
+        return 1;
+    }
     if (!strncmp(what, "note", 4) && what[4] >= '0' && what[4] <= '3') {
         *got = now_note[what[4] - '0'];
         return 1;
@@ -193,13 +224,15 @@ int app_expect(const char *what, int *got)
                                         "playing", "octave", "keyboard", "rec", "gscale", "groot", "clock_src",
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "vpatch", "udirty",
-                                        "dsync", "fxran", "solo", "lfmode", "lfsel"};
+                                        "dsync", "fxran", "solo", "lfmode", "lfsel", "wrote", "scene", "sq",
+                                        "sw", "lock", "lkheld"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood, set.cores,
                          clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot, set.clock_src,
                          set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
                          learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
                          set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, vp.patch, unit_dirty, prj.dsync,
-                         fx_ran, solo, prj.lfo.mode, lfo_sel};
+                         fx_ran, solo, prj.lfo.mode, lfo_sel, saved_mask, scene_play + 1, scene_q + 1, prj.sw,
+                         lock.on ? lock.scene + 1 : 0, lks.scene + 1};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

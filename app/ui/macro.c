@@ -2,6 +2,8 @@
  * Copyright (C) 2026 Roger Klaveness */
 /* MACRO 1..8 (HOME, then SELECT; DESIGN.md section 8, decisions 16-19): four knob slots, each driving up to four
  * targets (macro/macro.h). K1..K4 turn the slots (ABS or REL); the targets of the slot turned last are listed.
+ *   On every HOME page the white keys mute (1..8 lanes, in every scene; 9..12 voices) and pick the scenes (13..16:
+ *   decision 33); HOME + white key 13..16 is a scene's locks (ui/scene.c).
  *   HOME + white key 1..4, tapped: LEARN on or off for that slot: every parameter then turned (an EDIT knob, a Perform
  *   knob, PATCH's K4 on a cable) becomes a target; HOME comes back here and ends it.
  *   Held: the MACRO EDIT sheet: K1 the target, K2 its MIN, K3 its MAX, K4 its VOICE (1..4, ALL), PRESETS ABS or REL,
@@ -22,6 +24,7 @@ static mslot_t *page_slot(uint32_t s) { return &mc.p[(set.home_page ? set.home_p
 
 static void learn_param(uint32_t v, int vp, float before, float after)
 {
+    lock_learn(MT_PARAM, v, vp, 0, before, after);   /* (a scene's LOCK learn, ui/scene.c) */
     if (!learn.on || before == after)
         return;
     if (!macro_learn(&mc.p[learn.page].s[learn.slot], MT_PARAM, (uint8_t)v, (uint8_t)vp, 0, before, after))
@@ -31,6 +34,7 @@ static void learn_param(uint32_t v, int vp, float before, float after)
 
 static void learn_global(uint8_t kind, int idx, float before, float after)   /* an FX or LFO parameter (no voice) */
 {
+    lock_learn(kind, 0, idx, 0, before, after);
     if (!learn.on || before == after)
         return;
     if (!macro_learn(&mc.p[learn.page].s[learn.slot], kind, 0, (uint8_t)idx, 0, before, after))
@@ -43,6 +47,7 @@ static int is_global(const mtarget_t *t) { return t->kind == MT_FX || t->kind ==
 
 static void learn_cable(uint32_t v, int row, int slot, float before, float after)
 {
+    lock_learn(MT_CABLE, v, row, slot, before, after);
     if (!learn.on || before == after)
         return;
     if (!macro_learn(&mc.p[learn.page].s[learn.slot], MT_CABLE, (uint8_t)v, (uint8_t)row, (uint8_t)slot, before, after))
@@ -53,6 +58,8 @@ static void learn_cable(uint32_t v, int row, int slot, float before, float after
 /* ------------------------------------------------------------------- input --- */
 static int home_key_down(uint32_t k, int w, uint32_t btn)
 {
+    if (lock_key_down(k, w, btn))                /* HOME + a scene key: its locks (ui/scene.c) */
+        return 1;
     if (((btn >> B_HOME) & 1u) && set.home_page >= 1u && w >= 0 && w < (int)NMSLOTS) {   /* a slot key */
         home_used = 1;
         sheet.slot = (int8_t)w;
@@ -62,9 +69,8 @@ static int home_key_down(uint32_t k, int w, uint32_t btn)
         sheet.at = plat_ms();
         return 1;
     }
-    if (w >= 0 && w < (int)NLANES) {             /* mutes: lanes, voices */
-        lanes[w].mute ^= 1u;
-        set_dirty = 1;
+    if (w >= 0 && w < (int)NLANES) {             /* mutes: lanes (in every scene), voices */
+        lane_mute((uint32_t)w, !lanes[w].mute);
         return 1;
     }
     if (w >= (int)NLANES && w < (int)(NLANES + NVOICES)) {
@@ -72,12 +78,16 @@ static int home_key_down(uint32_t k, int w, uint32_t btn)
         set_dirty = 1;
         return 1;
     }
+    if (w >= (int)(NLANES + NVOICES) && w < (int)(NLANES + NVOICES + NSCENES)) {   /* the scenes */
+        scene_pick((uint32_t)w - NLANES - NVOICES);
+        return 1;
+    }
     return 0;
 }
 
 static void home_key_up(uint32_t k)
 {
-    if (sheet.slot < 0 || k != sheet.key)
+    if (lock_key_up(k) || sheet.slot < 0 || k != sheet.key)
         return;
     if (!sheet.used && plat_ms() - sheet.at < TAP_MS) {   /* a tap: LEARN on or off (held longer: the sheet only) */
         uint8_t p = (uint8_t)(set.home_page - 1u);
@@ -88,6 +98,7 @@ static void home_key_up(uint32_t k)
             learn.on = 1;
             learn.page = p;
             learn.slot = (uint8_t)sheet.slot;
+            lock.on = 0;                         /* (one learn at a time) */
             app_say("LEARN", "TURN KNOBS");
         }
     }
@@ -258,6 +269,8 @@ static void draw_macro(void)
         cv_text(6, 40, &FONT_T, "(THEN TURN KNOBS ON EDIT OR PATCH, HOME BACK)", C_DIM);
         cv_text(6, 54, &FONT_T, "HELD: THE SLOT'S TARGETS, RANGES, VOICES", C_GRAY);
     }
+    cv_text(6, 84, &FONT_T, "WHITE KEYS 13-16: SCENES", C_DIM);
+    draw_scenes(180, 85);
     cv_text(6, 100, &FONT_T, "WHITE KEYS 1-8 LANES, 9-12 VOICES: MUTE", C_DIM);
     cv_blit(0, 22);
     cv_begin(240, 102, C_BLACK);
@@ -330,7 +343,9 @@ static void draw_sheet(void)
 
 static void draw_home(void)
 {
-    if (set.home_page == 0u)
+    if (lks_held())
+        draw_lks();                              /* (the SCENE sheet, ui/scene.c) */
+    else if (set.home_page == 0u)
         draw_perform();
     else if (sheet.slot >= 0)
         draw_sheet();

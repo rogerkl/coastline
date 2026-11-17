@@ -405,6 +405,8 @@ static void draw_edit(void)
             continue;
         knob_value(p, k, t);
         draw_knob(30 + 60 * (int32_t)i, 28, knob_frac(p, k), k->lo < 0.0f, c, k->name, t);
+        if (k->idx >= 0 && locked(MT_PARAM, set.voice, k->idx, 0))
+            lock_mark(30 + 60 * (int32_t)i, 28, 19);   /* (locked in the scene playing, ui/scene.c) */
     }
     cv_blit(0, 138);
 }

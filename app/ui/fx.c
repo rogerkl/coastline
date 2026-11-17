@@ -210,6 +210,8 @@ static void draw_fx(void)
                 pct(x, t);
             draw_knob(30 + 60 * (int32_t)i, 28, vp == VP_PAN ? (x + 1.0f) * 0.5f : x, vp == VP_PAN, VOICE_RGB[i], V[i],
                       t);
+            if (locked(MT_PARAM, i, vp, 0))
+                lock_mark(30 + 60 * (int32_t)i, 28, 19);
         } else {
             uint32_t k = i + (set.fx_page == FP_DELAY ? (uint32_t)FXP_DTIME : (uint32_t)FXP_RDECAY);
             if (k == FXP_DTIME) {
@@ -229,6 +231,8 @@ static void draw_fx(void)
                 pct(prj.fx[k], t);
             }
             draw_knob(30 + 60 * (int32_t)i, 28, prj.fx[k], 0, C_HI, set.fx_page == FP_DELAY ? DK[i] : RK[i], t);
+            if (locked(MT_FX, 0, (int)k, 0))
+                lock_mark(30 + 60 * (int32_t)i, 28, 19);
         }
     }
     cv_blit(0, 138);

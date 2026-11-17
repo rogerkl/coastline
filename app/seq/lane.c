@@ -180,8 +180,30 @@ static void start_step(const lane_t *l, lane_run_t *r, float st, float gap, int 
     r->count++;
 }
 
+static int sw_now(const lane_t *l, const lane_run_t *r, const lane_sw_t *sw, uint32_t nt)   /* the step at nt is the
+                                                                                         * switch's */
+{
+    if (!sw || sw->done)
+        return 0;
+    if (!sw->restart)
+        return nt >= sw->at;
+    if (sw->at == LANE_SW_WRAP) {               /* (where it would go: a copy advanced) */
+        lane_run_t q = *r;
+        uint8_t w = 0;
+        advance(l, &q, &w);
+        return w;
+    }
+    return nt == sw->at;
+}
+
 uint32_t lane_block(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, int gscale, int groot,
                     lane_change_t *ch, uint32_t max)
+{
+    return lane_block_sw(l, r, c, n, gscale, groot, ch, max, 0);
+}
+
+uint32_t lane_block_sw(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, int gscale, int groot,
+                       lane_change_t *ch, uint32_t max, lane_sw_t *sw)
 {
     uint32_t cnt = 0, st = (uint32_t)lane_step_ticks(l->div);
     float gap = GAP_SAMPLES * c->tps, of = (float)lane_offset_ticks(l);   /* (OFFSET: the steps and their events later) */
@@ -208,9 +230,13 @@ uint32_t lane_block(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, 
         r->st = st;
     }
     while (cnt < max) {
-        float te = r->iev < r->nev ? clk_samples_to(c, r->step_tick, r->ev_t[r->iev] + of) : 1e30f;
-        float ts = clk_samples_to(c, r->next_tick, of), t = te <= ts ? te : ts;
-        uint32_t off;
+        uint32_t nt = r->next_tick, off;        /* the next step's tick: a restart before it ends this one there */
+        float te, ts, t;
+        if (sw && !sw->done && sw->restart && sw->at != LANE_SW_WRAP && sw->at < nt)
+            nt = sw->at;
+        te = r->iev < r->nev ? clk_samples_to(c, r->step_tick, r->ev_t[r->iev] + of) : 1e30f;
+        ts = clk_samples_to(c, nt, of);
+        t = te <= ts ? te : ts;
         if (t >= (float)n)
             break;
         off = t <= 0.0f ? 0u : (uint32_t)t;
@@ -231,9 +257,35 @@ uint32_t lane_block(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t n, 
             ch[cnt++].o = r->o;
             r->o.wrap = 0;
         } else {                                /* the next step */
-            r->step_tick = r->next_tick;
-            r->next_tick += st;
+            int held = 0;
+            if (sw_now(l, r, sw, nt)) {         /* the scene's lane from here */
+                l = sw->next;
+                st = (uint32_t)lane_step_ticks(l->div);
+                of = (float)lane_offset_ticks(l);
+                if (sw->restart) {
+                    r->k = -1;
+                    r->count = 0;
+                    r->way = 1;
+                    held = r->o.gate > 0.0f;    /* (a note held across it: cut off the step) */
+                } else if (r->k >= 0) {
+                    r->k = (int16_t)(r->k % (l->length ? l->length : 1));
+                }
+                r->st = st;
+                sw->done = 1;
+                sw->tick = nt;
+            }
+            r->step_tick = nt;
+            r->next_tick = nt + st;
             start_step(l, r, (float)st, gap, gscale, groot);
+            if (held) {                         /* its gate down here, the new step's a gap later: a fresh gate */
+                uint32_t j;
+                r->o.gate = 0.0f;
+                ch[cnt].off = (uint16_t)off;
+                ch[cnt++].o = r->o;
+                r->o.wrap = 0;
+                for (j = 0; j < r->nev; j++)
+                    r->ev_t[j] += gap;
+            }
         }
     }
     return cnt;

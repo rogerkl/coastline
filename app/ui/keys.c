@@ -3,8 +3,8 @@
 /* The keys, SCL and REC (DESIGN.md section 6, decision 12).
  *   On SEQ the white keys are steps, on LANES mutes; black keys 1..8 pick the lane there (and with SEQ, ARP or SCL held
  *   anywhere); ARP held + a white key ends the lane at that step. SEQ and ARP turn their pages on release, unless a key
- *   was used while they were held. On the HOME pages the white keys mute (1..8 lanes, 9..12 voices: ui/macro.c),
- *   unless keyboard mode is on. Everywhere else, and on SEQ and LANES with keyboard
+ *   was used while they were held. On the HOME pages the white keys mute (1..8 lanes, 9..12 voices: ui/macro.c)
+ *   and pick the scenes (13..16; SAVE held: a scene copy, ui/project.c), unless keyboard mode is on. Everywhere else, and on SEQ and LANES with keyboard
  *   mode on, the keys play the selected lane: a held key takes over its CV and gate. OCT-/OCT+ shift them.
  *   SCL: a tap turns keyboard mode on or off; held, K1 sets the global scale and K2 its root.
  *   REC: armed (lit), notes played (keys, or MIDI on the voice's channel into its A lane) are written into the lane:
@@ -194,6 +194,8 @@ static void keys_input(uint32_t btn, uint32_t keys)
             kb.mod_used |= (uint8_t)(((btn >> B_SEQ) & 1u) | ((btn >> B_ARP) & 1u) << 1);
             if (b >= 0 && ((btn >> B_SAVE) & 1u) && save_black(b)) {   /* SAVE held: a lane copy (ui/project.c) */
                 ;
+            } else if (home && w >= 0 && ((btn >> B_SAVE) & 1u) && save_white(w)) {   /* a scene copy */
+                ;
             } else if (home) {                   /* HOME pages: mutes, and the macro slots (ui/macro.c) */
                 home_key_down(k, w, btn);
             } else if (((btn >> B_ARP) & 1u) && w >= 0) {   /* ARP + white key: the lane ends there */
@@ -213,8 +215,7 @@ static void keys_input(uint32_t btn, uint32_t keys)
             } else if (steps && w >= 0) {
                 seq_step_down((uint32_t)w);
             } else if (mutes && w >= 0 && w < (int)NLANES) {
-                lanes[w].mute ^= 1u;
-                set_dirty = 1;
+                lane_mute((uint32_t)w, !lanes[w].mute);
             } else if (!steps && !mutes && !home) {   /* a note on the selected lane */
                 int32_t note = 53 + (int32_t)k + 12 * set.octave;
                 kb.note[k] = note;

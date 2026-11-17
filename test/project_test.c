@@ -4,7 +4,8 @@
  * refused; names (the character set, stepping stops at the ends, the text without trailing spaces); a preset's own
  * sources follow it to another voice (its outputs, its lanes, its MIDI channel), the others stay; PATCH off leaves
  * the rows; voice copy; lane copy keeps the target's role, FOLLOW and mute; the formats before decision 31 (PJ03, VP02)
- * upgraded as they load, the shipped DEMO among them. Built by test/run.sh */
+ * and before the scenes (PJ04: decisions 33-34) upgraded as they load, the shipped DEMO among them; the scenes' fields
+ * checked; the mutes made every scene's. Built by test/run.sh */
 #include <stddef.h>
 #include "test.h"
 #include "project.h"
@@ -205,13 +206,91 @@ int main(void)
             ok &= !memcmp(q.mx.r[v], p.mx.r[v], ROW_PJ03) && new_rows_empty(q.mx.r[v]);
         CHECK(ok, "PJ03: each voice's 15 rows as they were, LEVEL, PAN and SEND empty");
         CHECK(!memcmp(&q.mc, &p.mc, sizeof q.mc), "PJ03: the macros as they were");
+        ok = q.scene == 0 && q.sw == SW_BAR;
+        for (i = 0; i < NSCENES; i++)
+            ok &= q.lk[i].n == 0;
+        CHECK(ok, "PJ03: scene 1 playing, SWITCH at the bar, no locks");
         memcpy(&q, o, sizeof q);
         CHECK(!proj_upgrade(&q, (int)proj_size_pj03() - 4) && !proj_upgrade(&q, (int)sizeof q) &&
               !proj_upgrade(&q, -1), "a PJ03 head with another length, or none: refused");
+        /* PJ04 (before the scenes: proj_t up to the macros) */
+        CHECK(proj_size_pj04() == 2828u && proj_size_pj04() == offsetof(proj_t, scene), "PJ04's layout: %u bytes",
+              (unsigned)proj_size_pj04());
+        memset(o, 0xA5, sizeof o);
+        memcpy(o, &p, proj_size_pj04());
+        ((proj_t *)(void *)o)->magic = PROJ_MAGIC_PJ04;
+        memcpy(&q, o, sizeof q);
+        ok = proj_upgrade(&q, (int)proj_size_pj04()) && q.magic == PROJ_MAGIC && proj_ok(&q) &&
+             !memcmp(&q, &p, proj_size_pj04()) && q.scene == 0 && q.sw == SW_BAR;
+        for (i = 0; i < NSCENES; i++)
+            ok &= q.lk[i].n == 0;
+        CHECK(ok, "PJ04 upgraded: everything as it was, scene 1 playing, SWITCH at the bar, no locks");
+        memcpy(&q, o, sizeof q);
+        CHECK(!proj_upgrade(&q, (int)proj_size_pj04() + 4) && !proj_upgrade(&q, (int)proj_size_pj03()),
+              "a PJ04 head with another length: refused");
         memcpy(&q, &p, sizeof q);
-        CHECK(proj_upgrade(&q, (int)sizeof q) && !memcmp(&q, &p, sizeof q), "PJ04: as it is");
-        CHECK(proj_head_ok(PROJ_MAGIC) && proj_head_ok(PROJ_MAGIC_PJ03) && !proj_head_ok(0x504A3032u),
-              "a slot's head: PJ04 or PJ03");
+        CHECK(proj_upgrade(&q, (int)sizeof q) && !memcmp(&q, &p, sizeof q), "PJ05: as it is");
+        CHECK(proj_head_ok(PROJ_MAGIC) && proj_head_ok(PROJ_MAGIC_PJ04) && proj_head_ok(PROJ_MAGIC_PJ03) &&
+              !proj_head_ok(0x504A3032u), "a slot's head: PJ05, PJ04 or PJ03");
+    }
+
+    /* the scenes' fields: the playing scene, SWITCH, the locks and their own values make sense or the load is refused;
+     * every scene's lane mutes as the playing one's */
+    {
+        static lanes_store_t sc[NSCENES];
+        proj_init(&p, &sc[0]);
+        for (i = 1; i < NSCENES; i++)
+            lanes_init(&sc[i]);
+        p.scene = 2;
+        p.sw = SW_1AEND;
+        p.lk[2].n = 1;
+        p.lk[2].l[0].kind = MT_PARAM;
+        p.lk[2].l[0].voice = 1;
+        p.lk[2].l[0].idx = VP_MULTIPLY;
+        p.lk[2].l[0].val = 0.6f;
+        p.own[0] = 0.2f;
+        CHECK(proj_ok(&p), "a scene playing, its lock and own value: sound");
+        q = p;
+        q.scene = NSCENES;
+        ok = !proj_ok(&q);
+        q = p;
+        q.sw = SW_N;
+        ok &= !proj_ok(&q);
+        q = p;
+        q.lk[0].n = NLOCKS + 1u;
+        ok &= !proj_ok(&q);
+        q = p;
+        q.lk[2].l[0].voice = MX_VOICES;
+        ok &= !proj_ok(&q);
+        q = p;
+        q.lk[2].l[0].idx = VP_N;
+        ok &= !proj_ok(&q);
+        q = p;
+        q.own[0] = 1e30f;
+        ok &= !proj_ok(&q);
+        q = p;
+        q.own[1] = 1e30f;                       /* (past the playing scene's locks: not looked at) */
+        ok &= proj_ok(&q);
+        CHECK(ok, "a scene past 4, SWITCH past 1A END, too many locks, a lock's target out of range, an own value "
+                  "out of range: refused");
+        sc[2].lane[5].mute = 1;
+        sc[0].lane[1].mute = 1;
+        scenes_mutes(sc, 2);
+        ok = 1;
+        for (i = 0; i < NSCENES; i++)
+            ok &= sc[i].lane[5].mute == 1 && sc[i].lane[1].mute == 0 && lanes_ok(&sc[i]);
+        CHECK(ok, "scenes_mutes: every scene's mutes as the playing one's");
+        sc[1].lane[0].length = 5;
+        p.lk[1].n = 2;
+        p.lk[1].l[0].kind = MT_PARAM;
+        p.lk[1].l[1].kind = MT_FX;
+        scene_copy(&p, sc, 1, 3);
+        CHECK(sc[3].lane[0].length == 5 && p.lk[3].n == 2 && p.lk[3].l[1].kind == MT_FX && sc[1].lane[0].length == 5,
+              "scene_copy: the lanes and the locks");
+        scene_copy(&p, sc, 3, 3);
+        scene_copy(&p, sc, 0, NSCENES);
+        CHECK(sc[3].lane[0].length == 5 && proj_ok(&p), "scene_copy onto itself, or past 4: nothing");
+        CHECK(proj_crc("123456789", 9) == 0xCBF43926u, "proj_crc is zlib's CRC-32");
     }
 
     /* VP02 presets: each moved to its place, its rows as they were, the new ones empty */
@@ -243,12 +322,12 @@ int main(void)
         CHECK(!presets_upgrade(&ps, (int)presets_size_vp02() + 4) && !presets_upgrade(&ps, -1), "VP02: other lengths refused");
     }
 
-    /* the DEMO (demo_data.h, from a backup): this format or PJ03, upgraded; sound, named DEMO, its patch kept */
-    CHECK((sizeof DEMO_PROJ == sizeof(proj_t) || sizeof DEMO_PROJ == proj_size_pj03()) &&
-          sizeof DEMO_LANES == sizeof(lanes_store_t),
-          "the DEMO data is PJ04 or PJ03 (%u; %u, %u; lanes %u %u): else run tools/demo_from_backup.py again",
-          (unsigned)sizeof DEMO_PROJ, (unsigned)sizeof(proj_t), (unsigned)proj_size_pj03(), (unsigned)sizeof DEMO_LANES,
-          (unsigned)sizeof(lanes_store_t));
+    /* the DEMO (demo_data.h, from a backup): this format, PJ04 or PJ03, upgraded; sound, named DEMO, its patch kept */
+    CHECK((sizeof DEMO_PROJ == sizeof(proj_t) || sizeof DEMO_PROJ == proj_size_pj04() ||
+           sizeof DEMO_PROJ == proj_size_pj03()) && sizeof DEMO_LANES == sizeof(lanes_store_t),
+          "the DEMO data is PJ05, PJ04 or PJ03 (%u; %u, %u, %u; lanes %u %u): else run tools/demo_from_backup.py again",
+          (unsigned)sizeof DEMO_PROJ, (unsigned)sizeof(proj_t), (unsigned)proj_size_pj04(), (unsigned)proj_size_pj03(),
+          (unsigned)sizeof DEMO_LANES, (unsigned)sizeof(lanes_store_t));
     if (sizeof DEMO_PROJ <= sizeof(proj_t) && sizeof DEMO_LANES == sizeof(lanes_store_t)) {
         memset(&q, 0, sizeof q);
         memcpy(&q, DEMO_PROJ, sizeof DEMO_PROJ);

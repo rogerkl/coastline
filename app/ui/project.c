@@ -174,7 +174,9 @@ static void save_release(void)
     sv.held = 0;
     if (sv.copy_to >= 0) {                       /* the voice copy */
         if ((uint32_t)sv.copy_to != set.voice) {
+            locks_lift();                       /* (the scene's locks stay on over the copy) */
             voice_copy(&prj, set.voice, (uint32_t)sv.copy_to);
+            locks_put();
             set_dirty = 1;
             t[0] = 0;
             text_cat(t, "TO ");
@@ -231,6 +233,28 @@ static int save_black(int b)                     /* a black key while SAVE is he
     return 1;
 }
 
+static int save_white(int w)                     /* a white key 13..16 while SAVE is held on a HOME page: the playing
+                                                  * scene (its lanes and locks) into that scene */
+{
+    char t[24] = "COPIED SCENE 1", u[24] = "TO SCENE 1";
+    uint32_t to = (uint32_t)w - NLANES - NVOICES, f;
+    if (!sv.held || w < (int)(NLANES + NVOICES) || to >= NSCENES)
+        return 0;
+    sv.used = 1;
+    if (to == scene_play) {
+        app_say("COPY", "SAME SCENE");
+        return 1;
+    }
+    f = plat_lock();
+    scene_copy(&prj, scn, scene_play, to);
+    plat_unlock(f);
+    set_dirty = 1;
+    t[13] = (char)('1' + scene_play);
+    u[9] = (char)('1' + to);
+    app_say(t, u);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- PROJECT --- */
 static void project_load(void)
 {
@@ -248,16 +272,16 @@ static void project_load(void)
     }
     pj.ask = ASK_NONE;
     if (pj.sel < NPROJ) {
-        if (!proj_read(pj.sel, &pbuf, &lbuf)) {
+        if (!proj_read(pj.sel, &pbuf, lbuf)) {
             app_say("SLOT", "DAMAGED");
             return;
         }
     } else if (pj.sel == E_INIT) {
-        proj_init(&pbuf, &lbuf);
+        proj_new(&pbuf, lbuf);
     } else {
-        demo_project(&pbuf, &lbuf);
+        demo_project(&pbuf, lbuf);
     }
-    proj_take(&pbuf, &lbuf);
+    proj_take(&pbuf, lbuf, pj.sel < NPROJ ? pj.sel : PROJ_NONE);
     set.proj = (uint8_t)(pj.sel < NPROJ ? pj.sel : PROJ_NONE);
     settings_save();                             /* (the next start loads it) */
     name_text(prj.name, n);
@@ -286,7 +310,9 @@ static int project_oct(uint32_t k)               /* OCT+ / OCT- on PROJECT or th
                 app_say("EMPTY PRESET", "");
                 return 1;
             }
+            locks_lift();                        /* (the scene's locks stay on over the voice's new sound) */
             preset_give(p, &prj, set.voice, vp.patch);
+            locks_put();
             set_dirty = 1;
             name_text(p->name, n);
             app_say(vp.patch ? "LOADED + PATCH" : "LOADED", n[0] ? n : "-");

@@ -170,6 +170,8 @@ static void draw_lfo(void)
         draw_knob(30 + 60 * (int32_t)i, 28, f, 0, C_HI,
                   prj.lfo.mode == LFO_FREE ? R[i] : prj.lfo.mode == LFO_QUAD ? L[i] : prj.lfo.mode == LFO_PHASE ? P[i] : D[i],
                   t);
+        if (k >= 0 && locked(MT_LFO, 0, k, 0))
+            lock_mark(30 + 60 * (int32_t)i, 28, 19);
     }
     cv_blit(0, 138);
 }

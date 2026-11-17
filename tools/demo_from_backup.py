@@ -6,12 +6,14 @@ browser emulator ("Save backup"), becomes the firmware's DEMO (the first start a
 
     python3 tools/demo_from_backup.py BACKUP.bak [--slot 1] [--name DEMO] [--out app/proj/demo_data.h]
 
-The backup (fm1-base tools/fm1_backup.py's format, magic CSTL) is checked whole; the slot's two objects (the project and
-its lanes: app.h OBJ_PROJ0 + 2 x (slot - 1), and the next) must carry this firmware's magics (proj/project.h PROJ_MAGIC,
-or PJ03, which the firmware upgrades as it loads; LANES_MAGIC); the project is renamed (--name), and both are written as
-C data. The firmware loads it only if it is its format (or one proj_upgrade takes) and still makes sense (proj_ok,
-lanes_ok); else the coded demo (app.c demo_fixture). After a change of the project's format with no upgrade: save it
-again in the new firmware, back it up, and run this again."""
+The backup (fm1-base tools/fm1_backup.py's format, magic CSTL, version 1 or 2) is checked whole; the slot's objects (the
+project and scene 1's lanes: app.h OBJ_PROJ0 + 2 x (slot - 1), and the next; scenes 2..4: OBJ_SCN0 + 3 x (slot - 1) +
+0..2, in a version-2 backup) must carry this firmware's magics (proj/project.h PROJ_MAGIC, or PJ04 or PJ03, which the
+firmware upgrades as it loads; LANES_MAGIC); the project is renamed (--name), and they are written as C data (a scene
+absent, or with no step that plays, left out: the firmware's empty scene). The firmware loads it only if it is its
+format (or one proj_upgrade takes) and still makes sense (proj_ok, lanes_ok); else the coded demo (app.c
+demo_fixture). After a change of the project's format with no upgrade: save it again in the new firmware, back it up,
+and run this again."""
 import argparse
 import struct
 import sys
@@ -20,8 +22,11 @@ from pathlib import Path
 
 MAGIC = b"CSTL"                                 # app.h APP_BACKUP_MAGIC
 OBJ_PROJ0 = 5                                   # app.h: OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_PRESETS0, OBJ_PRESETS1, ..
-PROJ_MAGICS = {0x504A3034: "PJ04", 0x504A3033: "PJ03"}   # proj/project.h PROJ_MAGIC, and PJ03 (upgraded at load)
+OBJ_SCN0 = OBJ_PROJ0 + 16                       # app.h: scenes 2..4, three a slot
+PROJ_MAGICS = {0x504A3035: "PJ05", 0x504A3034: "PJ04", 0x504A3033: "PJ03"}   # proj/project.h PROJ_MAGIC, and the
+                                                                              # formats proj_upgrade takes
 LANES_MAGIC = 0x4C4E3031                        # "LN01"
+LANE_SIZE, STEPS, STEP_SIZE = 400, 64, 6        # seq/lane.h: lane_t (its 64 steps first), step_t (flags at byte 1)
 NAME_AT, NAME_LEN, VNAME_AT = 4, 12, 16         # proj_t: magic, name[12], vname[4][12]
 VMUTE_AT = 425                                  # proj_t.vmute (after the four panels, the tempo, the scale, character)
 NAMES = set(" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+/&.#'!?")
@@ -47,6 +52,11 @@ def objects(data):
     return out
 
 
+def plays(lanes):
+    """a scene with a step that plays (a gate) in one of its eight lanes"""
+    return any(lanes[4 + i * LANE_SIZE + k * STEP_SIZE + 1] & 1 for i in range(8) for k in range(STEPS))
+
+
 def c_array(name, body):
     rows = [", ".join(f"0x{b:02X}" for b in body[i:i + 16]) for i in range(0, len(body), 16)]
     return (f"static const uint8_t {name}[{len(body)}u] = {{\n    " + ",\n    ".join(rows) + "};\n")
@@ -67,6 +77,18 @@ def main():
         raise SystemExit(f"slot {a.slot} holds no project in this backup")
     if struct.unpack_from("<I", proj)[0] not in PROJ_MAGICS or struct.unpack_from("<I", lanes)[0] != LANES_MAGIC:
         raise SystemExit("the slot's project is another format than this firmware's (save it again, back it up again)")
+    scenes = [objs.get(OBJ_SCN0 + 3 * (a.slot - 1) + k, b"") for k in range(3)]
+    for k, sc in enumerate(scenes):
+        if sc and (len(sc) != len(lanes) or struct.unpack_from("<I", sc)[0] != LANES_MAGIC):
+            raise SystemExit(f"the slot's scene {k + 2} is another format than this firmware's")
+    scenes = [sc if sc and plays(sc) else b"" for sc in scenes]
+    extra = ""
+    if any(scenes):
+        refs = [f"DEMO_SCENE{k + 2}" if sc else "0" for k, sc in enumerate(scenes)]
+        extra = ("\n#define DEMO_SCENES 1\n"
+                 + "".join(c_array(f"DEMO_SCENE{k + 2}", sc) + "\n" for k, sc in enumerate(scenes) if sc)
+                 + f"static const uint8_t *const DEMO_SCENE[3] = {{{', '.join(refs)}}};\n"
+                 + f"static const uint32_t DEMO_SCENE_LEN[3] = {{{', '.join(f'{len(sc)}u' for sc in scenes)}}};\n")
     name = a.name.upper()[:NAME_LEN].ljust(NAME_LEN)
     if not set(name) <= NAMES:
         raise SystemExit("the name may have only ' A-Z 0-9 -+/&.#'!?'")
@@ -78,13 +100,14 @@ def main():
     Path(a.out).write_text(
         "/* SPDX-License-Identifier: MPL-2.0\n * Copyright (C) 2026 Roger Klaveness */\n"
         f"/* The DEMO project (DESIGN.md section 10), made by tools/demo_from_backup.py from {Path(a.backup).name}, slot "
-        f"{a.slot}\n * (\"{was}\", named {name.rstrip()}; its voices {', '.join(voices)}): proj_t and lanes_store_t as they "
-        f"were saved ({PROJ_MAGICS[struct.unpack_from('<I', proj)[0]]}). app.c demo_project\n * takes them if they are "
-        "this format or one proj_upgrade takes, and make sense; else the coded demo. Do not\n * edit: run the tool "
-        "again. */\n#pragma once\n#include <stdint.h>\n\n"
-        + c_array("DEMO_PROJ", proj) + "\n" + c_array("DEMO_LANES", lanes))
-    print(f"{a.out}: slot {a.slot} \"{was}\" as {name.rstrip()} ({len(proj)} + {len(lanes)} bytes); voices "
-          f"{', '.join(voices)}")
+        f"{a.slot}\n * (\"{was}\", named {name.rstrip()}; its voices {', '.join(voices)}): proj_t and scene 1's "
+        f"lanes_store_t as they\n * were saved ({PROJ_MAGICS[struct.unpack_from('<I', proj)[0]]}), and its scenes 2..4 "
+        "that have a step that plays (DEMO_SCENES). app.c demo_project\n * takes them if they are this format or one "
+        "proj_upgrade takes, and make sense; else the coded demo. Do not\n * edit: run the tool again. */\n"
+        "#pragma once\n#include <stdint.h>\n\n"
+        + c_array("DEMO_PROJ", proj) + "\n" + c_array("DEMO_LANES", lanes) + extra)
+    print(f"{a.out}: slot {a.slot} \"{was}\" as {name.rstrip()} ({len(proj)} + {len(lanes)} bytes; scenes besides 1: "
+          f"{', '.join(str(k + 2) for k, sc in enumerate(scenes) if sc) or 'none'}); voices {', '.join(voices)}")
 
 
 if __name__ == "__main__":
