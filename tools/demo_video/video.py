@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (C) 2026 Roger Klaveness
+"""A video of the DEMO playing (1920x1080, 30 fps, with its sound): the screen at 4x, the scenes and the round of
+lane 1A, a caption for each page, what is pressed, and the FM-1's panel with the firmware's own lights (after fm1-base
+web/fm1panel.js's drawing). What it shows and when is tools/demo_video/plan.py.
+
+    ./build.sh --host
+    python3 tools/demo_video/video.py [--out FILE.mp4] [--work DIR] [--no-run] [--still T ...]
+
+It writes the host script (a frame and the lights every 1/30 s, the plan's presses between), runs the host simulator
+on it (app/build/host/coastline_host: the firmware and the shipped DEMO, "demo shipped"), stops on a failed check (each
+scene switch where plan.SCENES has it), then draws the frames and joins them with the sound in ffmpeg: the sound faded
+over plan.FADE and raised to -1 dBFS at its peak. --no-run draws from the last run's frames (a caption changed);
+--still T draws the frames at those times (seconds from PLAY) as PNGs in the work directory, and no video.
+Needs Pillow, numpy and ffmpeg. Work files in app/build/video (the frames, the script, the host's log)."""
+import argparse
+import math
+import multiprocessing
+import subprocess
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plan import A, C, SCENES, ASKS, LEAD, FPS, END, FADE  # noqa: E402
+
+HOST = ROOT / "app/build/host/coastline_host"
+FONTS = ROOT / "fm1-base/assets/fonts"
+NF = int(round((END + LEAD) * FPS))
+
+
+# ---- the host script ----
+
+def ms_of(t):
+    return int(round((t + LEAD) * 1000))
+
+
+def actions():
+    """the plan as host commands (ms from the recording's start, order, line, its duration in ms); the presses
+    (from, to, control) and the detents (ms, encoder, +-1) for the drawing"""
+    cmds, press, turns = [], [], []
+    for o, a in enumerate(A):
+        t, kind = ms_of(a[0]), a[1]
+        if kind == "tap":
+            cmds += [(t, o, f"press {a[2]}", 2), (t + 120, o, f"release {a[2]}", 2)]
+            press.append((t, t + 120, a[2]))
+        elif kind == "key":
+            cmds += [(t, o, f"key {a[2]} down", 2), (t + 150, o, f"key {a[2]} up", 2)]
+            press.append((t, t + 150, a[2]))
+        elif kind == "hold":
+            d = int(a[4] * 1000)
+            cmds += [(t, o, f"press {a[2]}", 2), (t + 150, o, f"key {a[3]} down", 2),
+                     (t + 150 + d, o, f"key {a[3]} up", 2), (t + 250 + d, o, f"release {a[2]}", 2)]
+            press += [(t, t + 250 + d, a[2]), (t + 150, t + 150 + d, a[3])]
+        elif kind == "turn":
+            s = 1 if a[3] > 0 else -1
+            for i in range(abs(a[3])):                 # (slow detents: no acceleration)
+                cmds.append((t + 90 * i, o, f"turn {a[2]} {s} 1", 1))
+                turns.append((t + 90 * i, a[2], s))
+        elif kind == "expect":
+            cmds.append((t, o, f"expect {a[2]} {a[3]}", 0))
+        else:
+            raise SystemExit(f"plan: no action {kind}")
+    cmds.sort()
+    return cmds, press, turns
+
+
+def host_script(cmds):
+    L = ["wait 300", "demo shipped", "tap SAVE", "turn K1 9", "expect psel 9", "tap OCT+", "expect proj -1", "tap OCT-",
+         "tap PLAY", "wait 30", "expect playing 0", "tap HOME", "wait 2500", "expect scene 1", "expect playing 0",
+         "expect voice 0", "wav video.wav"]
+    now, i = 0, 0
+
+    def frames_until(limit):
+        nonlocal now, i
+        while i < NF and int(round(i * 1000 / FPS)) < limit:
+            due = int(round(i * 1000 / FPS))
+            if due > now:
+                L.append(f"wait {due - now}")
+                now = due
+            L.extend([f"shot f{i:05d}.png", "leds"])
+            i += 1
+    for at, _, line, dur in cmds:
+        frames_until(at)
+        if at > now:
+            L.append(f"wait {at - now}")
+            now = at
+        L.append(line)
+        now += dur
+    frames_until(1 << 40)
+    L.append("wavstop")
+    return "\n".join(L) + "\n"
+
+
+def run_host(work):
+    frames = work / "frames"
+    frames.mkdir(parents=True, exist_ok=True)
+    for f in frames.glob("f*.png"):
+        f.unlink()
+    cmds, _, _ = actions()
+    (work / "video.txt").write_text(host_script(cmds))
+    if not HOST.exists():
+        raise SystemExit(f"no {HOST}: ./build.sh --host first")
+    r = subprocess.run([str(HOST), str(work / "video.txt"), str(frames)], cwd=ROOT, capture_output=True, text=True)
+    (work / "host.log").write_text(r.stdout + r.stderr)
+    fails = [l for l in r.stdout.splitlines() if "FAIL" in l]
+    if r.returncode or fails:
+        raise SystemExit("the host run failed (host.log):\n" + "\n".join(fails or r.stdout.splitlines()[-5:]))
+    print(f"host: {NF} frames, every check passed")
+
+
+# ---- the picture ----
+
+def font(weight, size):
+    return ImageFont.truetype(str(FONTS / f"BarlowSemiCondensed-{weight}.ttf"), size)
+
+
+W, H = 1920, 1080
+BG, INK, INK2, ACC = (14, 15, 17), (232, 232, 234), (150, 155, 162), (246, 141, 57)
+SS = 2                                          # the panel's controls drawn at twice, then reduced
+PS = 0.76                                       # the panel's scale (its viewBox is 1000 x 640)
+PX, PY = 1100, H - 40 - int(640 * PS)
+BODY, TRAY, KEY_W, KEY_B, KNOB, BTNC, LABEL = "#3a3d42", "#26282c", "#d9dadc", "#c9cacd", "#1f2124", "#2e3135", "#e8e8ea"
+LIT, LIT_INK, LIT_W, LIT_B = "#f28a5a", "#2a140a", "#f6b48e", "#4cc3b6"
+DIM, DIM_W, DIM_B = "#6e4636", "#e8c9b6", "#8ac6bf"
+KNOBS = {"MASTER": (105, 100, 24), "SELECT": (215, 100, 24), "PRESET": (105, 205, 24), "ALGO": (215, 205, 24),
+         "K1": (610, 100, 22), "K2": (714, 100, 22), "K3": (818, 100, 22), "K4": (922, 100, 22)}
+KLABEL = {"MASTER": "MASTER", "SELECT": "SELECT", "PRESET": "PRESETS", "ALGO": "ALGORITHM", "K1": "KNOB1",
+          "K2": "KNOB2", "K3": "KNOB3", "K4": "KNOB4"}
+ROW1, ROW2 = ["FX", "SEL", "ENV", "LFO", "EDIT", "GLO"], ["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"]
+BTNS = {b: (582 + i * 63, 174, 54, 48) for i, b in enumerate(ROW1)}
+BTNS.update({b: (582 + i * 63, 236, 54, 48) for i, b in enumerate(ROW2)})
+BTNS["OCT-"], BTNS["OCT+"] = (72, 268, 82, 38), (170, 268, 82, 38)
+KX0, KY0, KBW, KBH = 36, 340, 928, 270
+PITCH = (KBW - 24) / 16
+KW = PITCH * 0.78
+WHITE = [(KX0 + 12 + i * PITCH + (PITCH - KW) / 2, KY0 + KBH * 0.43, KW, KBH * 0.52) for i in range(16)]
+BLACK = [(KX0 + 12 + (a + 1) * PITCH - KW / 2, KY0 + KBH * 0.06, KW, KBH * 0.33)
+         for a in (0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14)]
+BEZEL = (300, 44, 236, 236)
+
+
+def sc(v):                                       # viewBox units to the supersampled panel's pixels
+    return v * PS * SS
+
+
+def reduce(im):
+    return im.resize((im.width // SS, im.height // SS), Image.LANCZOS)
+
+
+def panel_base():
+    im = Image.new("RGBA", (round(sc(1000)), round(sc(640))), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+
+    def rr(x, y, w, h, r, fill):
+        d.rounded_rectangle([sc(x), sc(y), sc(x + w), sc(y + h)], radius=sc(r), fill=fill)
+    rr(4, 4, 992, 632, 44, BODY)
+    for k, (x, y, r) in KNOBS.items():
+        d.ellipse([sc(x - r - 5), sc(y - r - 5), sc(x + r + 5), sc(y + r + 5)], fill=TRAY)
+        d.text((sc(x), sc(y - r - 12)), KLABEL[k], font=font("SemiBold", round(sc(17))), fill=LABEL, anchor="ms")
+    rr(58, 258, 210, 58, 14, TRAY)
+    rr(*BEZEL, 26, "#111214")
+    rr(568, 160, 400, 140, 18, TRAY)
+    rr(KX0, KY0, KBW, KBH, 18, TRAY)
+    return reduce(im)
+
+
+SPR = {}
+
+
+def sprite(key, box, draw):
+    """a control's look over its box (viewBox units, padded), drawn at SS and reduced: (image, its place)"""
+    if key not in SPR:
+        x, y, w, h = box
+        pad = 12
+        x0, y0 = math.floor(sc(x - pad) / SS) * SS, math.floor(sc(y - pad) / SS) * SS
+        im = Image.new("RGBA", (math.ceil(sc(w + 2 * pad) / SS) * SS + SS, math.ceil(sc(h + 2 * pad) / SS) * SS + SS),
+                       (0, 0, 0, 0))
+        draw(ImageDraw.Draw(im), x0, y0)
+        SPR[key] = (reduce(im), (x0 // SS, y0 // SS))
+    return SPR[key]
+
+
+def button_sprite(b, state, pressed):
+    x, y, w, h = BTNS[b]
+    fill, ink = {"lit": LIT, "dim": DIM}.get(state, BTNC), LIT_INK if state == "lit" else LABEL
+
+    def draw(d, x0, y0):
+        d.rounded_rectangle([sc(x) - x0, sc(y) - y0, sc(x + w) - x0, sc(y + h) - y0], radius=sc(9), fill=fill,
+                            outline="#ffffff" if pressed else "#4a4d52", width=round(sc(3.5 if pressed else 1.5)))
+        cx = sc(x + w / 2) - x0
+        if b == "PLAY":
+            f = font("SemiBold", round(sc(12)))
+            d.text((cx, sc(y + h / 2 - 1) - y0), "PLAY", font=f, fill=ink, anchor="ms")
+            d.text((cx, sc(y + h / 2 + 12) - y0), "STOP", font=f, fill=ink, anchor="ms")
+        else:
+            d.text((cx, sc(y + h / 2 + 5) - y0), b, font=font("SemiBold", round(sc(15))), fill=ink, anchor="ms")
+    return sprite(("b", b, state, pressed), (x, y, w, h), draw)
+
+
+def key_sprite(kind, i, state, pressed):
+    x, y, w, h = (WHITE if kind == "w" else BLACK)[i]
+    fill = {"lit": LIT_W if kind == "w" else LIT_B, "dim": DIM_W if kind == "w" else DIM_B}.get(
+        state, KEY_W if kind == "w" else KEY_B)
+
+    def draw(d, x0, y0):
+        d.rounded_rectangle([sc(x) - x0, sc(y) - y0, sc(x + w) - x0, sc(y + h) - y0], radius=sc(w / 2), fill=fill,
+                            outline="#ffffff" if pressed else None, width=round(sc(4)) if pressed else 0)
+        if pressed:                              # a finger on it
+            cx, cy, r = sc(x + w / 2) - x0, sc(y + h * (0.72 if kind == "w" else 0.6)) - y0, sc(9)
+            d.ellipse([cx - r, cy - r, cx + r, cy + r], fill="#202226")
+    return sprite(("k", kind, i, state, pressed), (x, y, w, h), draw)
+
+
+def knob_sprite(k, angle, active):
+    x, y, r = KNOBS[k]
+
+    def draw(d, x0, y0):
+        cx, cy = sc(x) - x0, sc(y) - y0
+        if active:
+            q = sc(r + 9)
+            d.ellipse([cx - q, cy - q, cx + q, cy + q], outline=ACC, width=round(sc(3)))
+        q = sc(r)
+        d.ellipse([cx - q, cy - q, cx + q, cy + q], fill=KNOB, outline="#44474c", width=round(sc(2)))
+        a = math.radians(angle)
+        ends = [(cx + math.sin(a) * sc(r - v), cy - math.cos(a) * sc(r - v)) for v in (5, 15)]
+        d.line(ends, fill=LABEL, width=round(sc(3)))
+        for px, py in ends:
+            q = sc(1.5)
+            d.ellipse([px - q, py - q, px + q, py + q], fill=LABEL)
+    return sprite(("n", k, angle % 360, active), (x - r - 10, y - r - 10, 2 * r + 20, 2 * r + 20), draw)
+
+
+def wrap(s, f, width):
+    out, line = [], ""
+    for w in s.split():
+        t = (line + " " + w).strip()
+        if f.getlength(t) <= width:
+            line = t
+        else:
+            out.append(line)
+            line = w
+    return out + [line]
+
+
+class Video:
+    def __init__(self, work):
+        self.work = work
+        self.leds = []
+        for line in (work / "host.log").read_text().splitlines():
+            if line.startswith("  leds: buttons"):
+                a, b = line[len("  leds: buttons"):].split("|")
+                p = b.split()
+                self.leds.append((set(a.split()), p[1], p[3]))
+        if len(self.leds) != NF:
+            raise SystemExit(f"host.log has {len(self.leds)} frames' lights, the plan {NF}: run it again")
+        _, self.press, self.turns = actions()
+        self.base = Image.new("RGB", (W, H), BG)
+        d = ImageDraw.Draw(self.base)
+        d.rounded_rectangle([36, 36, 1044, 1044], radius=30, fill=(6, 6, 7), outline=(40, 42, 46), width=2)
+        d.text((PX, 46), "COASTLINE", font=font("Bold", 64), fill=INK, anchor="lt")
+        d.text((PX + 2, 122), "DEMO  ·  120 BPM  ·  four voices, eight lanes, four scenes", font=font("Medium", 26),
+               fill=INK2, anchor="lt")
+        panel = panel_base()
+        self.base.paste(panel, (PX, PY), panel)
+        self.empty = Image.new("RGBA", panel.size, (0, 0, 0, 0))
+        self.f_title, self.f_text, self.f_chip = font("Bold", 46), font("Medium", 31), font("SemiBold", 27)
+        self.f_scene, self.f_round = font("Bold", 36), font("Medium", 28)
+        self.caps = {}
+
+    def caption(self, i):
+        if i not in self.caps:
+            im = Image.new("RGBA", (760, 230), (0, 0, 0, 0))
+            d = ImageDraw.Draw(im)
+            d.text((0, 0), C[i][1], font=self.f_title, fill=INK, anchor="lt")
+            for k, line in enumerate(wrap(C[i][2], self.f_text, 760)[:4]):
+                d.text((0, 64 + k * 40), line, font=self.f_text, fill=INK2, anchor="lt")
+            self.caps[i] = im
+        return self.caps[i]
+
+    def chip(self, ms):
+        """what is pressed, in words: while it is and 0.7 s after"""
+        names = []
+        for a, b, c in self.press:
+            if a <= ms < b + 700:
+                if c[0] == "w" and c[1:].isdigit():
+                    names.append(f"white key {int(c[1:]) + 1}")
+                elif c[0] == "b" and c[1:].isdigit():
+                    n = int(c[1:])
+                    names.append(f"black key {n + 1}" + (f"  (lane {n // 2 + 1}{'AB'[n % 2]})" if n < 8 else ""))
+                else:
+                    names.append({"SEL": "SCL"}.get(c, c))
+        last = {}
+        for t, e, s in self.turns:
+            if t <= ms < t + 700:
+                last[e] = s
+        names += [f"{KLABEL[e]} turned {'right' if s > 0 else 'left'}" for e, s in last.items()]
+        return "  +  ".join(dict.fromkeys(names))
+
+    def frame(self, i):
+        ms = int(round(i * 1000 / FPS))
+        t = ms / 1000 - LEAD
+        im = self.base.copy()
+        scr = Image.open(self.work / f"frames/f{i:05d}.png").convert("RGB")
+        im.paste(scr.resize((960, 960), Image.NEAREST), (60, 60))
+        # the panel: the screen in its bezel, the lights, what is pressed, the knobs
+        im.paste(scr.resize((round(212 * PS), round(212 * PS)), Image.LANCZOS),
+                 (PX + round((BEZEL[0] + 12) * PS), PY + round((BEZEL[1] + 12) * PS)))
+        lit, white, black = self.leds[i]
+        held = {c for a, b, c in self.press if a <= ms < b}
+        layer = self.empty.copy()
+        for b in BTNS:
+            layer.alpha_composite(*button_sprite(b, "lit" if b in lit else "", b in held))
+        for kind, s, lst in (("w", white, WHITE), ("b", black, BLACK)):
+            for k in range(len(lst)):
+                layer.alpha_composite(*key_sprite(kind, k, {"#": "lit", "+": "dim"}.get(s[k], ""), f"{kind}{k}" in held))
+        for k in KNOBS:
+            n = sum(s for tt, e, s in self.turns if e == k and tt <= ms)
+            active = any(e == k and tt <= ms < tt + 350 for tt, e, s in self.turns)
+            layer.alpha_composite(*knob_sprite(k, (n * 18) % 360, active))
+        im.paste(layer, (PX, PY), layer)
+        d = ImageDraw.Draw(im)
+        # the scenes: the playing one filled, the one asked for flashing (as on the screen, 300 ms)
+        y0 = 186
+        d.text((PX, y0 + 32), "SCENE", font=self.f_round, fill=INK2, anchor="lm")
+        cur = max((s for s in SCENES if s[0] <= t), default=SCENES[0], key=lambda s: s[0])
+        asked = next((s for (ta, s), nxt in zip(ASKS, SCENES[1:]) if ta <= t < nxt[0]), 0)
+        for k in range(4):
+            x = PX + 104 + k * 78
+            box = [x, y0, x + 64, y0 + 64]
+            if k + 1 == cur[1]:
+                d.rounded_rectangle(box, radius=10, fill=ACC)
+                ink = (30, 18, 8)
+            elif k + 1 == asked and (ms // 300) % 2 == 0:
+                d.rounded_rectangle(box, radius=10, outline=INK, width=4)
+                ink = INK
+            else:
+                d.rounded_rectangle(box, radius=10, outline=(70, 73, 78), width=2)
+                ink = INK2
+            d.text((x + 32, y0 + 33), str(k + 1), font=self.f_scene, fill=ink, anchor="mm")
+        if t >= 0:
+            r = min(cur[2], int((t - cur[0]) // cur[3]) + 1)
+            txt = f"round {r} of {cur[2]}" + (f"   ·   scene {asked} next" if asked else "")
+        else:
+            txt = "stopped"
+        d.text((PX + 104 + 4 * 78 + 10, y0 + 32), txt, font=self.f_round, fill=INK2, anchor="lm")
+        # the caption, fading in over a quarter second; what is pressed
+        ci = max([k for k in range(len(C)) if C[k][0] <= t + 1e-6], default=0)
+        cap = self.caption(ci)
+        a = min(1.0, (t - C[ci][0]) / 0.25) if ci else 1.0
+        if a < 1.0:
+            cap = cap.copy()
+            cap.putalpha(cap.getchannel("A").point(lambda v: int(v * a)))
+        im.paste(cap, (PX, 300), cap)
+        chip = self.chip(ms)
+        if chip:
+            d.rounded_rectangle([PX, 500, PX + self.f_chip.getlength(chip) + 36, 546], radius=23, fill=(38, 40, 44))
+            d.ellipse([PX + 14, 516, PX + 28, 530], fill=LIT)
+            d.text((PX + 36, 523), chip, font=self.f_chip, fill=INK, anchor="lm")
+        if t > FADE[0]:                          # the end: to black
+            g = max(0.0, 1.0 - (t - FADE[0]) / (FADE[1] - FADE[0]))
+            im = Image.eval(im, lambda v: int(v * g))
+        return im
+
+
+V = None
+
+
+def _frame_bytes(i):
+    return V.frame(i).tobytes()
+
+
+def sound(work, out):
+    """the run's sound: faded over FADE (0 to -60 dB, then nothing), its peak raised to -1 dBFS"""
+    w = wave.open(str(work / "frames/video.wav"))
+    rate, n = w.getframerate(), w.getnframes()
+    x = np.frombuffer(w.readframes(n), dtype=np.int16).reshape(-1, 2).astype(np.float32)
+    t = np.arange(n) / rate - LEAD
+    p = np.clip((t - FADE[0]) / (FADE[1] - FADE[0]), 0.0, 1.0)
+    x *= np.where(p >= 1.0, 0.0, 10.0 ** (-3.0 * p))[:, None]
+    peak = float(np.abs(x).max()) or 1.0
+    y = np.clip(np.round(x * (10.0 ** (-1.0 / 20.0) * 32767.0 / peak)), -32768, 32767).astype(np.int16)
+    o = wave.open(str(out), "wb")
+    o.setnchannels(2)
+    o.setsampwidth(2)
+    o.setframerate(rate)
+    o.writeframes(y.tobytes())
+    o.close()
+    print(f"sound: its peak {20 * math.log10(peak / 32767):.1f} dBFS raised to -1 dBFS")
+
+
+def main():
+    global V
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--work", type=Path, default=ROOT / "app/build/video")
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--no-run", action="store_true")
+    ap.add_argument("--still", type=float, nargs="+")
+    a = ap.parse_args()
+    work = a.work.resolve()
+    out = (a.out or work / "coastline-demo.mp4").resolve()
+    if not a.no_run:
+        run_host(work)
+    V = Video(work)
+    if a.still:
+        for s in a.still:
+            p = work / f"still-{s:g}.png"
+            V.frame(int(round((s + LEAD) * FPS))).save(p)
+            print(p)
+        return
+    sound(work, work / "sound.wav")
+    ff = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+                           "-framerate", str(FPS), "-i", "-", "-i", str(work / "sound.wav"), "-c:v", "libx264",
+                           "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
+                           "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
+    with multiprocessing.get_context("fork").Pool() as pool:
+        for i, b in enumerate(pool.imap(_frame_bytes, range(NF), chunksize=8)):
+            ff.stdin.write(b)
+            if i % 600 == 0:
+                print(f"frame {i} of {NF}", flush=True)
+    ff.stdin.close()
+    if ff.wait():
+        raise SystemExit("ffmpeg failed")
+    print(out)
+
+
+if __name__ == "__main__":
+    main()
