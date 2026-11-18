@@ -76,18 +76,20 @@ static void lane_notes(lane_t *l, int n)       /* steps 0..n-1 gated, note = 48 
 static int step_of(long at) { return (int)lround((double)cv_tl[at] * 12.0); }   /* the step index from its CV */
 
 /* lane a for n samples from the start at 120 BPM, switching to b as sw says (armed from sample arm on): the timeline
- * as run_lane's; the tick it switched at (sw->tick), 0xFFFFFFFF none */
+ * as run_lane's; the tick it switched at (sw->tick), 0xFFFFFFFF none. sw_b: run as a B lane (empty_c3) */
+static uint8_t sw_b;
 static uint32_t run_sw(const lane_t *a, const lane_t *b, lane_sw_t sw, long n, long arm)
 {
     clk_t c;
     lane_run_t r;
     lane_change_t ch[32];
     const lane_t *l = a;
-    float g = 0.0f, cv = 0.0f;
+    float g = 0.0f, cv = 0.0f, md = 0.0f;
     long pos;
     uint32_t at_tick = 0xFFFFFFFFu;
     clk_init(&c, 120.0f);
     lane_run_init(&r, 7u);
+    r.empty_c3 = sw_b;
     clk_start(&c);
     sw.next = b;
     sw.done = 0;
@@ -103,10 +105,12 @@ static uint32_t run_sw(const lane_t *a, const lane_t *b, lane_sw_t sw, long n, l
             for (k = at; k < cnt && ch[k].off == i; k++) {
                 g = ch[k].o.gate;
                 cv = ch[k].o.cv;
+                md = ch[k].o.mod;
                 at = k + 1;
             }
             gate_tl[pos + (long)i] = g;
             cv_tl[pos + (long)i] = cv;
+            mod_tl[pos + (long)i] = md;
         }
         clk_block_end(&c, BLK);
     }
@@ -412,6 +416,80 @@ int main(void)
         CHECK(t == 120 && gate_tl[s0 + 2] < 1.0f && r0 > s0 && r0 - s0 < 200 && step_of(r0 + 10) == 20,
               "a restart off the grid, a note held across it: the gate down at tick 120, up again %ld samples later "
               "with the new lane's note", r0 - s0);
+    }
+
+    /* an empty B lane is at C3 (empty_c3, decision 10: FOLLOW A's unison), whatever it played before: a lane ending on
+     * F4 (MOD 50 %) switching at the bar into an empty one (no gate; or gates with no chance; or past its LENGTH):
+     * CV and MOD 0 V from the switch; an A lane (no empty_c3) keeps F4; STEP: from the next step; a lane with a step
+     * that can play keeps its last CV until it plays; stopped: at once */
+    {
+        lane_t a, b;
+        lane_sw_t sw;
+        long s0;
+        int k;
+        lane_notes(&a, 4);
+        for (k = 0; k < 4; k++) {
+            a.step[k].note = 65;
+            a.step[k].mod = 50;
+        }
+        lane_default(&b);
+        CHECK(lane_empty(&b), "a new lane is empty");
+        memset(&sw, 0, sizeof sw);
+        sw.restart = 1;
+        sw.at = 384;
+        sw_b = 1;
+        run_sw(&a, &b, sw, 44118L * 3L, 0);
+        s0 = tick_at(384);
+        CHECK(fabsf(cv_tl[s0 - 300] - 17.0f / 12.0f) < 1e-4f && fabsf(mod_tl[s0 - 300] - 4.0f) < 1e-3f &&
+              cv_tl[s0 + 1] == 0.0f && mod_tl[s0 + 1] == 0.0f && cv_tl[s0 + 20000] == 0.0f,
+              "a B lane into an empty scene lane: F4 (%.3f V, MOD %.2f V), then C3 from the switch (%.3f V, MOD "
+              "%.2f V)", (double)cv_tl[s0 - 300], (double)mod_tl[s0 - 300], (double)cv_tl[s0 + 1],
+              (double)mod_tl[s0 + 1]);
+        sw_b = 0;
+        run_sw(&a, &b, sw, 44118L * 3L, 0);
+        CHECK(fabsf(cv_tl[s0 + 20000] - 17.0f / 12.0f) < 1e-4f, "an A lane keeps its last note (%.3f V)",
+              (double)cv_tl[s0 + 20000]);
+        sw_b = 1;
+        b.step[3].flags = STEP_GATE;
+        b.step[3].prob = 0;
+        b.step[20].flags = STEP_GATE;
+        b.step[20].note = 72;
+        CHECK(lane_empty(&b), "a gate with no chance, or past LENGTH, never plays: still empty");
+        run_sw(&a, &b, sw, 44118L * 3L, 0);
+        CHECK(cv_tl[s0 + 1] == 0.0f, "so at C3 too (%.3f V)", (double)cv_tl[s0 + 1]);
+        sw.restart = 0;
+        sw.at = 50;
+        run_sw(&a, &b, sw, 44118L, 0);
+        CHECK(fabsf(cv_tl[tick_at(48) + 10] - 17.0f / 12.0f) < 1e-4f && cv_tl[tick_at(72) + 1] == 0.0f,
+              "STEP: F4 until the next step (tick 72), C3 from it (%.3f V)", (double)cv_tl[tick_at(72) + 1]);
+        b.step[5].flags = STEP_GATE;
+        b.step[5].note = 60;
+        sw.restart = 1;
+        sw.at = 384;
+        run_sw(&a, &b, sw, 44118L * 3L, 0);
+        CHECK(!lane_empty(&b) && fabsf(cv_tl[s0 + 1] - 17.0f / 12.0f) < 1e-4f &&
+              fabsf(cv_tl[tick_at(384 + 5 * 24) + 10] - 1.0f) < 1e-4f,
+              "a lane with a step that plays keeps F4 until it plays (C4 at its 6th step: %.3f V)",
+              (double)cv_tl[tick_at(384 + 5 * 24) + 10]);
+        {
+            clk_t c;
+            lane_run_t r;
+            lane_change_t ch[8];
+            uint32_t cnt;
+            clk_init(&c, 120.0f);
+            lane_run_init(&r, 7u);
+            r.empty_c3 = 1;
+            r.o.cv = 17.0f / 12.0f;
+            r.o.mod = 4.0f;
+            lane_default(&b);
+            clk_block_begin(&c, BLK);
+            cnt = lane_block(&b, &r, &c, BLK, SC_CHROMATIC, 0, ch, 8);
+            CHECK(!c.running && cnt == 1 && ch[0].off == 0 && ch[0].o.cv == 0.0f && ch[0].o.mod == 0.0f &&
+                  ch[0].o.gate == 0.0f, "stopped: an empty B lane to C3 at once (%u changes)", cnt);
+            cnt = lane_block(&b, &r, &c, BLK, SC_CHROMATIC, 0, ch, 8);
+            CHECK(cnt == 0, "and once (%u changes)", cnt);
+        }
+        sw_b = 0;
     }
     return done("seq");
 }

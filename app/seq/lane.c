@@ -102,6 +102,25 @@ int lane_now(const lane_t *l, const lane_run_t *r)
     return r->k < 0 ? -1 : (int)((l->first + (uint32_t)r->k) % LANE_STEPS);
 }
 
+int lane_empty(const lane_t *l)
+{
+    uint32_t k, n = l->length ? l->length : 1u;
+    for (k = 0; k < n; k++) {
+        const step_t *s = &l->step[(l->first + k) % LANE_STEPS];
+        if ((s->flags & STEP_GATE) && s->prob > 0u)
+            return 0;
+    }
+    return 1;
+}
+
+/* the gate down; an empty B lane's CV and MOD to C3 with it (empty_c3) */
+static void gate_down(const lane_t *l, lane_run_t *r)
+{
+    r->o.gate = 0.0f;
+    if (r->empty_c3 && (r->o.cv != 0.0f || r->o.mod != 0.0f) && lane_empty(l))
+        r->o.cv = r->o.mod = r->step_cv = r->step_mod = 0.0f;
+}
+
 /* the next position in the lane, by its direction; *wrap: its cycle begins there */
 static void advance(const lane_t *l, lane_run_t *r, uint8_t *wrap)
 {
@@ -218,9 +237,18 @@ uint32_t lane_block_sw(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t 
         r->step_tick = r->next_tick - st;
         r->st = st;
         if (r->o.gate > 0.0f && cnt < max) {
-            r->o.gate = 0.0f;
+            gate_down(l, r);
             ch[cnt].off = 0;
             ch[cnt++].o = r->o;
+        }
+    }
+    if (r->o.gate <= 0.0f && (r->o.cv != 0.0f || r->o.mod != 0.0f) && cnt < max) {   /* (stopped, or between steps:
+                                                                                     * a B lane emptied) */
+        gate_down(l, r);
+        if (r->o.cv == 0.0f && r->o.mod == 0.0f) {
+            ch[cnt].off = 0;
+            ch[cnt].o = r->o;
+            ch[cnt++].o.wrap = 0;               /* (a wrap still to come stays its step's) */
         }
     }
     if (!c->running)
@@ -250,7 +278,7 @@ uint32_t lane_block_sw(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t 
                 r->o.cv = r->step_cv;
                 r->o.mod = r->step_mod;
             } else {
-                r->o.gate = 0.0f;
+                gate_down(l, r);
             }
             r->iev++;
             ch[cnt].off = (uint16_t)off;
@@ -279,7 +307,7 @@ uint32_t lane_block_sw(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t 
             start_step(l, r, (float)st, gap, gscale, groot);
             if (held) {                         /* its gate down here, the new step's a gap later: a fresh gate */
                 uint32_t j;
-                r->o.gate = 0.0f;
+                gate_down(l, r);
                 ch[cnt].off = (uint16_t)off;
                 ch[cnt++].o = r->o;
                 r->o.wrap = 0;

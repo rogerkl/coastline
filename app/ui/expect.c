@@ -4,7 +4,7 @@
  *   vNpM      voice N's panel parameter M (dsp/voice.h VP_*) x 1000        vNmode   its Slope MODE (0..3)
  *   noteN     what voice N sounds (MIDI number, -1 none)
  *   lNx       lane N's setting x: len first div dir swing scale root trans oct role follow mute ofs (OFFSET's
- *             index); lNnow its step
+ *             index); lNnow its step; lNcv, lNmod its CV and MOD out now (V x 1000)
  *   lNsSSf    lane N's step SS (two digits) field f: n note, g flags, l length, p probability, m MOD, r ratchet
  *   and voice, lane, group, page, quality, overdrive, drift, wood, cores, playing, octave, keyboard, rec, gscale,
  *   groot, bpm (x 10, as measured), clock_src, chN (voice N's MIDI channel), bench_voices, worst, dirty, auto,
@@ -29,9 +29,10 @@
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
     static const char *const F[] = {"len", "first", "div", "dir", "swing", "scale", "root", "trans", "oct", "role",
-                                    "follow", "mute", "now", "ofs"};
+                                    "follow", "mute", "now", "ofs", "cv", "mod"};
     const int v[] = {l->length, l->first, l->div, l->dir, l->swing, l->scale, l->root, l->transpose, l->octave,
-                     l->role, l->follow, l->mute, lane_now(l, r), l->offset};
+                     l->role, l->follow, l->mute, lane_now(l, r), l->offset, roundi(r->o.cv * 1000.0f),
+                     roundi(r->o.mod * 1000.0f)};
     uint32_t i;
     for (i = 0; i < sizeof F / sizeof F[0]; i++)
         if (!strcmp(f, F[i])) {

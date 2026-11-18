@@ -7,7 +7,7 @@
  * ratchet parts, the gates' ends), against the master clock (clock.h); the caller cuts each voice's block there.
  * The definitions (DESIGN.md section 6): a step is a 16th at x1; gate length 5..100 % of a step or a TIE (held into
  * the next, no new gate); probability drawn once a step; ratchet 1..4 parts; swing delays every second step by
- * (swing - 50 %) x 2 steps; the CV moves only on a step that plays. */
+ * (swing - 50 %) x 2 steps; the CV moves only on a step that plays (an empty B lane's is C3: empty_c3). */
 #pragma once
 #include <stdint.h>
 #include "clock.h"
@@ -68,6 +68,9 @@ typedef struct {
     float step_cv, step_mod;            /* this step's CV and MOD (from its first gate) */
     lane_out_t o;                       /* the outputs now */
     uint32_t rng;
+    uint8_t empty_c3;                   /* (the caller's, after lane_run_init) a B lane: with no step that can play, its
+                                         * CV and MOD at 0 V (C3) while its gate is down, whatever it played before
+                                         * (a scene switch, its steps cleared): FOLLOW A's unison (decision 10) */
 } lane_run_t;
 
 void lane_default(lane_t *l);                    /* 16 empty steps at C3, x1, forward */
@@ -104,3 +107,5 @@ uint32_t lane_block_sw(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t 
                        lane_change_t *ch, uint32_t max, lane_sw_t *sw);   /* (sw 0: none, as lane_block) */
 /* the step the lane is on (its index in step[]), -1 before the first */
 int lane_now(const lane_t *l, const lane_run_t *r);
+/* no step that can play: none with a gate and a chance (probability above 0) from FIRST, LENGTH of them */
+int lane_empty(const lane_t *l);

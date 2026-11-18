@@ -861,8 +861,10 @@ void app_init(void)
     solo = 0;                                    /* (a solo is not kept) */
     for (v = 0; v < NVOICES; v++)
         voice_init(&voices[v], &prj.panel[v], 1u + v);
-    for (v = 0; v < NLANES; v++)
+    for (v = 0; v < NLANES; v++) {
         lane_run_init(&lrun[v], 0x9E3779B9u * (v + 1u));
+        lrun[v].empty_c3 = (uint8_t)(v & 1u);    /* (B lanes: empty, at C3) */
+    }
     fx_init(&fxs, fx_dline, fx_rline);
     lfo_init(&lfos);
     src_lfo_shapes(prj.lfo.shape);               /* (the LFOs' assignable waves named by their shapes) */

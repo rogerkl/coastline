@@ -107,7 +107,7 @@ Typical uses that should be one or two presses away: Overtone towards max (Slope
 - Swing; offset (every step later by a note value, decision 28)
 - Scale + root (or "follow global"), transpose, octave range
 - Glide (A lanes)
-- Role (B lanes): **TRIG** (gate → Slope Trigger, CV free), **OSC** (CV → Slope Time with tracking, gate → Slope phase reset (hard sync); with **FOLLOW A** on, the default, Slope tracks lane A's pitch plus B's note as an interval, so an empty B lane is unison: section 12, decision 10), **FREE** (no normals; CV/gate only via matrix)
+- Role (B lanes): **TRIG** (gate → Slope Trigger, CV free), **OSC** (CV → Slope Time with tracking, gate → Slope phase reset (hard sync); with **FOLLOW A** on, the default, Slope tracks lane A's pitch plus B's note as an interval, so an empty B lane is unison: section 12, decision 10), **FREE** (no normals; CV/gate only via matrix). A lane's CV and MOD move only on a step that plays and hold between; but an empty B lane (no step that can play: none gated with a chance above 0, from FIRST, LENGTH of them) is at C3 (0 V, MOD 0) while its gate is down, whatever it played before (another scene's notes, its steps cleared), so FOLLOW A is unison whichever scene came before. An A lane holds its last note (a release keeps its pitch)
 - Reset: free / on bar / on another lane's wrap
 
 **Per-step values:** gate on/off, note, gate length (incl. tie), probability, ratchet (1–4), and one extra **MOD** value (0–100%) that appears as its own matrix source ("velocity/accent" for Dynamics, Overtone or Decay). MOD is cheap to add and makes the lanes much more useful as modulation sources, so I would put it in v1.
@@ -418,7 +418,7 @@ Decided Nov 15, 2026. Do not reopen them.
 7. **Slope → Overtone** (from the manual, p. 23): modelled as a fixed wire, as on the hardware. Towards Overtone max, the Slope is blended into the audio path.
 8. **Slope Lock knobs:** Rise = skew (ramp ↔ triangle ↔ saw), Fall = interval (−24…+24 semitones), Response bends the shape only (section 5 had Rise/Fall as the skew and Fall as the interval at once).
 9. **SLOPE page, K4 = Mode:** ONE-SHOT → CYCLE → CAL → LOCK, one knob for Cycle and Track (the page has four knobs and five controls; Cal and Lock always cycle).
-10. **OSC role, FOLLOW A:** a switch per B lane, on by default: Slope tracks lane A's pitch plus B's note as an interval. Off: B's own notes (section 6).
+10. **OSC role, FOLLOW A:** a switch per B lane, on by default: Slope tracks lane A's pitch plus B's note as an interval. Off: B's own notes (section 6). An empty B lane is at C3 whatever it played before (a scene's notes do not carry into an empty lane of the next).
 11. **Ratchets, swing, drunk direction** are in v1 (milestone 3), not v1.1; lane reset rules stay in v1.1.
 12. **Keys:** outside SEQ and LANES (and the HOME pages: decision 19) they play the selected lane even without SCL; SCL makes them play on SEQ and LANES too.
 13. **Cables from a voice's output are one block late** (5.8 ms), loop or not: identical on one or two cores, no ordering rules. Lanes, the clock, MIDI and the offset are on time.

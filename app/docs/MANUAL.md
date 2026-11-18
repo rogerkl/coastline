@@ -88,14 +88,16 @@ on its own: its own length, division, direction and swing, so lanes of different
 - **Lane B** reaches Slope by its **ROLE**:
   - **TRIG**: its gates trigger Slope.
   - **OSC**: Slope follows pitch. With **FOLLOW A** on (the default), Slope tracks lane A's note plus B's note as an
-    interval (C3 is unison, so an empty B lane just tracks the voice). Off, B's own notes. B's gates reset Slope's
-    phase (hard sync).
+    interval (C3 is unison, so an empty B lane just tracks the voice, whatever scene came before). Off, B's own
+    notes. B's gates reset Slope's phase (hard sync).
   - **FREE**: nothing; the lane reaches the voices only through cables (section 7).
 
 A step has a gate, a note, a length (5–100 % of the step, or **TIE**: held into the next step, no new attack), a
 probability, a ratchet (1–4 repeats in the step) and a **MOD** value (0–100 %, a modulation source later). A step is a
-16th note at ×1; divisions go from ×4 (64ths) to /16 (whole notes), with triplets. MOD is a source in the patch matrix. A lane's CV moves only on a step
-that plays. Notes are quantised to the lane's scale (or the global one), then transposed and shifted by octaves.
+16th note at ×1; divisions go from ×4 (64ths) to /16 (whole notes), with triplets. MOD is a source in the patch matrix. A lane's CV and MOD move only on a step
+that plays, and hold until the next one. An empty B lane (no step that can play) is the exception: it sits at C3 (MOD
+0) between gates, so the notes of another scene, or steps you have cleared, do not stay in it. An A lane keeps its
+last note, so a release keeps its pitch. Notes are quantised to the lane's scale (or the global one), then transposed and shifted by octaves.
 
 At the first start, each A lane plays a short pattern in eighths (8, 5, 7 and 3 steps). The B lanes are empty; 2B is
 in OSC role, so voice 2's Slope tracks its melody.
