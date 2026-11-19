@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 Roger Klaveness
-"""The DEMO video's plan (tools/demo_video/video.py): the scenes, what is pressed when, and the captions. Times are in
-seconds from PLAY. A scene switch happens when lane 1A ends a round (the DEMO's SWITCH is 1A END), so each scene is
+"""The DEMO video's plan (tools/demo_video/video.py): the scenes, what is pressed when, and the captions, for the wide
+video (1920 x 1080: WIDE) and the tall one (1080 x 1920, for shorts: TALL), the same up to the last scene 1. Times are
+in seconds from PLAY. A scene switch happens when lane 1A ends a round (the DEMO's SWITCH is 1A END), so each scene is
 asked for in its last round, on HOME; video.py checks every switch where SCENES says it is."""
 
 LEAD = 2.0                      # seconds before PLAY (stopped)
 FPS = 30
-END = 192.0                     # scene 1's 10 + scene 2's 10 + scene 3's 2 (16 s) + scene 4's 10 + scene 1's 10 rounds
-FADE = (172.0, 192.0)           # picture and sound to nothing (after 5 rounds of the last scene 1)
 
-# (start, scene, rounds, seconds a round of lane 1A)
-SCENES = [(0.0, 1, 10, 4.0), (40.0, 2, 10, 4.0), (80.0, 3, 2, 16.0), (112.0, 4, 10, 4.0), (152.0, 1, 10, 4.0)]
+# (start, scene, rounds, seconds a round of lane 1A): 10, 10, 2 (16 s), 10 rounds, then scene 1 again (its rounds below)
+SCENES = [(0.0, 1, 10, 4.0), (40.0, 2, 10, 4.0), (80.0, 3, 2, 16.0), (112.0, 4, 10, 4.0)]
 ASKS = [(36.6, 2), (76.6, 3), (108.6, 4), (148.6, 1)]     # a white key tapped on HOME: the scene asked for
 KEY = {1: "w12", 2: "w13", 3: "w14", 4: "w15"}            # (the host's names: white keys 13..16, from 0)
 
@@ -60,19 +59,9 @@ A = [
     (141.0, "tap", "FX"),
     (145.0, "tap", "FX"),
     (148.0, "tap", "HOME"),
-    # scene 1 again: GLO, then LANES as it fades
-    (155.0, "tap", "GLO"),
-    (155.4, "tap", "GLO"),
-    (160.0, "tap", "GLO"),
-    (165.0, "tap", "GLO"),
-    (170.0, "tap", "SEQ"),
-    (170.4, "tap", "SEQ"),
-    (191.0, "expect", "playing", "1"),
 ]
 for t, s in ASKS:
     A.append((t, "key", KEY[s]))
-for (t0, s, _, _), (t1, s1, _, _) in zip(SCENES, SCENES[1:]):
-    A += [(t1 - 0.3, "expect", "scene", str(s)), (t1 - 0.3, "expect", "sq", str(s1)), (t1 + 0.3, "expect", "scene", str(s1))]
 
 # captions: (t, title, text)
 C = [
@@ -120,8 +109,34 @@ C = [
     (148.0, "Perform", "Voice 1's knobs, scene 4's locks on them."),
     (148.6, "Scene 1 asked for", "White key 13: S4>1."),
     (152.0, "Scene 1 again", "Scene 4's locked knobs go back to the voices' own values."),
-    (155.0, "GLO  ·  CLOCK", "120 BPM on the internal clock. SWITCH: 1A END."),
-    (160.0, "GLO  ·  LFO", "The four LFOs: each one's wave, where it is, and its rate."),
-    (165.0, "GLO  ·  LFO SET", "An LFO's sync, shape and range, and its three waves."),
-    (170.0, "LANES", "Ten rounds of scene 1, the last five fading out."),
 ]
+
+# the last scene 1, each video's: its rounds, the fade (picture and sound to nothing), the presses and captions
+WIDE = {
+    "END": 192.0, "FADE": (172.0, 192.0), "LAST": (152.0, 1, 10, 4.0),
+    "A": [(155.0, "tap", "GLO"), (155.4, "tap", "GLO"), (160.0, "tap", "GLO"), (165.0, "tap", "GLO"),
+          (170.0, "tap", "SEQ"), (170.4, "tap", "SEQ")],
+    "C": [(155.0, "GLO  ·  CLOCK", "120 BPM on the internal clock. SWITCH: 1A END."),
+          (160.0, "GLO  ·  LFO", "The four LFOs: each one's wave, where it is, and its rate."),
+          (165.0, "GLO  ·  LFO SET", "An LFO's sync, shape and range, and its three waves."),
+          (170.0, "LANES", "Ten rounds of scene 1, the last five fading out.")],
+}
+TALL = {                        # under 3 minutes: 6 rounds, the last 3 fading; no CLOCK (the host's CPU line)
+    "END": 176.0, "FADE": (164.0, 176.0), "LAST": (152.0, 1, 6, 4.0),
+    "A": [(155.0, "tap", "GLO"), (155.3, "tap", "GLO"), (155.6, "tap", "GLO"), (159.5, "tap", "GLO"),
+          (164.0, "tap", "SEQ"), (164.4, "tap", "SEQ")],
+    "C": [(155.0, "GLO  ·  LFO", "The four LFOs: each one's wave, where it is, and its rate."),
+          (159.5, "GLO  ·  LFO SET", "An LFO's sync, shape and range, and its three waves."),
+          (164.0, "LANES", "Back to scene 1.")],
+}
+
+
+def variant(v):
+    """the plan for one video (WIDE or TALL): END, FADE, SCENES, A (with the checks of every switch), C"""
+    scenes = SCENES + [v["LAST"]]
+    a = A + v["A"] + [(v["END"] - 1.0, "expect", "playing", "1")]
+    for (t0, s, _, _), (t1, s1, _, _) in zip(scenes, scenes[1:]):
+        a += [(t1 - 0.3, "expect", "scene", str(s)), (t1 - 0.3, "expect", "sq", str(s1)),
+              (t1 + 0.3, "expect", "scene", str(s1))]
+    c = sorted(C + v["C"], key=lambda x: x[0])
+    return {"END": v["END"], "FADE": v["FADE"], "SCENES": scenes, "A": a, "C": c}

@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 Roger Klaveness
-"""A video of the DEMO playing (1920x1080, 30 fps, with its sound): the screen at 4x, the scenes and the round of
-lane 1A, a caption for each page, what is pressed, and the FM-1's panel with the firmware's own lights (after fm1-base
-web/fm1panel.js's drawing). What it shows and when is tools/demo_video/plan.py.
+"""A video of the DEMO playing (30 fps, with its sound): the FM-1's panel with the firmware's own screen and lights
+(after fm1-base web/fm1panel.js's drawing and the emulator's screen), the scenes and the round of lane 1A, a caption for
+each page, and what is pressed. Wide (1920 x 1080): the screen at 4x beside it all. --tall (1080 x 1920, for shorts,
+under 3 minutes): the panel the video's width, the rest above and below it; with --screen, the screen at 3x above a
+smaller panel. What it shows and when is tools/demo_video/plan.py (WIDE, TALL); where, LAYOUTS below.
 
     ./build.sh --host
-    python3 tools/demo_video/video.py [--out FILE.mp4] [--work DIR] [--no-run] [--still T ...]
+    python3 tools/demo_video/video.py [--tall [--screen]] [--out FILE.mp4] [--work DIR] [--no-run] [--still T ...]
 
 It writes the host script (a frame and the lights every 1/30 s, the plan's presses between), runs the host simulator
 on it (app/build/host/coastline_host: the firmware and the shipped DEMO, "demo shipped"), stops on a failed check (each
-scene switch where plan.SCENES has it), then draws the frames and joins them with the sound in ffmpeg: the sound faded
-over plan.FADE and raised to -1 dBFS at its peak. --no-run draws from the last run's frames (a caption changed);
+scene switch where the plan has it), then draws the frames and joins them with the sound in ffmpeg: the sound faded
+over the plan's FADE and raised to -1 dBFS at its peak. --no-run draws from the last run's frames (a caption changed);
 --still T draws the frames at those times (seconds from PLAY) as PNGs in the work directory, and no video.
-Needs Pillow, numpy and ffmpeg. Work files in app/build/video (the frames, the script, the host's log)."""
+Needs Pillow, numpy and ffmpeg. Work files and the video in app/build/video (wide) or app/build/video-tall."""
 import argparse
 import math
 import multiprocessing
@@ -27,11 +29,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from plan import A, C, SCENES, ASKS, LEAD, FPS, END, FADE  # noqa: E402
+import plan as P  # noqa: E402
 
 HOST = ROOT / "app/build/host/coastline_host"
 FONTS = ROOT / "fm1-base/assets/fonts"
-NF = int(round((END + LEAD) * FPS))
+ASKS, LEAD, FPS = P.ASKS, P.LEAD, P.FPS
+END = FADE = SCENES = A = C = None               # the video's plan (use())
+NF = 0
 
 
 # ---- the host script ----
@@ -120,11 +124,26 @@ def font(weight, size):
     return ImageFont.truetype(str(FONTS / f"BarlowSemiCondensed-{weight}.ttf"), size)
 
 
-W, H = 1920, 1080
 BG, INK, INK2, ACC = (14, 15, 17), (232, 232, 234), (150, 155, 162), (246, 141, 57)
 SS = 2                                          # the panel's controls drawn at twice, then reduced
-PS = 0.76                                       # the panel's scale (its viewBox is 1000 x 640)
-PX, PY = 1100, H - 40 - int(640 * PS)
+# the layouts: the frame (W, H); the big screen (x, y, size, its frame's margin; None: none); the panel's scale (its
+# viewBox is 1000 x 640) and place; the title and the line under it (x, y, anchor, size); what is pressed (x, y,
+# height, size; x None: centred); the scenes (x, y, box, gap, the label's size, the digits', the round "right" of the
+# boxes or "below"; x None: centred); the caption (x, y, width, centred, the title's size, the text's, its first
+# line, its line height)
+LAYOUTS = {
+    "wide": dict(W=1920, H=1080, big=(60, 60, 960, 24), PS=0.76, PX=1100, PY=554, head=(1100, 46, "lt", 64),
+                 sub=(1102, 122, "lt", 26), chip=(1100, 500, 46, 27), scenes=(1100, 186, 64, 14, 28, 36, "right"),
+                 cap=(1100, 300, 760, False, 46, 31, 64, 40)),
+    "tall": dict(W=1080, H=1920, big=None, PS=1.0, PX=40, PY=590, head=(540, 290, "mt", 92),
+                 sub=(540, 402, "mt", 34), chip=(None, 500, 52, 31), scenes=(None, 1290, 76, 16, 32, 42, "below"),
+                 cap=(60, 1460, 960, True, 56, 38, 78, 50)),
+    "tall-screen": dict(W=1080, H=1920, big=(180, 248, 720, 14), PS=0.72, PX=180, PY=1064, head=(540, 96, "mt", 72),
+                        sub=(540, 176, "mt", 30), chip=(None, 1004, 46, 29),
+                        scenes=(None, 1553, 70, 12, 30, 40, "right"), cap=(60, 1655, 960, True, 52, 34, 68, 46)),
+}
+LAY = LAYOUTS["wide"]
+W, H, PS, PX, PY = 1920, 1080, 0.76, 1100, 554
 BODY, TRAY, KEY_W, KEY_B, KNOB, BTNC, LABEL = "#3a3d42", "#26282c", "#d9dadc", "#c9cacd", "#1f2124", "#2e3135", "#e8e8ea"
 LIT, LIT_INK, LIT_W, LIT_B = "#f28a5a", "#2a140a", "#f6b48e", "#4cc3b6"
 DIM, DIM_W, DIM_B = "#6e4636", "#e8c9b6", "#8ac6bf"
@@ -143,6 +162,17 @@ WHITE = [(KX0 + 12 + i * PITCH + (PITCH - KW) / 2, KY0 + KBH * 0.43, KW, KBH * 0
 BLACK = [(KX0 + 12 + (a + 1) * PITCH - KW / 2, KY0 + KBH * 0.06, KW, KBH * 0.33)
          for a in (0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14)]
 BEZEL = (300, 44, 236, 236)
+SCREEN = (318, 62, 200)                         # the screen over the bezel, as the emulator places it
+
+
+def use(layout):
+    """the video's plan (the tall ones: plan.TALL) and layout"""
+    global END, FADE, SCENES, A, C, NF, LAY, W, H, PS, PX, PY
+    v = P.variant(P.WIDE if layout == "wide" else P.TALL)
+    END, FADE, SCENES, A, C = v["END"], v["FADE"], v["SCENES"], v["A"], v["C"]
+    NF = int(round((END + LEAD) * FPS))
+    LAY = LAYOUTS[layout]
+    W, H, PS, PX, PY = LAY["W"], LAY["H"], LAY["PS"], LAY["PX"], LAY["PY"]
 
 
 def sc(v):                                       # viewBox units to the supersampled panel's pixels
@@ -260,26 +290,35 @@ class Video:
         if len(self.leds) != NF:
             raise SystemExit(f"host.log has {len(self.leds)} frames' lights, the plan {NF}: run it again")
         _, self.press, self.turns = actions()
+        self.f_chip = font("SemiBold", LAY["chip"][3])
+        _, _, self.box, self.gap, fl, fd, self.round_at = LAY["scenes"]
+        self.f_round, self.f_scene = font("Medium", fl), font("Bold", fd)
         self.base = Image.new("RGB", (W, H), BG)
         d = ImageDraw.Draw(self.base)
-        d.rounded_rectangle([36, 36, 1044, 1044], radius=30, fill=(6, 6, 7), outline=(40, 42, 46), width=2)
-        d.text((PX, 46), "COASTLINE", font=font("Bold", 64), fill=INK, anchor="lt")
-        d.text((PX + 2, 122), "DEMO  ·  120 BPM  ·  four voices, eight lanes, four scenes", font=font("Medium", 26),
-               fill=INK2, anchor="lt")
+        if LAY["big"]:
+            x, y, n, m = LAY["big"]
+            d.rounded_rectangle([x - m, y - m, x + n + m, y + n + m], radius=m + 6, fill=(6, 6, 7),
+                                outline=(40, 42, 46), width=2)
+        x, y, anchor, n = LAY["head"]
+        d.text((x, y), "COASTLINE", font=font("Bold", n), fill=INK, anchor=anchor)
+        x, y, anchor, n = LAY["sub"]
+        d.text((x, y), "DEMO  ·  120 BPM  ·  four voices, eight lanes, four scenes", font=font("Medium", n), fill=INK2,
+               anchor=anchor)
         panel = panel_base()
         self.base.paste(panel, (PX, PY), panel)
         self.empty = Image.new("RGBA", panel.size, (0, 0, 0, 0))
-        self.f_title, self.f_text, self.f_chip = font("Bold", 46), font("Medium", 31), font("SemiBold", 27)
-        self.f_scene, self.f_round = font("Bold", 36), font("Medium", 28)
         self.caps = {}
 
     def caption(self, i):
         if i not in self.caps:
-            im = Image.new("RGBA", (760, 230), (0, 0, 0, 0))
+            _, _, w, centred, ft, fx, first, lh = LAY["cap"]
+            f_text = font("Medium", fx)
+            im = Image.new("RGBA", (w, first + lh * 4 + 20), (0, 0, 0, 0))
             d = ImageDraw.Draw(im)
-            d.text((0, 0), C[i][1], font=self.f_title, fill=INK, anchor="lt")
-            for k, line in enumerate(wrap(C[i][2], self.f_text, 760)[:4]):
-                d.text((0, 64 + k * 40), line, font=self.f_text, fill=INK2, anchor="lt")
+            x, anchor = (w // 2, "mt") if centred else (0, "lt")
+            d.text((x, 0), C[i][1], font=font("Bold", ft), fill=INK, anchor=anchor)
+            for k, line in enumerate(wrap(C[i][2], f_text, w)[:4]):
+                d.text((x, first + k * lh), line, font=f_text, fill=INK2, anchor=anchor)
             self.caps[i] = im
         return self.caps[i]
 
@@ -302,15 +341,53 @@ class Video:
         names += [f"{KLABEL[e]} turned {'right' if s > 0 else 'left'}" for e, s in last.items()]
         return "  +  ".join(dict.fromkeys(names))
 
+    def scenes(self, d, t, ms):
+        """the four scenes (the playing one filled, the one asked for flashing as on the screen: 300 ms) and the round"""
+        cur = max((s for s in SCENES if s[0] <= t), default=SCENES[0], key=lambda s: s[0])
+        asked = next((s for (ta, s), nxt in zip(ASKS, SCENES[1:]) if ta <= t < nxt[0]), 0)
+        bw, gap = self.box, self.gap
+        label_w = self.f_round.getlength("SCENE") + 24
+        boxes = label_w + 4 * bw + 3 * gap
+        x0, y0 = LAY["scenes"][:2]
+        if x0 is None:                           # centred: the label and the boxes, with the longest round beside them
+            x0 = (W - boxes - (22 + self.f_round.getlength("round 10 of 10   ·   scene 4 next")
+                               if self.round_at == "right" else 0)) / 2
+        d.text((x0, y0 + bw / 2), "SCENE", font=self.f_round, fill=INK2, anchor="lm")
+        for k in range(4):
+            x = x0 + label_w + k * (bw + gap)
+            box = [x, y0, x + bw, y0 + bw]
+            if k + 1 == cur[1]:
+                d.rounded_rectangle(box, radius=10, fill=ACC)
+                ink = (30, 18, 8)
+            elif k + 1 == asked and (ms // 300) % 2 == 0:
+                d.rounded_rectangle(box, radius=10, outline=INK, width=4)
+                ink = INK
+            else:
+                d.rounded_rectangle(box, radius=10, outline=(70, 73, 78), width=2)
+                ink = INK2
+            d.text((x + bw / 2, y0 + bw / 2 + 1), str(k + 1), font=self.f_scene, fill=ink, anchor="mm")
+        if t >= 0:
+            r = min(cur[2], int((t - cur[0]) // cur[3]) + 1)
+            txt = f"round {r} of {cur[2]}" + (f"   ·   scene {asked} next" if asked else "")
+        else:
+            txt = "stopped"
+        if self.round_at == "below":
+            d.text((x0 + boxes / 2, y0 + bw + 22), txt, font=self.f_round, fill=INK2, anchor="mt")
+        else:
+            d.text((x0 + boxes + 22, y0 + bw / 2), txt, font=self.f_round, fill=INK2, anchor="lm")
+
     def frame(self, i):
         ms = int(round(i * 1000 / FPS))
         t = ms / 1000 - LEAD
         im = self.base.copy()
         scr = Image.open(self.work / f"frames/f{i:05d}.png").convert("RGB")
-        im.paste(scr.resize((960, 960), Image.NEAREST), (60, 60))
-        # the panel: the screen in its bezel, the lights, what is pressed, the knobs
-        im.paste(scr.resize((round(212 * PS), round(212 * PS)), Image.LANCZOS),
-                 (PX + round((BEZEL[0] + 12) * PS), PY + round((BEZEL[1] + 12) * PS)))
+        if LAY["big"]:                           # (a whole number of times: its pixels square; else smoothed down)
+            x, y, n, _ = LAY["big"]
+            big = scr.resize((-(-n // 240) * 240,) * 2, Image.NEAREST)
+            im.paste(big if big.width == n else big.resize((n, n), Image.LANCZOS), (x, y))
+        # the panel: the screen over its bezel, the lights, what is pressed, the knobs
+        n = round(SCREEN[2] * PS)
+        im.paste(scr.resize((n, n), Image.LANCZOS), (PX + round(SCREEN[0] * PS), PY + round(SCREEN[1] * PS)))
         lit, white, black = self.leds[i]
         held = {c for a, b, c in self.press if a <= ms < b}
         layer = self.empty.copy()
@@ -325,30 +402,7 @@ class Video:
             layer.alpha_composite(*knob_sprite(k, (n * 18) % 360, active))
         im.paste(layer, (PX, PY), layer)
         d = ImageDraw.Draw(im)
-        # the scenes: the playing one filled, the one asked for flashing (as on the screen, 300 ms)
-        y0 = 186
-        d.text((PX, y0 + 32), "SCENE", font=self.f_round, fill=INK2, anchor="lm")
-        cur = max((s for s in SCENES if s[0] <= t), default=SCENES[0], key=lambda s: s[0])
-        asked = next((s for (ta, s), nxt in zip(ASKS, SCENES[1:]) if ta <= t < nxt[0]), 0)
-        for k in range(4):
-            x = PX + 104 + k * 78
-            box = [x, y0, x + 64, y0 + 64]
-            if k + 1 == cur[1]:
-                d.rounded_rectangle(box, radius=10, fill=ACC)
-                ink = (30, 18, 8)
-            elif k + 1 == asked and (ms // 300) % 2 == 0:
-                d.rounded_rectangle(box, radius=10, outline=INK, width=4)
-                ink = INK
-            else:
-                d.rounded_rectangle(box, radius=10, outline=(70, 73, 78), width=2)
-                ink = INK2
-            d.text((x + 32, y0 + 33), str(k + 1), font=self.f_scene, fill=ink, anchor="mm")
-        if t >= 0:
-            r = min(cur[2], int((t - cur[0]) // cur[3]) + 1)
-            txt = f"round {r} of {cur[2]}" + (f"   ·   scene {asked} next" if asked else "")
-        else:
-            txt = "stopped"
-        d.text((PX + 104 + 4 * 78 + 10, y0 + 32), txt, font=self.f_round, fill=INK2, anchor="lm")
+        self.scenes(d, t, ms)
         # the caption, fading in over a quarter second; what is pressed
         ci = max([k for k in range(len(C)) if C[k][0] <= t + 1e-6], default=0)
         cap = self.caption(ci)
@@ -356,12 +410,15 @@ class Video:
         if a < 1.0:
             cap = cap.copy()
             cap.putalpha(cap.getchannel("A").point(lambda v: int(v * a)))
-        im.paste(cap, (PX, 300), cap)
+        im.paste(cap, LAY["cap"][:2], cap)
         chip = self.chip(ms)
         if chip:
-            d.rounded_rectangle([PX, 500, PX + self.f_chip.getlength(chip) + 36, 546], radius=23, fill=(38, 40, 44))
-            d.ellipse([PX + 14, 516, PX + 28, 530], fill=LIT)
-            d.text((PX + 36, 523), chip, font=self.f_chip, fill=INK, anchor="lm")
+            cw = self.f_chip.getlength(chip) + 36
+            x, y, h, _ = LAY["chip"]
+            x = (W - cw) / 2 if x is None else x
+            d.rounded_rectangle([x, y, x + cw, y + h], radius=h / 2, fill=(38, 40, 44))
+            d.ellipse([x + 14, y + h / 2 - 7, x + 28, y + h / 2 + 7], fill=LIT)
+            d.text((x + 36, y + h / 2), chip, font=self.f_chip, fill=INK, anchor="lm")
         if t > FADE[0]:                          # the end: to black
             g = max(0.0, 1.0 - (t - FADE[0]) / (FADE[1] - FADE[0]))
             im = Image.eval(im, lambda v: int(v * g))
@@ -397,19 +454,25 @@ def sound(work, out):
 def main():
     global V
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--work", type=Path, default=ROOT / "app/build/video")
+    ap.add_argument("--tall", action="store_true", help="1080 x 1920, for shorts")
+    ap.add_argument("--screen", action="store_true", help="(--tall) a large screen above a smaller panel")
+    ap.add_argument("--work", type=Path)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--no-run", action="store_true")
     ap.add_argument("--still", type=float, nargs="+")
     a = ap.parse_args()
-    work = a.work.resolve()
-    out = (a.out or work / "coastline-demo.mp4").resolve()
+    if a.screen and not a.tall:
+        raise SystemExit("--screen is for --tall (the wide video has the large screen already)")
+    layout = "tall-screen" if a.screen else "tall" if a.tall else "wide"
+    use(layout)
+    work = (a.work or ROOT / ("app/build/video-tall" if a.tall else "app/build/video")).resolve()
+    out = (a.out or work / f"coastline-demo{'' if layout == 'wide' else '-' + layout}.mp4").resolve()
     if not a.no_run:
         run_host(work)
     V = Video(work)
     if a.still:
         for s in a.still:
-            p = work / f"still-{s:g}.png"
+            p = work / f"still-{layout}-{s:g}.png"
             V.frame(int(round((s + LEAD) * FPS))).save(p)
             print(p)
         return
