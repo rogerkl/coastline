@@ -6,7 +6,8 @@
  *   was used while they were held. On the HOME pages the white keys mute (1..8 lanes, 9..12 voices: ui/macro.c)
  *   and pick the scenes (13..16; SAVE held: a scene copy, ui/project.c), unless keyboard mode is on. Everywhere else, and on SEQ and LANES with keyboard
  *   mode on, the keys play the selected lane: a held key takes over its CV and gate. OCT-/OCT+ shift them.
- *   SCL: a tap turns keyboard mode on or off; held, K1 sets the global scale and K2 its root.
+ *   SCL: a tap turns keyboard mode on or off; held, K1 sets the global scale and K2 its root, and on SLOPE in LOCK the
+ *   keys set the interval (ui/edit.c slope_key: C4 0, C5 +12; decision 38), black keys 1..8 then no lane.
  *   REC: armed (lit), notes played (keys, or MIDI on the voice's channel into its A lane) are written into the lane:
  *   while playing on the nearest step with the gate as long as held (to 5 %); stopped, at the cursor, which then moves
  *   on (PRESETS moves it: a rest).
@@ -194,6 +195,9 @@ static void keys_input(uint32_t btn, uint32_t keys)
             kb.mod_used |= (uint8_t)(((btn >> B_SEQ) & 1u) | ((btn >> B_ARP) & 1u) << 1);
             if (b >= 0 && ((btn >> B_SAVE) & 1u) && save_black(b)) {   /* SAVE held: a lane copy (ui/project.c) */
                 ;
+            } else if (slope_keys(btn)) {        /* SCL held on SLOPE in LOCK: the interval (ui/edit.c) */
+                slope_key(53 + (int32_t)k + 12 * set.octave);
+                kb.scl_turned = 1;               /* (no keyboard toggle on SCL's release) */
             } else if (home && w >= 0 && ((btn >> B_SAVE) & 1u) && save_white(w)) {   /* a scene copy */
                 ;
             } else if (home) {                   /* HOME pages: mutes, and the macro slots (ui/macro.c) */
@@ -273,6 +277,11 @@ static void keys_lights(uint32_t btn)
         lit_keys |= 1u << BLACK_K[set.lane];
         if (solo && (plat_ms() / 250u) % 2u == 0u)
             lit_keys ^= (1u << BLACK_K[2u * (solo - 1u)]) | (1u << BLACK_K[2u * (solo - 1u) + 1u]);
+    }
+    if (slope_keys(btn)) {                       /* SCL held on SLOPE in LOCK: the interval's key */
+        int k = slope_key_of(slope_lock_interval(prj.panel[set.voice].f[VP_FALL]));
+        if (k >= 0)
+            lit_keys |= 1u << k;
     }
     if (set.group == GRP_HOME && !set.keyboard) {   /* what plays: lanes 1..8, voices 9..12 */
         for (i = 0; i < NLANES; i++)

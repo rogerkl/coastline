@@ -6,7 +6,8 @@
  *   from the clock; the others (Slope into Multiply, the Triangle into Balance, the offsets, Contour into Dynamics) are
  *   inside the voice, which the row's flag (voice_in_t.patched) turns off and the cables' sum adds to.
  *   The voices' outputs are last block's (decision 13); the lanes, the clock, MIDI and the offset this block's, to the
- *   sample. Control rows are read where the caller cuts the block (eval_cuts); the audio rows a sample each. */
+ *   sample. Control rows are read where the caller cuts the block (eval_cuts); the audio rows a sample each, and so are
+ *   RANDOM CLOCK's cables (decision 37: eval_audio, into voice_in_t.clock_audio; its normal, the clock, is cut at). */
 #pragma once
 #include "matrix.h"
 #include "../seq/lane.h"
@@ -17,8 +18,8 @@
 #define TICK 32u                                /* control rows taking a voice's output: read every 32 samples */
 
 typedef struct {
-    const float *vout[MX_VOICES][7];            /* last block's outputs, in voice_out_t's order */
-    float vrnd[MX_VOICES], vmath[MX_VOICES];    /* last block's Random and Math */
+    const float *vout[MX_VOICES][8];            /* last block's outputs, in voice_out_t's order (Random's too) */
+    float vmath[MX_VOICES];                     /* last block's Math */
     lane_out_t lstart[MX_LANES];                /* each lane's outputs at the block's start, */
     const lane_change_t *lch[MX_LANES];         /* and its changes in the block */
     uint32_t nlch[MX_LANES];
@@ -36,9 +37,10 @@ typedef struct {
 lane_out_t ctx_lane(const srcctx_t *c, uint32_t l, uint32_t off);   /* as the voice takes it: a key over it, a mute */
 float src_at(const srcctx_t *c, uint32_t src, uint32_t off);         /* V */
 float row_cables(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, uint32_t off);
-/* voice v's inputs at off (the audio rows' pointers left to the caller: eval_audio) */
+/* voice v's inputs at off (the audio rows' pointers left to the caller: eval_audio; clock is RANDOM CLOCK's normal
+ * only, its cables the caller's clock_audio) */
 void eval_inputs(const matrix_t *m, uint32_t v, const lane_t *lb, const srcctx_t *c, uint32_t off, voice_in_t *in);
-/* an audio row's cables, a sample each, into buf (n samples): 0 when it has none (on) */
+/* an audio row's cables (or RANDOM CLOCK's), a sample each, into buf (n samples): 0 when it has none (on) */
 int eval_audio(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, float *buf, uint32_t n);
 /* where voice v's block must be cut: the next sample after pos (at most n) where one of its inputs may change */
 uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_t pos, uint32_t n);

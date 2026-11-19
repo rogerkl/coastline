@@ -140,7 +140,15 @@ The voice's name, if it has one, is at the top right of the graph.
   when RISE is at its minimum, FALL at 50 % and RESPONSE linear. Moving them detunes it, and FALL reads how far off it
   is, in cents (about a cent a detent).
 - **LOCK**: Slope always sounds the note. RISE sets its shape, from a falling saw through a triangle to a rising
-  ramp. FALL sets an interval from −24 to +24 semitones, a semitone a detent. RESPONSE only bends the shape.
+  ramp. FALL sets an interval from −24 to +24 semitones, a semitone a detent, and it steps from one to the next.
+  RESPONSE only bends the shape.
+
+**Playing the interval** (LOCK): hold **SCL** on the SLOPE page and press keys. Each key sets FALL to its note's
+distance from C4 (white key 5): C4 is 0, G4 +7, C5 +12, F3 (the lowest key) −7. OCT− / OCT+ reach the rest of
+−24…+24: −24 is C2, two octaves down, and +24 is C6, one octave up. The interval stays when you let go, and the keys
+don't play the lane meanwhile. The page shows `SCL + KEYS`, and while SCL
+is held the key of the interval lights up. Triggered from its own square (`SQR` into SLP TRIG), a LOCK Slope sounds
+like a hard-synced oscillator, so this plays sync sweeps over the sequence (the example SLOPE SYNC, section 10).
 
 Turning MODE to CAL or LOCK while the voice's B lane is not in OSC role offers it: press **OCT+** within 4 seconds.
 Turn OVERTONE towards the top to hear a tracked Slope in the sound.
@@ -220,7 +228,8 @@ directly.
   takes over its pitch and gate (the lane runs on underneath). OCT− / OCT+ shift the keys an octave.
 - On SEQ, LANES and the HOME pages the white keys are steps and mutes (and on HOME, keys 13–16 the scenes: section 8).
   **SCL** (tapped) turns **keyboard mode** on (lit), so they play there too; tap again for off.
-- **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them).
+- **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them). On the SLOPE page in
+  LOCK, the keys set Slope's interval instead (section 4); black keys 1–8 then pick no lane (SEQ or ARP held do).
 - **REC** arms recording (lit). Notes from the keys, or MIDI on the voice's channel (into its A lane), are written into
   the lane:
   - while playing, on the nearest step, with the gate as long as the note was held;
@@ -253,7 +262,7 @@ normal back on so the two sum.
 | BAL CV | an offset (so the knob sets the balance) |
 | DYN CV | Contour |
 | MATH CH1, MATH CH2 | –, an offset |
-| RND CLOCK | the clock |
+| RND CLOCK | the clock (cables: audio rate) |
 | LEVEL, PAN, SEND | – (the mix's: the knob is the offset) |
 
 **LEVEL, PAN and SEND** move the voice in the mix (FX's pages; LEVEL and PAN are also on EDIT's OUT page). Their knob
@@ -275,7 +284,12 @@ after the level. The mix reads them every 32 samples; they never make a loop.
 
 Cables from a voice's output are one block (5.8 ms) late, whatever the patch, so loops between voices (a voice into
 itself too) are allowed and behave the same on one core or two. Lanes, the clock, MIDI and the offset are on time.
-LIN FM and BAL IN are read a sample at a time; the other rows at every lane or clock change and every 32 samples.
+LIN FM, BAL IN and RND CLOCK's cables are read a sample at a time; the other rows at every lane or clock change and
+every 32 samples.
+
+**Clocked noise**, the 0-Coast trick: the voice's own `SQR` into RND CLOCK, and its `RND` into BAL IN (BALANCE towards
+FUND). Random takes a new value on every rising edge of the square, so the noise's colour follows the voice's pitch:
+low notes crackle, high ones hiss. The example project SLOPE SYNC does this on voice 4 (section 10).
 
 ### PATCH
 
@@ -513,8 +527,11 @@ A **project** is everything that makes the sound:
 The **unit** keeps the rest: QUALITY, CORES, the MIDI channels and clock source, the keys' octave and keyboard mode,
 the pages, and which slot is current. Its settings are saved with every project save and load.
 
-There are **8 project slots**. The first start plays DEMO, in slot 1, not yet saved. SAVE is lit while the project (or
-a unit setting) has changed since it was saved.
+There are **8 project slots**. Some come with an **example project**: slot 1 holds **SLOPE SYNC** (voice 1's Slope in
+LOCK, hard-synced by its square; voice 4's clocked noise). An example is there until you save into its slot, which
+replaces it for good (from another project, SAVE once more, as for any used slot); loaded, it is the current slot, not
+yet saved. The first start plays DEMO, in the first slot with nothing in it (slot 2), not yet saved, so a quick save
+never replaces an example. SAVE is lit while the project (or a unit setting) has changed since it was saved.
 
 | Gesture | Does |
 | --- | --- |
@@ -530,8 +547,9 @@ between two blocks: the knobs glide to the new values and the lanes take their n
 
 ### PROJECT
 
-The working project's name, the 8 slots (the current one marked `<`), then **INIT** (a new project: four voices at the
-0-Coast default sound, the normals only, eight empty lanes of 16 steps) and **DEMO**.
+The working project's name, the 8 slots (the current one marked `<`; an example shows as a saved project), then
+**INIT** (a new project: four voices at the 0-Coast default sound, the normals only, eight empty lanes of 16 steps) and
+**DEMO**.
 
 ![PROJECT: DEMO saved in slot 1](img/screen-project.png "PROJECT")
 
@@ -578,8 +596,10 @@ load with scenes 2–4 empty. A project is kept in the new form the next time it
 A backup made before the scenes (version 1) is refused as it is: turn it into this firmware's first, then restore that
 file:
 
-    python3 tools/backup_upgrade.py coastline-old.bak coastline-new.bak A restore asks on the FM-1 first
-(SEL yes, HOME no), is refused while playing (STOP FIRST), and replaces everything.
+    python3 tools/backup_upgrade.py coastline-old.bak coastline-new.bak
+
+A restore asks on the FM-1 first (SEL yes, HOME no), is refused while playing (STOP FIRST), and replaces everything. An
+example project that was never saved is not in a backup; a slot the restore leaves empty shows its example again.
 
 ## 11. FX: the mixer, the delay and the reverb
 

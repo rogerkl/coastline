@@ -1,0 +1,88 @@
+# COASTLINE, Lock's interval from the keys (DESIGN.md decision 38): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/interval.txt app/build/host
+# On EDIT's SLOPE page with MODE at LOCK, SCL held: a key sets FALL to its note's interval from C4 (C5 +12, C3 -12; the
+# keys run F3..G5 at octave 0, so -7..+19; OCT- twice reaches -24 at C2, OCT+ once +24 at C6; a note beyond does
+# nothing), latched, white keys and black alike (black keys 1..8 then pick no lane). SCL's release keeps keyboard mode
+# as it was. Lock's interval steps (no glide). Elsewhere, and on SLOPE outside LOCK, SCL held + a key does what it did.
+# The fixture's voice 2 (LOCK OCTAVE) is in LOCK at +12 (ENV: its SLOPE page). The host names SCL SEL. Values: vNp8 is
+# FALL x 1000, (interval + 24) / 48.
+wait 300
+turn ALGO 2
+expect lane 2
+expect voice 1
+tap ENV
+expect group 0
+expect page 2
+expect v1mode 3
+expect v1p8 750
+expect keyboard 0
+# SCL held: G4 (+7), C#4 (+1, black key 4), G5 (+19), C4 (0)
+press SEL
+key w8 down
+key w8 up
+expect v1p8 646
+key b3 down
+key b3 up
+expect v1p8 521
+expect lane 2
+key w15 down
+key w15 up
+expect v1p8 896
+key w4 down
+wait 100
+leds
+shot interval.png
+key w4 up
+expect v1p8 500
+release SEL
+expect keyboard 0
+expect dirty 1
+# OCT- twice: C2 is -24, F1 (-31) out of range, FALL stays
+tap OCT-
+tap OCT-
+expect octave -2
+press SEL
+key w4 down
+key w4 up
+expect v1p8 0
+key w0 down
+key w0 up
+expect v1p8 0
+release SEL
+# OCT+ once: C6 is +24, G6 (+31) out of range
+tap OCT+
+tap OCT+
+tap OCT+
+expect octave 1
+press SEL
+key w11 down
+key w11 up
+expect v1p8 1000
+key w15 down
+key w15 up
+expect v1p8 1000
+key w4 down
+key w4 up
+expect v1p8 750
+release SEL
+expect keyboard 0
+tap OCT-
+expect octave 0
+# the keys without SCL play the lane, as before (FALL stays)
+key w4 down
+expect v1p8 750
+key w4 up
+# SCL tapped alone still turns keyboard mode on and off
+tap SEL
+expect keyboard 1
+tap SEL
+expect keyboard 0
+# MODE at CYCLE: SCL held + black key 1 picks lane 1A again (decision 27), FALL stays
+turn K4 -2
+expect v1mode 1
+press SEL
+key b0 down
+key b0 up
+release SEL
+expect lane 0
+expect v1p8 750

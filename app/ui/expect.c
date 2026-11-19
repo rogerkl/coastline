@@ -110,8 +110,10 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     (void)b;
     (void)c;
     (void)d;
-    if (!strcmp(cmd, "demo") && !strcmp(a, "shipped")) {   /* DEMO from proj/demo_data.h from now on */
+    if (!strcmp(cmd, "demo") && !strcmp(a, "shipped")) {   /* DEMO from proj/demo_data.h and the slots' examples
+                                                            * (proj/examples.h) from now on */
         host_shipped_demo = 1;
+        slots_scan();
         return 1;
     }
     return 0;

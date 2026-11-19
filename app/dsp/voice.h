@@ -65,13 +65,15 @@ typedef struct {
     const float *balance_audio;   /* the Balance input's cables a sample each (0: none) */
     float overtone_cv, multiply_cv, slope_time, decay_cv, balance_cv, dynamics_cv, math1, math2;   /* V */
     float gate, trig, cycle, clock;   /* Contour Gate, Slope Trigger and Cycle, Random's clock: levels (V) */
+    const float *clock_audio;     /* Random's clock: its cables a sample each (from the call's first), added to clock;
+                                     0: none (decision 37: a voice's square clocks it at audio rate) */
     float sync;                   /* Slope's phase reset (lane B's gate in OSC role): a rising edge (V) */
     uint32_t patched;             /* IN_*: normals off */
 } voice_in_t;
 
-/* the outputs, a sample each (VOICE_MAXN floats each): what the matrix will offer as sources */
+/* the outputs, a sample each (VOICE_MAXN floats each): what the matrix will offer as sources (rnd may be 0: not kept) */
 typedef struct {
-    float *tri, *sq, *slope, *eoc, *contour, *eon, *dyn;
+    float *tri, *sq, *slope, *eoc, *contour, *eon, *dyn, *rnd;
 } voice_out_t;
 
 enum { QUALITY_NONE, QUALITY_ADAA, QUALITY_2X, QUALITY_4X, QUALITY_N };
@@ -90,7 +92,8 @@ typedef struct {
     float s_last, g_last, gn_last;   /* the last sample's Slope (no DC), Multiply's gain and scale: the oversampled path
                                         ramps */
     float t_last;                 /* quality 1: the last Fundamental (it waits as long as ADAA's folder) */
-    float random, math;           /* Random's and Voltage Math's outputs (V), held for the call */
+    float random, math;           /* Random's last value (out->rnd has it a sample each) and Voltage Math's output
+                                     (V), held for the call */
     uint32_t lpg_left;            /* samples until the low-pass gate's next target */
     float glide_v;                /* Glide: lane A's pitch as it has got to (V) */
     float drift_t, drift_1, drift_2;   /* Drift: where it heads, and its two smoothing stages (-1..1) */

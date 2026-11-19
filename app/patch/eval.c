@@ -42,11 +42,9 @@ float src_at(const srcctx_t *c, uint32_t src, uint32_t off)
     int v = src_voice(src), l = src_lane(src);
     if (v >= 0) {
         uint32_t o = (src - SRC_V(0, 0)) % NVO;
-        if (o == VO_RND)
-            return c->vrnd[v];
         if (o == VO_MTH)
             return c->vmath[v];
-        return c->vout[v][o][off];              /* (TRI SQR SLP EOC CON EON DYN: voice_out_t's order) */
+        return c->vout[v][o][off];              /* (TRI SQR SLP EOC CON EON DYN RND: voice_out_t's order) */
     }
     if (l >= 0) {
         uint32_t o = (src - SRC_L(0, 0)) % NLO;
@@ -101,7 +99,7 @@ void eval_inputs(const matrix_t *m, uint32_t v, const lane_t *lb, const srcctx_t
     in->dynamics_cv = row_cables(m, v, D_DYN, c, off);
     in->math1 = row_cables(m, v, D_MATH1, c, off);
     in->math2 = row_cables(m, v, D_MATH2, c, off);
-    in->clock = (r[D_CLOCK].n ? clock_at(c, off) : 0.0f) + row_cables(m, v, D_CLOCK, c, off);
+    in->clock = r[D_CLOCK].n ? clock_at(c, off) : 0.0f;   /* (its cables a sample each: the caller's clock_audio) */
     in->linfm = 0.0f;
     in->patched = (r[D_MULT].n ? 0u : IN_MULT_CV) | (r[D_BALIN].n ? 0u : IN_BAL_IN) |
                   (r[D_BALCV].n ? 0u : IN_BAL_CV) | (r[D_DYN].n ? 0u : IN_DYN_CV) | (r[D_MATH2].n ? 0u : IN_MATH2);
@@ -123,7 +121,7 @@ int eval_audio(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, flo
             for (i = 0; i < n; i++)
                 buf[i] = 0.0f;
         any = 1;
-        if (sv >= 0 && (cb->src - SRC_V(0, 0)) % NVO < 7u) {   /* a voice's output: its buffer, a sample each */
+        if (sv >= 0 && (cb->src - SRC_V(0, 0)) % NVO < 8u) {   /* a voice's output: its buffer, a sample each */
             const float *x = c->vout[sv][(cb->src - SRC_V(0, 0)) % NVO];
             for (i = 0; i < n; i++)
                 buf[i] += a * x[i];
@@ -156,8 +154,8 @@ uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_
     best = lane_next(c, 2u * v, pos, best);      /* its own lanes (the normals) */
     best = lane_next(c, 2u * v + 1u, pos, best);
     for (d = 0; d < NDST; d++) {
-        if (dst_kind((int)d) == DK_AUDIO || dst_kind((int)d) == DK_MIX)
-            continue;                            /* (a sample each; the mix's) */
+        if (dst_kind((int)d) == DK_AUDIO || dst_kind((int)d) == DK_MIX || d == D_CLOCK)
+            continue;                            /* (a sample each, RANDOM CLOCK's cables too; the mix's) */
         for (k = 0; k < 2u; k++) {
             const cable_t *cb = &r[d].c[k];
             int l;

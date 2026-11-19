@@ -93,6 +93,11 @@ The hardware only tracks 1V/Oct at one calibration point: Cycle on, Rise at mini
 
 When Track is Cal or Lock, the display shows Slope's pitch as a note name, and Cycle is forced on. Turning Track on also offers to set the Lane B role to **OSC** in one step.
 
+In Lock, the interval can be played from the keys: on the SLOPE page, **SCL held + a key** sets Fall to that note's
+distance from C4 (C5 = +12, C3 = −12; OCT− twice reaches −24 at C2, OCT+ once +24 at C6), and it stays when the key is
+let go (decision 38). Lock's
+interval steps; it doesn't glide through the semitones between.
+
 Typical uses that should be one or two presses away: Overtone towards max (Slope is wired into Overtone: a tuned, ring-mod-like timbre with no patching), Slope → Lin FM (tracked FM ratio), Slope → Balance input (second oscillator in the mix), Slope → Multiply CV at audio rate.
 
 ## 6. Sequencer: eight lanes
@@ -189,7 +194,8 @@ Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DY
   0.01 to the next hundredth (decision 35).
 - Every cable from a voice's output is one block late (5.8 ms), whatever the patch (decision 13). Lanes, the clock,
   MIDI and the offset are on time. Control rows are read at each lane or clock change and every 32 samples; the audio
-  rows (LIN FM, BALANCE IN) a sample each.
+  rows (LIN FM, BALANCE IN) a sample each, and so are RANDOM CLOCK's cables, and Random's output is a sample each like
+  the other voice outputs: a square into RANDOM CLOCK makes clocked noise at audio rate (decision 37).
 
 ### Rules that the UI should make visible
 
@@ -289,7 +295,7 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
 | LFO | PATCH (per voice); press twice = CABLES |
 | SEQ | Step edit for the selected lane; press twice = LANES overview |
 | ARP | LANE settings (length, division, direction, role, scale) |
-| SCL | Keys play the selected lane (keyboard mode), scale select |
+| SCL | Keys play the selected lane (keyboard mode), scale select; held on SLOPE in LOCK, the keys set the interval (decision 38) |
 | GLO | Tempo, MIDI channels/clock, character settings, quality, display, CPU debug line; the four LFOs (LFO, LFO SET; decision 29) |
 | FX | Mixer: level, pan and send for the four voices; the send effect (section 12, decision 4) |
 | SAVE | Save project; hold = quick save; held + black key = lane copy, + white 13–16 on HOME = scene copy |
@@ -366,6 +372,12 @@ Definitions (milestone 6):
 - **SAVE tapped**: the PROJECT page (the working project's name, the 8 slots, then INIT and DEMO). There SAVE again
   saves into the selected slot (another used slot: SAVE once more to overwrite), OCT+ loads it (with unsaved changes:
   OCT+ once more), OCT− goes back. INIT and DEMO load as a project with no slot; an empty slot loads nothing.
+- **Example projects** (decision 36): a slot that has never been saved holds the firmware's example for it, if it has
+  one (slot 1: SLOPE SYNC). It lists and loads like a saved project, and saving into the slot replaces it for good
+  (from another project, SAVE once more, as for any used slot). Nothing of an example is in the flash: a backup leaves
+  it out, and it shows again in a slot left empty. The first start plays the DEMO in the first slot with nothing in it,
+  so a quick save never replaces an example. Examples are made as the DEMO is: `tools/demo_from_backup.py BACKUP
+  --slot N --example S` (app/proj/exampleS_data.h, listed in app/proj/examples.h).
 - **SAVE held** (0.6 s): quick save into the current slot (none: the PROJECT page asks for one). **SAVE held +
   ALGORITHM** on EDIT: copy the selected voice (panel, name, patch rows) into the voice turned to, on release. **SAVE
   held + black key 1–8**: copy the selected lane (its steps and settings; the target keeps its role, FOLLOW and mute)
@@ -444,6 +456,9 @@ Decided Nov 15, 2026. Do not reopen them.
 33. **Scenes**: four a project, each its own eight lanes, on white keys 13–16 of the HOME pages (free there: 1–8 mute the lanes, 9–12 the voices). Stopped, a key switches at once; playing, the scene is asked for and starts as the project's **SWITCH** says (GLO CLOCK, K3): at the next **BAR** (the default; every lane from FIRST), at each lane's next **STEP** (where it is), or when lane **1A ENDs** its cycle (every lane from FIRST). The pages edit the playing scene; SAVE held + white 13–16 copies it into another. **Mutes carry over**: a lane mute is that lane's in every scene. Saved: the store's projects become a pool (five objects a slot), projects PJ05 (the older ones load with scenes 2–4 empty), backups version 2 (`tools/backup_upgrade.py` for older ones). This replaces section 8's earlier idea of two voice snapshots with a morph.
 34. **Scene locks**, not whole voice snapshots: each voice has one sound for every scene, and a scene locks only the parameters chosen (up to 16; anything a macro can learn), learned as a macro is (HOME + white 13–16 tapped; held, the SCENE sheet: K1 the lock, K4 its value, OCT− removes it). Turning a locked knob changes the scene's value, any other the project's; a switch puts the old scene's own values back and applies the new one's. One project save keeps it all.
 35. **Fine cable amounts**: a cable's amount has thousandths (−1.000…+1.000), so small amounts are exact: an LFO (±5 V) into 1V/OCT moves ±6 cents a thousandth, a slight vibrato, where a hundredth was ±60 cents. K4 moves it by 0.001 a detent within ±0.100 and by 0.01 beyond (to the next hundredth); no extra control. Shown with three decimals when it has thousandths (`+0.004`), two when not (`+0.62`). Macros and scene locks keep a cable's amount in % (to a tenth) and move it the same way. The thousandths sit in the cable's byte that held only its on/off, so projects and presets keep their formats and load as they were.
+36. **Example projects** in the slots, besides the DEMO: a slot never saved holds the firmware's example for it (slot 1: SLOPE SYNC, a Slope in LOCK hard-synced by its square, and clocked noise), listed and loaded like a saved one; saving into the slot replaces it, and nothing of it is written until then (loaded, it is the current slot but not saved, so its first save writes all five objects). The first start plays the DEMO in the first slot with nothing in it, not slot 1, so a quick save never replaces an example. The host scripts' fixture has no examples; "demo shipped" gives them the shipped ones.
+37. **Random a sample each**: RANDOM CLOCK's cables are read a sample each, as the audio rows are, and Random's output is a buffer like the other voice outputs (one block late as a source, decision 13), so a voice's square clocks it at audio rate: the 0-Coast's clocked noise, its colour following the square's pitch. Before, Random reached the cables once a block (at most 172 new values a second) and its clock was read every 32 samples. The clock's normal is cut at as before. About 256 compares a voice a block, and 12 KB of buffers.
+38. **Lock's interval from the keys**: on EDIT's SLOPE page with MODE at LOCK, SCL held turns every key (white and black) into the interval, the note's distance from C4 (C5 = +12, C3 = −12: the keys, F3–G5, give −7…+19 at their octave 0, and OCT−/+ the rest of −24…+24, −24 at C2 two octaves down, +24 at C6 one up; a note beyond does nothing; C4 rather than C3, which left −24 out of the keys' reach), latched, as a turn of FALL (macro learn and scene locks take it). Meanwhile black keys 1–8 pick no lane there (SEQ or ARP held still do), and SCL's release doesn't toggle keyboard mode. The interval's key is lit while SCL is held, and the page shows `SCL + KEYS`. Lock's interval no longer glides with the panel's smoothing (it ran through every semitone between, a chirp); Cal and Off still glide.
 
 ## 13. Firmwares worth studying for flow
 

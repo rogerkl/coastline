@@ -11,7 +11,7 @@
 
 #define N 131072L
 static float tri[N], sq[N], sl[N], eoc[N], con[N], eon[N], dyn[N];
-static const voice_out_t OUT = {tri, sq, sl, eoc, con, eon, dyn};
+static const voice_out_t OUT = {tri, sq, sl, eoc, con, eon, dyn, 0};
 
 /* n samples from `from`, in calls of 256 (in may change between calls through `step`) */
 static void render(voice_t *v, const voice_panel_t *p, voice_in_t *in, long from, long n,
@@ -199,7 +199,7 @@ int main(void)
      * waking makes no click (no step bigger than the other voice's own) */
     {
         static float t2[N], s2[N], sl2[N], e2[N], c2[N], n2[N], d2[N];
-        const voice_out_t out2 = {t2, s2, sl2, e2, c2, n2, d2};
+        const voice_out_t out2 = {t2, s2, sl2, e2, c2, n2, d2, 0};
         voice_t w;
         long pos, skipped = 0, diff = 0;
         double worst = 0.0, worst2 = 0.0;
@@ -354,6 +354,70 @@ int main(void)
         CHECK(al[QUALITY_4X] < -35.0 && al2[QUALITY_4X] < -37.0, "4x: %.1f / %.1f dB", al[QUALITY_4X], al2[QUALITY_4X]);
         CHECK(al[QUALITY_NONE] > al[QUALITY_ADAA] && al[QUALITY_ADAA] > al[QUALITY_2X] && al[QUALITY_2X] > al[QUALITY_4X],
               "each quality cleaner than the one below");
+    }
+
+    /* Random a sample each (decision 37): clocked by a 4 kHz square in clock_audio, a new value on the sample of each
+     * rising edge, held between; out->rnd 0 still runs it; a steady clock gives one value for the call, at its start */
+    {
+        static float clk[256], rnd[256];
+        voice_out_t o = OUT;
+        int edges = 0, changes = 0, at_edges = 1, i;
+        float was;
+        voice_panel_default(&p);
+        voice_init(&v, &p, 7u);
+        memset(&in, 0, sizeof in);
+        for (i = 0; i < 256; i++)                /* (period 11 samples: high for 5) */
+            clk[i] = i % 11 < 5 ? 5.0f : 0.0f;
+        in.clock_audio = clk;
+        o.rnd = rnd;
+        voice_render(&v, &p, &in, &o, 0, 256);
+        for (i = 1; i < 256; i++) {
+            int edge = clk[i] >= GATE_ON && clk[i - 1] < GATE_ON, changed = rnd[i] != rnd[i - 1];
+            edges += edge;
+            changes += changed;
+            if (edge != changed)
+                at_edges = 0;
+        }
+        CHECK(edges == 23 && changes == edges && at_edges, "an audio-rate clock: %d edges, %d changes, at them %d",
+              edges, changes, at_edges);
+        CHECK(v.random == rnd[255] && rnd[0] >= 0.0f && rnd[0] <= RANDOM_V, "its last value kept (%.3f)",
+              (double)v.random);
+        was = v.random;
+        o.rnd = 0;
+        voice_render(&v, &p, &in, &o, 0, 256);
+        CHECK(v.random != was, "run with no buffer");
+        in.clock_audio = 0;
+        in.clock = 0.0f;
+        o.rnd = rnd;
+        voice_render(&v, &p, &in, &o, 0, 64);
+        was = v.random;
+        in.clock = 5.0f;
+        voice_render(&v, &p, &in, &o, 0, 64);
+        for (i = 1; i < 64 && rnd[i] == rnd[0]; i++)
+            ;
+        CHECK(rnd[0] != was && i == 64 && v.random == rnd[0], "a steady clock: one new value, from the call's start");
+        voice_render(&v, &p, &in, &o, 0, 64);
+        CHECK(rnd[0] == rnd[63] && v.random == rnd[0] && rnd[0] == rnd[63], "held while the clock stays high");
+    }
+
+    /* Lock's Fall is an interval: a new one at once (decision 38), while the other knobs glide */
+    {
+        voice_panel_t t;
+        voice_panel_default(&p);
+        p.track = TRACK_LOCK;
+        p.f[VP_FALL] = 0.5f;
+        voice_init(&v, &p, 1u);
+        memset(&in, 0, sizeof in);
+        t = p;
+        t.f[VP_FALL] = 0.75f;
+        t.f[VP_RISE] = p.f[VP_RISE] + 0.5f;
+        voice_render(&v, &t, &in, &OUT, 0, 1);
+        CHECK(v.sm.f[VP_FALL] == 0.75f && v.sm.f[VP_RISE] < t.f[VP_RISE] - 0.4f, "Lock: Fall %.3f at once, Rise %.3f "
+              "gliding", (double)v.sm.f[VP_FALL], (double)v.sm.f[VP_RISE]);
+        t.track = TRACK_CAL;
+        t.f[VP_FALL] = 0.25f;
+        voice_render(&v, &t, &in, &OUT, 0, 1);
+        CHECK(v.sm.f[VP_FALL] > 0.7f, "Cal: Fall glides (%.3f)", (double)v.sm.f[VP_FALL]);
     }
     return done("voice");
 }

@@ -40,7 +40,7 @@ int main(int argc, char **argv)
     voice_t v;
     voice_panel_t p;
     voice_in_t in;
-    voice_out_t out = {tri, sq, sl, eoc, con, eon, dyn};
+    voice_out_t out = {tri, sq, sl, eoc, con, eon, dyn, 0};
     float secs, steps[MAXSTEPS];
     int sweep = -1, nst = 1, i, s, quality = QUALITY_2X;
     long n, pos;

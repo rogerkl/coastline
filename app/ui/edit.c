@@ -234,6 +234,34 @@ static void edit_turn(uint32_t enc, int32_t e)
     }
 }
 
+/* SCL held on SLOPE in LOCK (decision 38): the keys play the interval, a note's distance from C4 (C5 +12, C3 -12),
+ * latched; the keys' octave reaches the rest of -24..+24 (C2 at OCT -2, C6 at OCT +1) */
+static int slope_keys(uint32_t btn)
+{
+    return ((btn >> B_SEL) & 1u) && set.group == GRP_EDIT && set.page == PG_SLOPE &&
+           prj.panel[set.voice].track == TRACK_LOCK;
+}
+
+static int slope_key_of(int32_t interval)       /* the key that plays an interval now (-1: out of the keys' range) */
+{
+    int32_t k = interval + 60 - 53 - 12 * set.octave;
+    return k >= 0 && k < (int32_t)NKEYS ? (int)k : -1;
+}
+
+static void slope_key(int32_t note)              /* a key down: its interval into FALL, as a knob turned to it */
+{
+    float *f = &prj.panel[set.voice].f[VP_FALL], before = *f;
+    int32_t iv = note - 60;
+    if (iv < -24 || iv > 24) {
+        app_say("INTERVAL", "-24..+24");
+        return;
+    }
+    *f = (float)(iv + 24) * (1.0f / 48.0f);
+    if (*f != before)
+        set_dirty = 1;
+    learn_param(set.voice, VP_FALL, before, *f);   /* (a macro learning, a scene's lock: as the knob) */
+}
+
 /* ------------------------------------------------------------------- draw --- */
 #define GH 116                           /* the graph's height */
 #define GMID 62                          /* its middle line */
@@ -359,6 +387,8 @@ static void draw_edit(void)
             text_cat(t, u);
         }
         cv_text(6, 2, &FONT_XS, t, C_GRAY);
+        if (m == MODE_LOCK)                      /* (decision 38: ui/keys.c) */
+            cv_text(6, 11, &FONT_XS, "SCL + KEYS", C_DIM);
         break;
     }
     case PG_CONTOUR: {                           /* Onset, Decay to Sustain, a hold, the fall to 0 V */

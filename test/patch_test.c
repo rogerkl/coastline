@@ -19,7 +19,7 @@ static void ctx_zero(srcctx_t *c)
 
 int main(void)
 {
-    static float bufs[MX_VOICES][7][256];
+    static float bufs[MX_VOICES][8][256], row[256];
     matrix_t m;
     srcctx_t c;
     char t[16];
@@ -118,7 +118,7 @@ int main(void)
     /* a row's sum: the normal (when on) and the cables */
     ctx_zero(&c);
     for (v = 0; v < MX_VOICES; v++)
-        for (o = 0; o < 7u; o++) {
+        for (o = 0; o < 8u; o++) {
             uint32_t i;
             for (i = 0; i < 256u; i++)
                 bufs[v][o][i] = (float)(v * 10u + o);   /* voice v's output o: 10 v + o volts */
@@ -257,6 +257,30 @@ int main(void)
         CHECK(fabsf(row_cables(&m, 0, D_PAN, &c, 100) - 5.0f) < 0.01f, "PAN's cables: the LFO at sample 100");
         matrix_set_src(&m, 0, D_DYN, 0, SRC_LFO(1, LW_SIN));
         CHECK(eval_next_cut(&m, 0, &c, 0, 256) == TICK, "an LFO in a cable: every %u samples", TICK);
+        /* RANDOM CLOCK (decision 37): its cables a sample each (eval_audio, the voice's clock_audio), so no cut for
+         * them, its normal off; Random's output from last block's buffer, a sample each, into an audio row too */
+        c.nlch[6] = 0;                          /* (4A's change at 100 is voice 4's own cut) */
+        bufs[3][VO_RND][5] = 9.5f;
+        bufs[3][VO_SQR][7] = 0.0f;
+        CHECK(src_at(&c, SRC_V(3, VO_RND), 0) == 37.0f && src_at(&c, SRC_V(3, VO_RND), 5) == 9.5f,
+              "4.RND from last block's buffer, a sample each");
+        matrix_init(&m);
+        matrix_set_src(&m, 3, D_CLOCK, 0, SRC_V(3, VO_SQR));
+        matrix_set_src(&m, 3, D_BALIN, 0, SRC_V(3, VO_RND));
+        CHECK(eval_next_cut(&m, 3, &c, 0, 256) == 256, "4.SQR into RANDOM CLOCK: no cut (%u)",
+              eval_next_cut(&m, 3, &c, 0, 256));
+        CHECK(eval_audio(&m, 3, D_CLOCK, &c, row, 256) && row[0] == 31.0f && row[7] == 0.0f && row[8] == 31.0f,
+              "RANDOM CLOCK's cables a sample each");
+        eval_inputs(&m, 3, &lb, &c, 0, &in);
+        CHECK(in.clock == 0.0f, "RANDOM CLOCK's input: its normal only (off here; the cables in clock_audio)");
+        CHECK(eval_audio(&m, 3, D_BALIN, &c, row, 256) && row[0] == 37.0f && row[5] == 9.5f, "4.RND into BALANCE IN");
+        m.r[3][D_CLOCK].n = 1;
+        c.cl_start = 1;
+        c.ncl = 0;
+        CHECK(eval_next_cut(&m, 3, &c, 0, 256) == 256 && (eval_inputs(&m, 3, &lb, &c, 0, &in), in.clock == GATE_V),
+              "its normal on: the clock, cut at its edges (none here)");
+        bufs[3][VO_RND][5] = 37.0f;
+        bufs[3][VO_SQR][7] = 31.0f;
         c.lch[6] = 0;
         c.nlch[6] = 0;
     }
@@ -287,7 +311,7 @@ int main(void)
             }
             for (k = 0; k < 2u; k++) {
                 voice_out_t vout = {out[cur][k][0], out[cur][k][1], out[cur][k][2], out[cur][k][3], out[cur][k][4],
-                                    out[cur][k][5], out[cur][k][6]};
+                                    out[cur][k][5], out[cur][k][6], 0};
                 memset(&in, 0, sizeof in);
                 in.voct = (float)log2((k ? f2 : f1) / (double)C3_HZ);
                 in.patched = IN_DYN_CV;

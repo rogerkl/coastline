@@ -248,6 +248,26 @@ static float pitch_volts(float voct, const voice_panel_t *p, float cents)
     return voct + (p->f[VP_PITCH] + (p->f[VP_FINE] + cents) * 0.01f) * (1.0f / 12.0f);
 }
 
+/* Random, n samples into r (0: not kept): a new value on each rising edge of its clock, to the sample. With no
+ * audio-rate cables the clock is steady for the call (the caller cuts at its edges): one edge at most, at its start */
+static void random_run(voice_t *v, const voice_in_t *in, float *r, uint32_t n)
+{
+    uint32_t i;
+    if (!in->clock_audio) {
+        float x = rnd_clock(&v->rnd, in->clock);
+        if (r)
+            for (i = 0; i < n; i++)
+                r[i] = x;
+    } else if (r) {
+        for (i = 0; i < n; i++)
+            r[i] = rnd_clock(&v->rnd, in->clock + in->clock_audio[i]);
+    } else {
+        for (i = 0; i < n; i++)
+            rnd_clock(&v->rnd, in->clock + in->clock_audio[i]);
+    }
+    v->random = v->rnd.v;
+}
+
 void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in, const voice_out_t *out, uint32_t off,
                   uint32_t n)
 {
@@ -264,6 +284,9 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
         v->sm.f[i] += (target->f[i] - v->sm.f[i]) * g;
     v->sm.cycle = target->cycle;
     v->sm.track = target->track;
+    if (target->track == TRACK_LOCK)              /* Lock's Fall is an interval: it steps (a glide would run through
+                                                   * every semitone between; decision 38) */
+        v->sm.f[VP_FALL] = target->f[VP_FALL];
 
     /* the pitch: Glide on lane A's (the 1V/Oct input), drift on top */
     if (!v->glide_set || b->f[VP_GLIDE] <= 0.001f) {   /* (off: the new pitch at once, from the call's start) */
@@ -307,7 +330,7 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     slope_gate(&v->slope, in->trig, b->cycle || in->cycle >= GATE_ON || b->track != TRACK_OFF);
     contour_control(&v->con, b->f[VP_ONSET], b->f[VP_SUSTAIN], b->f[VP_DECAY], b->f[VP_CONTOUR_RESP], in->decay_cv);
     contour_gate(&v->con, in->gate);
-    v->random = rnd_clock(&v->rnd, in->clock);
+    random_run(v, in, out->rnd ? out->rnd + off : 0, n);
     v->math = vmath(in->math1, in->math2, (in->patched & IN_MATH2) != 0, b->f[VP_MATH_ATT]);
 
     /* silent: nothing into Dynamics (no cables; Contour, its normal, off or idle: no gate this call can start it, its

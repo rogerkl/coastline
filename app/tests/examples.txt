@@ -1,0 +1,79 @@
+# COASTLINE, the example projects (DESIGN.md decision 36): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/examples.txt app/build/host
+# A slot never saved holds its example (proj/examples.h; slot 1: SLOPE SYNC, tools/demo_from_backup.py --example 1),
+# listed and loaded like a saved project, nothing of it in the flash; the scripts' fixture has none until "demo
+# shipped". The first start plays the DEMO in the first slot with nothing in it (slot 2 here), so a quick save never
+# replaces an example. Loading one makes its slot the current one, not saved: its first save writes all five objects.
+# Saving another project there asks once more (a used slot), then replaces it for good.
+wait 300
+expect slot0 0
+demo shipped
+expect slot0 1
+expect slot1 0
+# the first start, as the FM-1 and the emulator have it: the DEMO, in slot 2; a quick save goes there
+reboot
+wait 300
+expect proj 1
+expect pch0 68
+expect pch1 69
+expect slot0 1
+expect slot1 0
+press SAVE
+wait 700
+release SAVE
+wait 100
+expect proj 1
+expect slot1 1
+expect wrote 31
+# PROJECT: slot 1 is SLOPE SYNC; OCT+ loads it (voice 1's Slope in LOCK, voice 4's square clocking its Random into
+# BALANCE IN)
+tap SAVE
+expect psel 1
+turn K1 -1
+expect psel 0
+wait 300
+shot examples-project.png
+tap OCT+
+expect proj 0
+expect pch0 83
+expect pch6 83
+expect pch9 67
+expect v0mode 3
+expect m309as 35
+expect m314as 29
+expect m314n 0
+expect dirty 0
+# its first save, nothing changed: all five objects, as a new slot's
+press SAVE
+wait 700
+release SAVE
+wait 100
+expect proj 0
+expect wrote 31
+expect dirty 0
+# the DEMO over it: slot 1 is used, so SAVE asks once more
+tap SAVE
+turn K1 9
+expect psel 9
+tap OCT+
+expect proj -1
+expect pch0 68
+turn K1 -9
+expect psel 0
+tap SAVE
+wait 100
+expect group 6
+expect proj -1
+tap SAVE
+wait 100
+expect proj 0
+expect group 0
+expect slot0 1
+# a restart: slot 1 is the DEMO now, from the flash
+reboot
+wait 300
+expect proj 0
+expect pch0 68
+expect slot0 1
+expect slot1 1
+expect slot2 0

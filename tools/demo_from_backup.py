@@ -5,6 +5,10 @@
 browser emulator ("Save backup"), becomes the firmware's DEMO (the first start and PROJECT's DEMO entry).
 
     python3 tools/demo_from_backup.py BACKUP.bak [--slot 1] [--name DEMO] [--out app/proj/demo_data.h]
+    python3 tools/demo_from_backup.py BACKUP.bak --slot 1 --example 1      (app/proj/example1_data.h)
+
+With --example N it makes slot N's example instead (DESIGN.md decision 36: a slot never saved holds it; app/proj/examples.h
+lists them): its arrays EXN_PROJ, EXN_LANES, EXN_SCENE2..4, its name the project's own unless --name.
 
 The backup (fm1-base tools/fm1_backup.py's format, magic CSTL, version 1 or 2) is checked whole; the slot's objects (the
 project and scene 1's lanes: app.h OBJ_PROJ0 + 2 x (slot - 1), and the next; scenes 2..4: OBJ_SCN0 + 3 x (slot - 1) +
@@ -66,10 +70,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("backup")
     ap.add_argument("--slot", type=int, default=1, help="the project's slot, 1..8")
-    ap.add_argument("--name", default="DEMO", help="its name as the DEMO (12 characters at most)")
+    ap.add_argument("--name", help="its name (12 characters at most): DEMO, an example its own")
+    ap.add_argument("--example", type=int, help="slot N's example (1..8) instead of the DEMO")
     ap.add_argument("--unmute", action="store_true", help="the voices' mutes (HOME) off in the DEMO")
-    ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "app" / "proj" / "demo_data.h"))
+    ap.add_argument("--out", help="the header (app/proj/demo_data.h, example<N>_data.h)")
     a = ap.parse_args()
+    if a.example is not None and not 1 <= a.example <= 8:
+        raise SystemExit("--example: a slot, 1..8")
+    pre = f"EX{a.example}_" if a.example else "DEMO_"
+    out = a.out or str(Path(__file__).resolve().parent.parent / "app" / "proj" /
+                       (f"example{a.example}_data.h" if a.example else "demo_data.h"))
     objs = objects(Path(a.backup).read_bytes())
     pid = OBJ_PROJ0 + 2 * (a.slot - 1)
     proj, lanes = bytearray(objs.get(pid, b"")), objs.get(pid + 1, b"")
@@ -84,29 +94,34 @@ def main():
     scenes = [sc if sc and plays(sc) else b"" for sc in scenes]
     extra = ""
     if any(scenes):
-        refs = [f"DEMO_SCENE{k + 2}" if sc else "0" for k, sc in enumerate(scenes)]
-        extra = ("\n#define DEMO_SCENES 1\n"
-                 + "".join(c_array(f"DEMO_SCENE{k + 2}", sc) + "\n" for k, sc in enumerate(scenes) if sc)
-                 + f"static const uint8_t *const DEMO_SCENE[3] = {{{', '.join(refs)}}};\n"
-                 + f"static const uint32_t DEMO_SCENE_LEN[3] = {{{', '.join(f'{len(sc)}u' for sc in scenes)}}};\n")
-    name = a.name.upper()[:NAME_LEN].ljust(NAME_LEN)
+        refs = [f"{pre}SCENE{k + 2}" if sc else "0" for k, sc in enumerate(scenes)]
+        extra = (f"\n#define {pre}SCENES 1\n"
+                 + "".join(c_array(f"{pre}SCENE{k + 2}", sc) + "\n" for k, sc in enumerate(scenes) if sc)
+                 + f"static const uint8_t *const {pre}SCENE[3] = {{{', '.join(refs)}}};\n"
+                 + f"static const uint32_t {pre}SCENE_LEN[3] = {{{', '.join(f'{len(sc)}u' for sc in scenes)}}};\n")
+    was = proj[NAME_AT:NAME_AT + NAME_LEN].decode("ascii").rstrip()
+    name = (a.name or ("DEMO" if not a.example else was)).upper()[:NAME_LEN].ljust(NAME_LEN)
     if not set(name) <= NAMES:
         raise SystemExit("the name may have only ' A-Z 0-9 -+/&.#'!?'")
-    was = proj[NAME_AT:NAME_AT + NAME_LEN].decode("ascii").rstrip()
     proj[NAME_AT:NAME_AT + NAME_LEN] = name.encode("ascii")
     if a.unmute:
         proj[VMUTE_AT] = 0
     voices = [proj[VNAME_AT + 12 * v:VNAME_AT + 12 * v + 12].decode("ascii").rstrip() or "-" for v in range(4)]
-    Path(a.out).write_text(
+    what = (f"Slot {a.example}'s example project (DESIGN.md decision 36)" if a.example else
+            "The DEMO project (DESIGN.md section 10)")
+    takes = ("app.c example_project\n * takes them (app/proj/examples.h) if they are this format or one proj_upgrade "
+             "takes, and make sense; else the\n * slot is empty. Do not edit: run the tool again. */\n" if a.example else
+             "app.c demo_project\n * takes them if they are this format or one proj_upgrade takes, and make sense; "
+             "else the coded demo. Do not\n * edit: run the tool again. */\n")
+    Path(out).write_text(
         "/* SPDX-License-Identifier: MPL-2.0\n * Copyright (C) 2026 Roger Klaveness */\n"
-        f"/* The DEMO project (DESIGN.md section 10), made by tools/demo_from_backup.py from {Path(a.backup).name}, slot "
+        f"/* {what}, made by tools/demo_from_backup.py from {Path(a.backup).name}, slot "
         f"{a.slot}\n * (\"{was}\", named {name.rstrip()}; its voices {', '.join(voices)}): proj_t and scene 1's "
         f"lanes_store_t as they\n * were saved ({PROJ_MAGICS[struct.unpack_from('<I', proj)[0]]}), and its scenes 2..4 "
-        "that have a step that plays (DEMO_SCENES). app.c demo_project\n * takes them if they are this format or one "
-        "proj_upgrade takes, and make sense; else the coded demo. Do not\n * edit: run the tool again. */\n"
+        f"that have a step that plays ({pre}SCENES). {takes}"
         "#pragma once\n#include <stdint.h>\n\n"
-        + c_array("DEMO_PROJ", proj) + "\n" + c_array("DEMO_LANES", lanes) + extra)
-    print(f"{a.out}: slot {a.slot} \"{was}\" as {name.rstrip()} ({len(proj)} + {len(lanes)} bytes; scenes besides 1: "
+        + c_array(f"{pre}PROJ", proj) + "\n" + c_array(f"{pre}LANES", lanes) + extra)
+    print(f"{out}: slot {a.slot} \"{was}\" as {name.rstrip()} ({len(proj)} + {len(lanes)} bytes; scenes besides 1: "
           f"{', '.join(str(k + 2) for k, sc in enumerate(scenes) if sc) or 'none'}); voices {', '.join(voices)}")
 
 

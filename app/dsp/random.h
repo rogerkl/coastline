@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* Stepped Random (manual p. 32): a new random voltage, 0..10 V, on each rising edge of its clock (normalled to the
- * global clock), held until the next. */
+ * global clock), held until the next. The voice runs it a sample at a time (voice.c random_run), so an audio-rate
+ * clock (a square) makes clocked noise (decision 37). */
 #pragma once
 #include "coast.h"
 

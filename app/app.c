@@ -20,10 +20,11 @@
 #include "macro/macro.h"
 #include "proj/project.h"
 #include "proj/demo_data.h"
+#include "proj/examples.h"
 #include "fx/fx.h"
 
 #define NVOICES 4u
-#define NOUT 7u                          /* a voice's output buffers (voice_out_t) */
+#define NOUT 8u                          /* a voice's output buffers (voice_out_t, Random's the last) */
 #define MAXCH 24u                        /* a lane's changes in a block at most */
 
 /* ------------------------------------------------------------------ settings --- */
@@ -142,47 +143,74 @@ static void demo_fixture(proj_t *p, lanes_store_t *l)   /* (l[NSCENES]: scene 1'
 static int host_shipped_demo;
 #endif
 
-/* DEMO, the first start and PROJECT's DEMO entry: proj/demo_data.h (a project saved and backed up, made into data by
- * tools/demo_from_backup.py), if it is this format or one proj_upgrade takes, and makes sense; else the coded demo.
- * l[NSCENES]: scene 1's lanes, and the others' where the DEMO has them (DEMO_SCENE2..4), else empty. It starts on
- * scene 1 (DESIGN.md section 10) */
-static void demo_project(proj_t *p, lanes_store_t *l)
+/* a project made into data by tools/demo_from_backup.py (the DEMO, an example): proj_t (plen bytes, this format or
+ * one proj_upgrade takes), scene 1's lanes, scenes 2..4's where it has them (sc: 0, or an entry 0: empty), into p and
+ * l[NSCENES]; it starts on scene 1, whichever was playing when it was saved. 1 if it makes sense (proj_ok, lanes_ok) */
+static int proj_from_data(proj_t *p, lanes_store_t *l, const uint8_t *pd, uint32_t plen, const uint8_t *ld,
+                          uint32_t llen, const uint8_t *const *sc, const uint32_t *sclen)
 {
     uint32_t i, k;
+    if (!pd || plen > sizeof *p || llen != sizeof *l)
+        return 0;
+    for (i = 0; i < plen; i++)
+        ((uint8_t *)p)[i] = pd[i];
+    for (i = 0; i < sizeof *l; i++)
+        ((uint8_t *)l)[i] = ld[i];
+    for (k = 1; k < NSCENES; k++) {
+        lanes_init(&l[k]);
+        if (sc && sc[k - 1] && sclen[k - 1] == sizeof l[k])
+            for (i = 0; i < sizeof l[k]; i++)
+                ((uint8_t *)&l[k])[i] = sc[k - 1][i];
+    }
+    for (k = 0; k < NSCENES && lanes_ok(&l[k]); k++)
+        ;
+    if (!proj_upgrade(p, (int)plen) || !proj_ok(p) || k != NSCENES)
+        return 0;
+    if (p->scene) {                              /* that scene's locked targets back to their own values, then scene
+                                                  * 1's */
+        macro_ctx_t c = {p->panel, &p->mx, p->fx, p->lfo.f};
+        scene_leave(&c, &p->lk[p->scene], p->own);
+        p->scene = 0;
+        scene_enter(&c, &p->lk[0], p->own);
+    }
+    scenes_mutes(l, p->scene);
+    return 1;
+}
+
+/* DEMO, the first start and PROJECT's DEMO entry: proj/demo_data.h (a project saved and backed up, made into data by
+ * tools/demo_from_backup.py), if it is this format or one proj_upgrade takes, and makes sense; else the coded demo.
+ * It starts on scene 1 (DESIGN.md section 10) */
+static void demo_project(proj_t *p, lanes_store_t *l)
+{
 #ifdef SCRIPT_FIXTURE
     if (!host_shipped_demo) {
         demo_fixture(p, l);
         return;
     }
 #endif
-    if (sizeof DEMO_PROJ <= sizeof *p && sizeof *l == sizeof DEMO_LANES) {
-        for (i = 0; i < sizeof DEMO_PROJ; i++)
-            ((uint8_t *)p)[i] = DEMO_PROJ[i];
-        for (i = 0; i < sizeof *l; i++)
-            ((uint8_t *)l)[i] = DEMO_LANES[i];
-        for (k = 1; k < NSCENES; k++)
-            lanes_init(&l[k]);
 #ifdef DEMO_SCENES
-        for (k = 1; k < NSCENES; k++)
-            if (DEMO_SCENE[k - 1] && DEMO_SCENE_LEN[k - 1] == sizeof l[k])
-                for (i = 0; i < sizeof l[k]; i++)
-                    ((uint8_t *)&l[k])[i] = DEMO_SCENE[k - 1][i];
+    if (proj_from_data(p, l, DEMO_PROJ, sizeof DEMO_PROJ, DEMO_LANES, sizeof DEMO_LANES, DEMO_SCENE, DEMO_SCENE_LEN))
+        return;
+#else
+    if (proj_from_data(p, l, DEMO_PROJ, sizeof DEMO_PROJ, DEMO_LANES, sizeof DEMO_LANES, 0, 0))
+        return;
 #endif
-        for (k = 0; k < NSCENES && lanes_ok(&l[k]); k++)
-            ;
-        if (proj_upgrade(p, (int)sizeof DEMO_PROJ) && proj_ok(p) && k == NSCENES) {
-            if (p->scene) {                      /* it starts on scene 1, whichever was playing when it was saved: that
-                                                  * scene's locked targets back to their own values, then scene 1's */
-                macro_ctx_t c = {p->panel, &p->mx, p->fx, p->lfo.f};
-                scene_leave(&c, &p->lk[p->scene], p->own);
-                p->scene = 0;
-                scene_enter(&c, &p->lk[0], p->own);
-            }
-            scenes_mutes(l, p->scene);
-            return;
-        }
-    }
     demo_fixture(p, l);
+}
+
+/* slot s's example (proj/examples.h, DESIGN.md decision 36), as the DEMO loads: 1 if it has one that loads (the
+ * host scripts' fixture has none until "demo shipped") */
+static int example_project(uint32_t s, proj_t *p, lanes_store_t *l)
+{
+    const example_t *e;
+#ifdef SCRIPT_FIXTURE
+    if (!host_shipped_demo)
+        return 0;
+#endif
+    if (s >= NPROJ || s >= sizeof EXAMPLE / sizeof EXAMPLE[0])
+        return 0;
+    e = &EXAMPLE[s];
+    return proj_from_data(p, l, e->proj, e->proj_len, e->lanes1, e->lanes1_len, e->scene, e->scene_len);
 }
 
 static void settings_defaults(void)
@@ -205,7 +233,8 @@ static void settings_defaults(void)
     set.worst = 0;
     set.patch_page = 0;
     set.home_page = 0;
-    set.proj = 0;                                /* the first start: DEMO, in slot 1 (not saved) */
+    set.proj = 0;                                /* the first start: DEMO, in the first slot with nothing in it, not
+                                                  * saved (load_all: slot 1 may hold an example) */
     set.fx_page = 0;
 }
 
@@ -231,7 +260,8 @@ static voice_t voices[NVOICES] PLAT_POOL;
 /* the voices' outputs, two blocks by turns: the cables read last block's (decision 13) while this one's is made */
 static float vbuf[2][NVOICES][NOUT][APP_BLOCK] PLAT_POOL;
 static uint32_t vcur;
-static float audio_rows[NVOICES][2][APP_BLOCK] PLAT_POOL;   /* the audio rows' cables (LIN FM, BALANCE IN) a block */
+static float audio_rows[NVOICES][3][APP_BLOCK] PLAT_POOL;   /* the audio rows' cables (LIN FM, BALANCE IN) a block,
+                                                             * and RANDOM CLOCK's (decision 37) */
 static srcctx_t ctx;                     /* the block's sources (patch/eval.h) */
 static lfo_t lfos;                       /* the four LFOs' running phases (lfo/lfo.h) */
 static volatile float midi_src[NVOICES][NMO];   /* on each voice's MIDI channel: note, velocity, mod wheel, AT (V) */
@@ -294,15 +324,17 @@ static void clock_edges(uint32_t n)
 static void render_voice(uint32_t v)
 {
     voice_out_t out = {vbuf[vcur][v][0], vbuf[vcur][v][1], vbuf[vcur][v][2], vbuf[vcur][v][3], vbuf[vcur][v][4],
-                       vbuf[vcur][v][5], vbuf[vcur][v][6]};
+                       vbuf[vcur][v][5], vbuf[vcur][v][6], vbuf[vcur][v][7]};
     voice_in_t in;
     uint32_t pos = 0;
-    const float *lin = 0, *bal = 0;
+    const float *lin = 0, *bal = 0, *rclk = 0;
     lane_out_t a;
     if (eval_audio(&prj.mx, v, D_LINFM, &ctx, audio_rows[v][0], block_n))   /* the audio rows, a sample each */
         lin = audio_rows[v][0];
     if (eval_audio(&prj.mx, v, D_BALIN, &ctx, audio_rows[v][1], block_n))
         bal = audio_rows[v][1];
+    if (eval_audio(&prj.mx, v, D_CLOCK, &ctx, audio_rows[v][2], block_n))
+        rclk = audio_rows[v][2];
     if (set.worst)                               /* BENCH: its own Slope (last block's) into Lin FM */
         lin = vbuf[vcur ^ 1u][v][2];
     while (pos < block_n) {                      /* cut where an input may change */
@@ -310,6 +342,7 @@ static void render_voice(uint32_t v)
         eval_inputs(&prj.mx, v, &rlane(2u * v + 1u), &ctx, pos, &in);
         in.linfm_audio = lin ? lin + pos : 0;
         in.balance_audio = bal ? bal + pos : 0;
+        in.clock_audio = rclk ? rclk + pos : 0;
         voice_render(&voices[v], &block_panel[v], &in, &out, pos, next - pos);
         pos = next;
     }
@@ -519,7 +552,6 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     for (v = 0; v < NVOICES; v++) {              /* the block's sources: the voices' from last block */
         for (i = 0; i < NOUT; i++)
             ctx.vout[v][i] = vbuf[vcur ^ 1u][v][i];
-        ctx.vrnd[v] = voices[v].random;
         ctx.vmath[v] = voices[v].math;
         for (i = 0; i < NMO; i++)
             ctx.midi[v][i] = midi_src[v][i];
@@ -706,7 +738,8 @@ static void presets_load(void)
             presets_init(&pre[i]);
 }
 
-static void slots_scan(void)                     /* which slots hold a project, and their names */
+static void slots_scan(void)                     /* which slots hold a project (saved, or their example: decision
+                                                  * 36), and their names */
 {
     struct {
         uint32_t magic;
@@ -715,12 +748,16 @@ static void slots_scan(void)                     /* which slots hold a project, 
     uint32_t s, i;
     slot_used = 0;
     for (s = 0; s < NPROJ; s++) {
+        const char *n = h.name;
         if (plat_store_head(OBJ_PROJ0 + 2u * s, &h, sizeof h) != (int)sizeof h || !proj_head_ok(h.magic) ||
-            !name_ok(h.name))
-            continue;
+            !name_ok(h.name)) {
+            if (plat_store_size(OBJ_PROJ0 + 2u * s) >= 0 || !example_project(s, &pbuf, lbuf))
+                continue;                        /* (a slot that holds something unreadable: not its example) */
+            n = pbuf.name;
+        }
         slot_used |= (uint8_t)(1u << s);
         for (i = 0; i < NAME_LEN; i++)
-            slot_name[s][i] = h.name[i];
+            slot_name[s][i] = n[i];
     }
 }
 
@@ -729,11 +766,21 @@ static uint32_t scn_obj(uint32_t s, uint32_t k)  /* slot s's scene k (app.h) */
     return k ? OBJ_SCN0 + 3u * s + k - 1u : OBJ_PROJ0 + 2u * s + 1u;
 }
 
+#define FROM_FLASH 1
+#define FROM_EXAMPLE 2
 static int proj_read(uint32_t s, proj_t *p, lanes_store_t *l)   /* slot s, whole and sound (an older format upgraded;
-                                                                 * l[NSCENES]: scenes 2..4 absent, empty): 1 */
+                                                                 * l[NSCENES]: scenes 2..4 absent, empty): FROM_FLASH;
+                                                                 * never saved (or unreadable), its example:
+                                                                 * FROM_EXAMPLE (decision 36); else 0 */
 {
     uint32_t k;
-    if (s >= NPROJ || !proj_upgrade(p, plat_store_load(OBJ_PROJ0 + 2u * s, p, sizeof *p)) || !proj_ok(p))
+    int n;
+    if (s >= NPROJ)
+        return 0;
+    n = plat_store_load(OBJ_PROJ0 + 2u * s, p, sizeof *p);
+    if (n < 0)
+        return example_project(s, p, l) ? FROM_EXAMPLE : 0;
+    if (!proj_upgrade(p, n) || !proj_ok(p))
         return 0;
     for (k = 0; k < NSCENES; k++) {
         int n = plat_store_load(scn_obj(s, k), &l[k], sizeof l[k]);
@@ -743,7 +790,7 @@ static int proj_read(uint32_t s, proj_t *p, lanes_store_t *l)   /* slot s, whole
             return 0;
     }
     scenes_mutes(l, p->scene);
-    return 1;
+    return FROM_FLASH;
 }
 
 static void proj_take(const proj_t *p, const lanes_store_t *l, uint32_t s)   /* the working project replaced between
@@ -828,14 +875,28 @@ static int presets_write(uint32_t i)             /* the object that holds preset
 }
 
 static uint32_t load_all(void)                   /* the settings, the presets, the slots and the current project (into
-                                                  * pbuf, lbuf): the slot it came from, PROJ_NONE (the DEMO) */
+                                                  * pbuf, lbuf): the slot it was saved in, PROJ_NONE (the DEMO; a
+                                                  * slot's example, not saved: set.proj still its slot) */
 {
-    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || !settings_ok())
+    int from, fresh = 0;
+    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || !settings_ok()) {
         settings_defaults();
+        fresh = 1;
+    }
     presets_load();
     slots_scan();
-    if (proj_read(set.proj, &pbuf, lbuf))
+    if (fresh) {                                 /* the first start: the DEMO in the first slot with nothing in it (no
+                                                  * example: a quick save never replaces one) */
+        for (set.proj = 0; set.proj < NPROJ && (slot_used >> set.proj & 1u); set.proj++)
+            ;
+        if (set.proj >= NPROJ)
+            set.proj = PROJ_NONE;
+    }
+    from = proj_read(set.proj, &pbuf, lbuf);
+    if (from == FROM_FLASH)
         return set.proj;
+    if (from == FROM_EXAMPLE)
+        return PROJ_NONE;
     demo_project(&pbuf, lbuf);                   /* (none, empty or damaged: DEMO) */
     return PROJ_NONE;
 }

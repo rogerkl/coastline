@@ -259,6 +259,7 @@ static int save_white(int w)                     /* a white key 13..16 while SAV
 static void project_load(void)
 {
     char n[NAME_LEN + 1];
+    int from = 0;
     if (pj.sel < NPROJ && !(slot_used >> pj.sel & 1u)) {
         app_say("EMPTY SLOT", "");
         return;
@@ -272,7 +273,7 @@ static void project_load(void)
     }
     pj.ask = ASK_NONE;
     if (pj.sel < NPROJ) {
-        if (!proj_read(pj.sel, &pbuf, lbuf)) {
+        if (!(from = proj_read(pj.sel, &pbuf, lbuf))) {
             app_say("SLOT", "DAMAGED");
             return;
         }
@@ -281,7 +282,8 @@ static void project_load(void)
     } else {
         demo_project(&pbuf, lbuf);
     }
-    proj_take(&pbuf, lbuf, pj.sel < NPROJ ? pj.sel : PROJ_NONE);
+    proj_take(&pbuf, lbuf, from == FROM_FLASH ? pj.sel : PROJ_NONE);   /* (an example: the slot's, nothing saved yet,
+                                                                         * so its first save writes all five) */
     set.proj = (uint8_t)(pj.sel < NPROJ ? pj.sel : PROJ_NONE);
     settings_save();                             /* (the next start loads it) */
     name_text(prj.name, n);
