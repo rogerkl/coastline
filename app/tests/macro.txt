@@ -22,7 +22,7 @@ expect sheet -1
 expect learn 11
 expect page 1
 tap EDIT
-turn SELECT 4
+turn SELECT 2
 expect page 4
 wait 1500
 shot macro-learning.png

@@ -129,7 +129,7 @@ static void save_press(void)
 static void save_tap(void)
 {
     char t[24];
-    if (vp.on && set.group == GRP_EDIT) {        /* the voice into the preset */
+    if (vp.on && voice_group()) {        /* the voice into the preset */
         uint32_t i;
         if (vp.sel == 0u) {
             app_say("PICK A PRESET", "1-32");
@@ -199,10 +199,11 @@ static void save_release(void)
     }
 }
 
-static int save_algo(int32_t e)                  /* ALGORITHM while SAVE is held on EDIT: the voice copy's target */
+static int save_algo(int32_t e)                  /* ALGORITHM while SAVE is held on EDIT or ENV: the voice copy's
+                                                  * target */
 {
     static const char *const V[NVOICES] = {"TO V1", "TO V2", "TO V3", "TO V4"};
-    if (!sv.held || set.group != GRP_EDIT)
+    if (!sv.held || !voice_group())
         return 0;
     sv.used = 1;
     if (sv.copy_to < 0)
@@ -299,7 +300,7 @@ static int project_oct(uint32_t k)               /* OCT+ / OCT- on PROJECT or th
             set.group = pj.back == GRP_PROJ ? GRP_EDIT : pj.back;
         return 1;
     }
-    if (vp.on && set.group == GRP_EDIT) {
+    if (vp.on && voice_group()) {
         if (k == B_OCTDN) {
             vp.on = 0;
         } else {
@@ -338,7 +339,7 @@ static void project_turn(uint32_t enc, int32_t e)
 }
 
 /* ---------------------------------------------------------- VOICE PRESETS --- */
-static int presets_close(void)                   /* EDIT while the sheet is open: 1 closed */
+static int presets_close(void)                   /* EDIT or ENV while the sheet is open: 1 closed */
 {
     if (!vp.on)
         return 0;
@@ -346,9 +347,10 @@ static int presets_close(void)                   /* EDIT while the sheet is open
     return 1;
 }
 
-static int presets_turn(uint32_t enc, int32_t e) /* on EDIT: PRESETS opens the sheet; while it is open, its knobs */
+static int presets_turn(uint32_t enc, int32_t e) /* on EDIT or ENV: PRESETS opens the sheet; while it is open, its
+                                                  * knobs */
 {
-    if (set.group != GRP_EDIT) {
+    if (!voice_group()) {
         vp.on = 0;
         return 0;
     }

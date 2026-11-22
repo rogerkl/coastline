@@ -31,7 +31,7 @@
 /* the unit's settings (OBJ_SETTINGS) and the working project (proj/project.h: prj and the lanes, two store objects a
  * slot; DESIGN.md section 10, decision 20) */
 #define SET_MAGIC 0x434C3036u            /* "CL06": another magic loads the defaults */
-enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ, GRP_FX };
+enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ, GRP_FX, GRP_ENV };
 #define MIDI_OFF 16u                     /* settings_t.midi_ch: no channel */
 #define PROJ_NONE 0xFFu                  /* settings_t.proj: no slot (INIT or DEMO loaded) */
 typedef struct {
@@ -49,7 +49,8 @@ typedef struct {
     uint8_t home_page;                   /* HOME: 0 Perform, 1..8 MACRO 1..8 */
     uint8_t proj;                        /* the current project slot, 0..NPROJ-1, PROJ_NONE */
     uint8_t fx_page;                     /* FX: LEVEL, SEND, PAN, DELAY, REVERB */
-    uint8_t rsv[6];
+    uint8_t env_page;                    /* ENV: 0 SLOPE, 1 CONTOUR (decision 39; set.page is EDIT's own) */
+    uint8_t rsv[5];
 } settings_t;
 static settings_t set;
 static proj_t prj;                       /* the working project */
@@ -236,22 +237,31 @@ static void settings_defaults(void)
     set.proj = 0;                                /* the first start: DEMO, in the first slot with nothing in it, not
                                                   * saved (load_all: slot 1 may hold an example) */
     set.fx_page = 0;
+    set.env_page = 0;
 }
 
 static int settings_ok(void)
 {
     uint32_t v;
-    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_FX || set.fx_page > 4u ||
+    if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_ENV || set.fx_page > 4u ||
         set.home_page > NMPAGES || set.patch_page > 1u || (set.proj >= NPROJ && set.proj != PROJ_NONE) ||
         set.page >= 6u || set.glo_page > 5u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
         set.quality >= QUALITY_N || set.cores < 1u || set.cores > 2u || set.octave < -2 || set.octave > 2 ||
-        set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES || set.worst > 2u)
+        set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES || set.worst > 2u ||
+        set.env_page > 1u)
         return 0;
     for (v = 0; v < NVOICES; v++)
         if (set.midi_ch[v] > MIDI_OFF)
             return 0;
     if (set.group == GRP_PROJ)                   /* (PROJECT is a dialog: the start is on EDIT) */
         set.group = GRP_EDIT;
+    if (set.page == 2u || set.page == 3u) {      /* saved before ENV had SLOPE and CONTOUR to itself (decision 39):
+                                                  * that page on ENV, EDIT on OSC */
+        set.env_page = (uint8_t)(set.page - 2u);
+        if (set.group == GRP_EDIT)
+            set.group = GRP_ENV;
+        set.page = 0;
+    }
     return 1;
 }
 
@@ -1033,7 +1043,7 @@ static void speak(void)
             text_cat(t, set.group == GRP_SEQ ? SEQ_TABS[set.seq_page] : LANE_TABS[set.lane_page]);
         } else {
             text_cat(t, V[set.voice]);
-            text_cat(t, vp.on ? "VOICE PRESETS" : PAGE_NAME[set.page]);
+            text_cat(t, vp.on ? "VOICE PRESETS" : PAGE_NAME[voice_page()]);
         }
         ann_say(t, 0, ANN_NOW);
     }
@@ -1117,7 +1127,7 @@ static void input(void)
             ;
         } else if (presets_turn(k, e)) {         /* the VOICE PRESETS sheet (PRESETS on EDIT) */
             ;
-        } else if (set.group == GRP_EDIT && ((btn >> B_OCTUP) & 1u) && k >= EN_K1 && k <= EN_K4) {
+        } else if (voice_group() && ((btn >> B_OCTUP) & 1u) && k >= EN_K1 && k <= EN_K4) {
             patch_from_here(k);                  /* OCT+ held + a knob: that input's row in PATCH */
             oct_used |= 2u;
         } else if ((btn >> B_SEL) & 1u) {        /* SCL held: the global scale and root */
@@ -1136,7 +1146,7 @@ static void input(void)
             project_turn(k, e);
         } else if (set.group == GRP_FX) {
             fx_turn(k, e);
-        } else if (set.group == GRP_EDIT) {
+        } else if (voice_group()) {
             edit_turn(k, e);
         }
     }

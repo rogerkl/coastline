@@ -3,7 +3,7 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight independent step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-**This is a development build (milestone 7).** It has the four voices and their EDIT pages, the eight lanes with the
+**This is a development build (milestone 7).** It has the four voices and their EDIT and ENV pages, the eight lanes with the
 SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
 CABLES pages, the Perform page and eight Macro pages with learn, four scenes a project (with scene locks), projects and
 voice presets (with names, voice and lane copy, and a backup over USB), the FX mixer with a shared delay and plate reverb, and GLO with a BENCH page that measures
@@ -19,7 +19,7 @@ CLAUDE.md).
 1. Install
 2. The voices
 3. The lanes
-4. The EDIT pages
+4. The voice pages: EDIT and ENV
 5. SEQ, LANES and LANE
 6. The keys, SCL and REC
 7. The patch matrix: PATCH and CABLES
@@ -105,30 +105,34 @@ in OSC role, so voice 2's Slope tracks its melody.
 A project has **four scenes**, each its own eight lanes; one plays, and the SEQ, LANES and LANE pages edit it. White
 keys 13–16 on the HOME pages switch between them (section 8).
 
-## 4. The EDIT pages
+## 4. The voice pages: EDIT and ENV
 
-Press **EDIT**. The top bar shows the voice in its colour and the six pages; the middle a graph; the bottom the four
-knobs K1–K4.
+The selected voice has six pages on two buttons:
+- **EDIT**: OSC, TIMBRE, OUT and UTIL.
+- **ENV**: SLOPE and CONTOUR, the voice's two envelopes.
+
+The top bar shows the voice in its colour and the button's pages, the middle a graph, the bottom the four knobs K1–K4.
+Each button keeps its own page: going from one to the other and back brings you back to the page you left.
 
 | Control | Does |
 | --- | --- |
 | ALGORITHM | Steps through the lanes 1A, 1B, 2A … 4B, and the voice is always the lane's: two detents a voice (section 5) |
-| EDIT again, or SELECT | The next (or previous) page |
-| ENV | Goes to SLOPE; again, CONTOUR; again, SLOPE |
+| EDIT | EDIT's page as you left it; again, or SELECT, the next (or previous) of OSC, TIMBRE, OUT, UTIL |
+| ENV | ENV's page as you left it (SLOPE at first); again, or SELECT, the other of SLOPE and CONTOUR |
 | K1–K4 | The page's four controls. Turned fast, they move 3 or 8 times as far a detent |
 | PRESETS | The VOICE PRESETS sheet (section 10) |
 | SAVE held + ALGORITHM | Copies the voice into the voice turned to, on release (section 10) |
 
 The voice's name, if it has one, is at the top right of the graph.
 
-| Page | K1 | K2 | K3 | K4 | Graph |
-| --- | --- | --- | --- | --- | --- |
-| OSC | PITCH (±36 semitones) | FINE (±100 cents) | LIN FM | – | the Triangle, the note and its frequency |
-| TIMBRE | OVERTONE | OVT CV | MULTIPLY | MULT CV (how much Slope moves Multiply) | the sound, scaled to fill |
-| SLOPE | RISE | FALL | RESPONSE (log, linear, expo) | MODE | Slope's shape and its live level |
-| CONTOUR | ONSET | SUSTAIN | DECAY | RESPONSE (linear to expo) | Contour's shape and its live level |
-| OUT | BALANCE | DYNAMICS | LEVEL | PAN | the sound as it is |
-| UTIL | MATH CH2 | GLIDE | – | – | Voltage Math's and Random's outputs |
+| Button | Page | K1 | K2 | K3 | K4 | Graph |
+| --- | --- | --- | --- | --- | --- | --- |
+| EDIT | OSC | PITCH (±36 semitones) | FINE (±100 cents) | LIN FM | – | the Triangle, the note and its frequency |
+| EDIT | TIMBRE | OVERTONE | OVT CV | MULTIPLY | MULT CV (how much Slope moves Multiply) | the sound, scaled to fill |
+| EDIT | OUT | BALANCE | DYNAMICS | LEVEL | PAN | the sound as it is |
+| EDIT | UTIL | MATH CH2 | GLIDE | – | – | Voltage Math's and Random's outputs |
+| ENV | SLOPE | RISE | FALL | RESPONSE (log, linear, expo) | MODE | Slope's shape and its live level |
+| ENV | CONTOUR | ONSET | SUSTAIN | DECAY | RESPONSE (linear to expo) | Contour's shape and its live level |
 
 ![The SLOPE page of voice 2 in LOCK: a triangle, the interval +12 semitones](img/screen-slope.png "SLOPE in LOCK")
 
@@ -224,7 +228,7 @@ directly.
 
 ## 6. The keys, SCL and REC
 
-- On the EDIT, PATCH, GLO and FX pages the keys **play the selected lane**, and on LANE the white keys do: a held key
+- On the EDIT, ENV, PATCH, GLO and FX pages the keys **play the selected lane**, and on LANE the white keys do: a held key
   takes over its pitch and gate (the lane runs on underneath). OCT− / OCT+ shift the keys an octave.
 - On SEQ, LANES and the HOME pages the white keys are steps and mutes (and on HOME, keys 13–16 the scenes: section 8).
   **SCL** (tapped) turns **keyboard mode** on (lit), so they play there too; tap again for off.
@@ -289,7 +293,9 @@ every 32 samples.
 
 **Clocked noise**, the 0-Coast trick: the voice's own `SQR` into RND CLOCK, and its `RND` into BAL IN (BALANCE towards
 FUND). Random takes a new value on every rising edge of the square, so the noise's colour follows the voice's pitch:
-low notes crackle, high ones hiss. The example project SLOPE SYNC does this on voice 4 (section 10).
+low notes crackle, high ones hiss. A Slope in LOCK clocks it as well (`SLP` into RND CLOCK): then lane B's note and
+FALL's interval set the colour, apart from the voice's pitch. The example project SLOPE SYNC does this on voice 4
+(section 10).
 
 ### PATCH
 
@@ -319,7 +325,7 @@ about 25 quick detents. Macros and scene locks on a cable move in the same steps
 
 ![PATCH: the DEMO's LFO 3 sine into 1V/OCT at +0.002, a slight vibrato](img/screen-patch-fine.png "PATCH")
 
-**The inputs with a knob.** On LIN FM, OVT CV, MULT CV and MATH CH2, the input's knob (on the EDIT pages: OSC's LIN
+**The inputs with a knob.** On LIN FM, OVT CV, MULT CV and MATH CH2, the input's knob (on the voice pages: OSC's LIN
 FM, TIMBRE's OVT CV and MULT CV, UTIL's MATH CH2) scales everything that comes in, cables too, as on the 0-Coast.
 - LIN FM, OVT CV and MATH CH2 start at 0 %, so a cable there is silent until the knob is turned up.
 - PATCH shows the knob under the rows (`KNOB 0%: THE CABLES ARE SILENT`), draws the silenced cables highlighted, and says
@@ -341,10 +347,10 @@ sets its amount, OCT+ switches it off and on; LFO goes back to PATCH at that cab
 
 ### Patch from here
 
-On an EDIT page, hold **OCT+** and turn a knob: PATCH opens at that knob's input, slot A (PITCH and FINE → 1V/OCT,
+On an EDIT or ENV page, hold **OCT+** and turn a knob: PATCH opens at that knob's input, slot A (PITCH and FINE → 1V/OCT,
 MULTIPLY → MULT CV, RISE and FALL → SLP TIME, MODE → SLP CYCLE, BALANCE → BAL CV, DYNAMICS → DYN CV, LEVEL → LEVEL,
-PAN → PAN, and so on; a knob with no input says so). On the empty slot OCT− goes back to the EDIT page; EDIT does too. OCT− and OCT+ alone on
-the EDIT, SEQ and LANE pages shift the keys' octave when released.
+PAN → PAN, and so on; a knob with no input says so). On the empty slot OCT− goes back to the page you came from; EDIT or ENV do too. OCT− and OCT+ alone on
+the EDIT, ENV, SEQ and LANE pages shift the keys' octave when released.
 
 ## 8. HOME: Perform, Macro and scenes
 
@@ -370,7 +376,7 @@ mutes; at the top right, the four scenes (the playing one lit, one asked for fla
 ### Macro 1–8
 
 Each page has four slots, turned by K1–K4. A slot drives up to four **targets**: a voice's parameter (any knob on the
-EDIT pages but MODE, a Perform knob, or its LEVEL, SEND or PAN on FX), a cable's amount, or an FX knob (`REV DEC`), each
+voice pages but MODE, a Perform knob, or its LEVEL, SEND or PAN on FX), a cable's amount, or an FX knob (`REV DEC`), each
 with a range from **MIN** to **MAX** (MIN above MAX turns it the other way), on one voice or **ALL** four (an FX knob
 has no voice). The page lists the targets of the slot turned last; under each
 knob are its name (made from its targets: `BAL 1+2`, `MULT ALL`, `C3 DYN CV` for a cable, a `+` when there are other
@@ -384,7 +390,7 @@ targets), REL or ABS, and where it is.
 ![MACRO 1: K1 moves Balance on voices 1 and 2, K2 Multiply on voice 1](img/screen-macro.png "MACRO")
 
 **Learn.** On a Macro page, hold HOME and **tap** white key 1–4: that slot learns (`LEARN M1 K2` flashes at the top of
-every page; tap again for off). Then turn knobs anywhere: on the EDIT pages, on Perform, on FX, or K4 on a cable in
+every page; tap again for off). Then turn knobs anywhere: on the EDIT and ENV pages, on Perform, on FX, or K4 on a cable in
 PATCH. Each
 parameter turned becomes a target, on the voice it was turned on, with its value before as MIN and after as MAX;
 turning it again moves its MAX. Four at most (`LEARN FULL`). Press **HOME** to come back to the slot's page; the learn
@@ -429,7 +435,7 @@ quick way to make a variation.
 ![Perform with the scenes at the top right: the DEMO plays scene 1, scene 2 asked for](img/screen-scenes.png "Scenes")
 
 **Scene locks.** Each voice has one sound for every scene; a scene changes only what it locks. Anything a macro can
-learn can be locked: a knob on the EDIT pages (but MODE), on Perform, on FX or on the LFO page, or K4 on a cable in
+learn can be locked: a knob on the EDIT and ENV pages (but MODE), on Perform, on FX or on the LFO page, or K4 on a cable in
 PATCH.
 
 - Hold HOME and **tap** white key 13–16: LOCK learn for that scene (`LOCK S2` flashes at the top of every page; tap
@@ -527,17 +533,22 @@ A **project** is everything that makes the sound:
 The **unit** keeps the rest: QUALITY, CORES, the MIDI channels and clock source, the keys' octave and keyboard mode,
 the pages, and which slot is current. Its settings are saved with every project save and load.
 
-There are **8 project slots**. Some come with an **example project**: slot 1 holds **SLOPE SYNC** (voice 1's Slope in
-LOCK, hard-synced by its square; voice 4's clocked noise). An example is there until you save into its slot, which
-replaces it for good (from another project, SAVE once more, as for any used slot); loaded, it is the current slot, not
-yet saved. The first start plays DEMO, in the first slot with nothing in it (slot 2), not yet saved, so a quick save
-never replaces an example. SAVE is lit while the project (or a unit setting) has changed since it was saved.
+There are **8 project slots**. Some come with an **example project**:
+- slot 1 holds **SLOPE SYNC**: voice 1's Slope in LOCK, hard-synced by its square; voice 4's noise, clocked by its
+  Slope; a second scene.
+- slot 2 holds **BOILING**: voices 2–4's Slopes in LOCK under linear FM: voice 2's from voice 1's triangle, voice 3's
+  from its own Slope, voice 4's from its noise (its Random clocked by its square).
+
+An example is there until you save into its slot, which replaces it for good (from another project, SAVE once more, as
+for any used slot); loaded, it is the current slot, not yet saved. The first start plays DEMO, in the first slot with
+nothing in it (slot 3), not yet saved, so a quick save never replaces an example. SAVE is lit while the project (or a
+unit setting) has changed since it was saved.
 
 | Gesture | Does |
 | --- | --- |
 | SAVE tapped | The PROJECT page |
 | SAVE held (0.6 s), released | Quick save into the current slot (with none, PROJECT asks for one) |
-| SAVE held + ALGORITHM, on EDIT | Copies the selected voice (panel, name, patch rows) into the voice turned to, on release |
+| SAVE held + ALGORITHM, on EDIT or ENV | Copies the selected voice (panel, name, patch rows) into the voice turned to, on release |
 | SAVE held + black key 1–8 | Copies the selected lane (steps and settings) into that lane; it keeps its role, FOLLOW and mute |
 | SAVE held + white key 13–16, on HOME | Copies the playing scene (lanes and locks) into that scene (section 8) |
 
@@ -564,7 +575,7 @@ The working project's name, the 8 slots (the current one marked `<`; an example 
 
 ### Voice presets
 
-On an EDIT page, turn **PRESETS**: the VOICE PRESETS sheet for the selected voice: its name, INIT and **32 presets**.
+On an EDIT or ENV page, turn **PRESETS**: the VOICE PRESETS sheet for the selected voice: its name, INIT and **32 presets**.
 A preset keeps the voice's panel, name and patch rows.
 
 ![VOICE PRESETS: voice 1, BASS, in preset 1](img/screen-presets.png "VOICE PRESETS")
@@ -576,7 +587,7 @@ A preset keeps the voice's panel, name and patch rows.
 | K4 | PATCH on or off. On (the default): loading brings the preset's patch rows too. Off: only the panel and name, the voice keeps its cables |
 | OCT+ | Loads the preset into the voice (ALGORITHM picks the voice) |
 | SAVE | Stores the voice in the preset (a used one asks first: SAVE once more) |
-| OCT− or EDIT | Closes the sheet |
+| OCT−, EDIT or ENV | Closes the sheet |
 
 Patch rows loaded into another voice follow it: a cable from the preset's own voice (its outputs, its lanes, its MIDI
 channel) comes from the new voice's; cables from other voices, the clock and the offset stay as they were.

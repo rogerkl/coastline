@@ -1,6 +1,6 @@
 # COASTLINE, Lock's interval from the keys (DESIGN.md decision 38): ./build.sh --host, then
 #   app/build/host/coastline_host app/tests/interval.txt app/build/host
-# On EDIT's SLOPE page with MODE at LOCK, SCL held: a key sets FALL to its note's interval from C4 (C5 +12, C3 -12; the
+# On ENV's SLOPE page with MODE at LOCK, SCL held: a key sets FALL to its note's interval from C4 (C5 +12, C3 -12; the
 # keys run F3..G5 at octave 0, so -7..+19; OCT- twice reaches -24 at C2, OCT+ once +24 at C6; a note beyond does
 # nothing), latched, white keys and black alike (black keys 1..8 then pick no lane). SCL's release keeps keyboard mode
 # as it was. Lock's interval steps (no glide). Elsewhere, and on SLOPE outside LOCK, SCL held + a key does what it did.
@@ -11,7 +11,7 @@ turn ALGO 2
 expect lane 2
 expect voice 1
 tap ENV
-expect group 0
+expect group 8
 expect page 2
 expect v1mode 3
 expect v1p8 750

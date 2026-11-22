@@ -1,12 +1,31 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* The voice EDIT pages (DESIGN.md section 9): OSC, TIMBRE, SLOPE, CONTOUR, OUT, UTIL for the voice ALGORITHM picks.
- * K1..K4 set the page's four controls; SELECT or EDIT again turn the page, ENV goes to SLOPE and toggles to CONTOUR.
- * The top shows the voice in its colour and the pages, the middle a graph, the bottom the four knobs.
+/* The voice pages (DESIGN.md section 9) for the voice ALGORITHM picks: EDIT's OSC, TIMBRE, OUT, UTIL, and ENV's SLOPE
+ * and CONTOUR (decision 39: on ENV only). K1..K4 set the page's four controls. Each button shows its page as it was
+ * (EDIT's set.page, ENV's set.env_page); again, or SELECT, turns it: EDIT's four, ENV's two.
+ * The top shows the voice in its colour and the button's pages, the middle a graph, the bottom the four knobs.
  * Part of app.c (the unity build). */
 
-enum { PG_OSC, PG_TIMBRE, PG_SLOPE, PG_CONTOUR, PG_OUT, PG_UTIL, NPAGES };
+enum { PG_OSC, PG_TIMBRE, PG_SLOPE, PG_CONTOUR, PG_OUT, PG_UTIL, NPAGES };   /* (set.page keeps these numbers) */
 static const char *const PAGE_NAME[NPAGES] = {"OSC", "TIMBRE", "SLOPE", "CONTOUR", "OUT", "UTIL"};
+#define EDIT_PAGES 4u
+#define ENV_PAGES 2u
+static const uint8_t EDIT_PG[EDIT_PAGES] = {PG_OSC, PG_TIMBRE, PG_OUT, PG_UTIL};
+static const char *const EDIT_TABS[EDIT_PAGES] = {"OSC", "TIMBRE", "OUT", "UTIL"};
+static const char *const ENV_TABS[ENV_PAGES] = {"SLOPE", "CONTOUR"};
+
+static int voice_group(void) { return set.group == GRP_EDIT || set.group == GRP_ENV; }   /* a voice page shows */
+static uint32_t voice_page(void)                 /* the voice page showing (EDIT's, or ENV's) */
+{
+    return set.group == GRP_ENV ? PG_SLOPE + set.env_page : set.page;
+}
+static uint32_t edit_tab(void)                   /* EDIT's page, 0..3 */
+{
+    uint32_t i;
+    for (i = 0; i < EDIT_PAGES && EDIT_PG[i] != set.page; i++)
+        ;
+    return i < EDIT_PAGES ? i : 0u;
+}
 
 enum { F_NONE, F_SEMI, F_CENT, F_PCT, F_BIP, F_RISE, F_FALL, F_RESP, F_ONSET, F_DECAY, F_MODE, F_PAN, F_GLIDE };
 #define K_MODE (-1)                      /* SLOPE's Mode: Cycle and Track on one knob (decision 9) */
@@ -175,20 +194,22 @@ static void knob_turn(voice_panel_t *p, const knob_t *k, int32_t e)
 }
 
 /* ------------------------------------------------------------------- input --- */
-static void edit_button(void)                    /* EDIT: the pages; again, the next one (the presets sheet: closes) */
+static void edit_button(void)                    /* EDIT: its page as it was; again, the next one (the presets sheet
+                                                  * open on EDIT or ENV: closes, EDIT's page as it was) */
 {
-    if (set.group == GRP_EDIT && presets_close())
-        return;
-    if (set.group != GRP_EDIT)
-        set.group = GRP_EDIT;
-    else
-        set.page = (uint8_t)((set.page + 1u) % NPAGES);
+    int closed = voice_group() && presets_close();
+    if (set.group == GRP_EDIT && !closed)
+        set.page = EDIT_PG[(edit_tab() + 1u) % EDIT_PAGES];
+    set.group = GRP_EDIT;
 }
 
-static void env_button(void)                     /* ENV: SLOPE, again CONTOUR, again SLOPE */
+static void env_button(void)                     /* ENV: its page as it was; again, the other one (the presets sheet
+                                                  * open on EDIT or ENV: closes, ENV's page as it was) */
 {
-    set.page = set.group == GRP_EDIT && set.page == PG_SLOPE ? PG_CONTOUR : PG_SLOPE;
-    set.group = GRP_EDIT;
+    int closed = voice_group() && presets_close();
+    if (set.group == GRP_ENV && !closed)
+        set.env_page ^= 1u;
+    set.group = GRP_ENV;
 }
 
 /* MODE to CAL or LOCK while the voice's B lane is not in OSC role: OCT+ in the next 4 s puts it there (DESIGN.md
@@ -218,9 +239,12 @@ static int offer_take(void)
 static void edit_turn(uint32_t enc, int32_t e)
 {
     if (enc == EN_SELECT) {
-        set.page = (uint8_t)(((int32_t)set.page + e % NPAGES + NPAGES) % NPAGES);
+        if (set.group == GRP_ENV)
+            set.env_page = (uint8_t)((set.env_page + (uint32_t)(e & 1)) & 1u);
+        else
+            set.page = EDIT_PG[((int32_t)edit_tab() + e % (int32_t)EDIT_PAGES + (int32_t)EDIT_PAGES) % (int32_t)EDIT_PAGES];
     } else if (enc >= EN_K1 && enc <= EN_K4) {
-        const knob_t *k = &KNOBS[set.page][enc - EN_K1];
+        const knob_t *k = &KNOBS[voice_page()][enc - EN_K1];
         float before;
         if (k->idx == K_NONE)
             return;
@@ -238,7 +262,7 @@ static void edit_turn(uint32_t enc, int32_t e)
  * latched; the keys' octave reaches the rest of -24..+24 (C2 at OCT -2, C6 at OCT +1) */
 static int slope_keys(uint32_t btn)
 {
-    return ((btn >> B_SEL) & 1u) && set.group == GRP_EDIT && set.page == PG_SLOPE &&
+    return ((btn >> B_SEL) & 1u) && set.group == GRP_ENV && set.env_page == 0u &&
            prj.panel[set.voice].track == TRACK_LOCK;
 }
 
@@ -330,10 +354,14 @@ static void draw_edit(void)
     char t[40], u[24];
     uint32_t i;
     static const char *const TAG[NVOICES] = {"V1", "V2", "V3", "V4"};
-    draw_top(TAG[set.voice], c, PAGE_NAME, NPAGES, set.page);
+    uint32_t pg = voice_page();
+    if (set.group == GRP_ENV)
+        draw_top(TAG[set.voice], c, ENV_TABS, ENV_PAGES, set.env_page);
+    else
+        draw_top(TAG[set.voice], c, EDIT_TABS, EDIT_PAGES, edit_tab());
 
     cv_begin(240, GH, C_BLACK);
-    switch (set.page) {
+    switch (pg) {
     case PG_OSC: {                               /* the Triangle, its (last) note and frequency */
         int32_t note = shown_note[set.voice];
         plot_scope(scope_tri, 10.0f, c);
@@ -353,10 +381,10 @@ static void draw_edit(void)
         float peak = 0.0f, scale = 10.0f;
         for (i = 0; i < SCOPE_N; i++)
             peak = fm_maxf(peak, fm_fabsf(scope_dyn[i]));
-        if (set.page == PG_TIMBRE)
+        if (pg == PG_TIMBRE)
             scale = peak > 0.02f ? 48.0f / peak : 0.0f;
         plot_scope(scope_dyn, scale, c);
-        cv_text(6, 2, &FONT_XS, set.page == PG_TIMBRE ? "THE TIMBRE, SCALED" : "THE OUTPUT", C_GRAY);
+        cv_text(6, 2, &FONT_XS, pg == PG_TIMBRE ? "THE TIMBRE, SCALED" : "THE OUTPUT", C_GRAY);
         break;
     }
     case PG_SLOPE: {                             /* one cycle: the rise's share as the knobs set it, the curve */
@@ -430,7 +458,7 @@ static void draw_edit(void)
 
     cv_begin(240, 102, C_BLACK);
     for (i = 0; i < 4u; i++) {
-        const knob_t *k = &KNOBS[set.page][i];
+        const knob_t *k = &KNOBS[pg][i];
         if (k->idx == K_NONE)
             continue;
         knob_value(p, k, t);

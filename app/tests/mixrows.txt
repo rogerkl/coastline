@@ -112,7 +112,7 @@ expect mix0s 0
 # patch from here: EDIT's OUT page, PAN (K4) with OCT+ held: PATCH at PAN, slot A
 tap EDIT
 expect group 0
-turn SELECT 4
+turn SELECT 2
 expect page 4
 press OCT+
 turn K4 1

@@ -1,8 +1,10 @@
-# COASTLINE milestone 2, the voice EDIT pages: ./build.sh --host, then
+# COASTLINE milestone 2, the voice pages, EDIT's and ENV's: ./build.sh --host, then
 #   app/build/host/coastline_host app/tests/edit.txt app/build/host
 # Each page's K1..K4 change the selected voice's parameters (vNpM: voice N's parameter M x 1000, dsp/voice.h VP_*:
-# 0 PITCH 1 FINE 2 LIN FM 3 OVERTONE 6 MULT CV 8 FALL 11 SUSTAIN 18 PAN 19 GLIDE); ALGORITHM picks the voice, SELECT and
-# EDIT turn the pages, ENV toggles SLOPE and CONTOUR; a fast turn goes further; it all survives SAVE and a restart.
+# 0 PITCH 1 FINE 2 LIN FM 3 OVERTONE 6 MULT CV 8 FALL 11 SUSTAIN 18 PAN 19 GLIDE); ALGORITHM picks the voice. EDIT has
+# OSC, TIMBRE, OUT, UTIL (page 0, 1, 4, 5; SELECT and EDIT again turn them); ENV (group 8) has SLOPE and CONTOUR (page 2,
+# 3; ENV again and SELECT toggle them), on ENV only (decision 39); each button goes back to its own page as it was. A
+# fast turn goes further; it all survives SAVE and a restart.
 wait 600
 expect group 0
 expect page 0
@@ -35,8 +37,16 @@ expect v0p3 550
 turn K4 -10
 expect v0p6 150
 shot edit-timbre.png
-# SLOPE: MODE from CYCLE to LOCK; Lock's FALL a semitone a detent (INIT's 0.67 is +8; +10 is 34/48)
+# OUT (SELECT): PAN
 turn SELECT 1
+expect page 4
+turn K4 5
+expect v0p18 100
+shot edit-out.png
+# ENV: SLOPE, EDIT's page kept. MODE from CYCLE to LOCK; Lock's FALL a semitone a detent (INIT's 0.67 is +8; +10 is
+# 34/48)
+tap ENV
+expect group 8
 expect page 2
 expect v0mode 1
 turn K4 2
@@ -48,23 +58,26 @@ turn K4 -1
 expect v0mode 2
 turn K4 -2
 expect v0mode 0
-# ENV: SLOPE <-> CONTOUR
+# ENV again: SLOPE <-> CONTOUR; SELECT too
 tap ENV
 expect page 3
 tap ENV
 expect page 2
-tap ENV
+turn SELECT 1
 expect page 3
+turn SELECT 1
+expect page 2
+turn SELECT -1
+expect page 3
+expect group 8
 # CONTOUR: SUSTAIN
 turn K2 10
 expect v0p11 490
 shot edit-contour.png
-# OUT: PAN
+# EDIT: back on OUT, as it was
 tap EDIT
+expect group 0
 expect page 4
-turn K4 5
-expect v0p18 100
-shot edit-out.png
 # UTIL: GLIDE; K3 does nothing here
 tap EDIT
 expect page 5
@@ -72,7 +85,7 @@ turn K2 20
 expect v0p19 100
 turn K3 5
 shot edit-util.png
-# the pages wrap
+# the pages wrap, over EDIT's four
 tap EDIT
 expect page 0
 turn SELECT -1
@@ -91,4 +104,61 @@ expect v0p0 >10000
 expect v0p3 550
 expect v0p19 100
 expect v1p0 -2000
+expect page 5
+expect group 0
+# ENV from elsewhere: its page as it was (CONTOUR, kept across the restart); again, SLOPE; from EDIT, SLOPE again. Saved
+# on ENV's CONTOUR, kept across a restart too
+tap ENV
+expect group 8
+expect page 3
+tap ENV
+expect page 2
+tap EDIT
+expect group 0
+expect page 5
+tap ENV
+expect group 8
+expect page 2
+tap ENV
+expect page 3
+press SAVE
+wait 700
+release SAVE
+wait 100
+reboot
+wait 600
+expect group 8
+expect page 3
+tap EDIT
+expect group 0
+expect page 5
+# ENV's pages are voice pages as EDIT's are: OCT+ held + RISE opens PATCH at SLP TIME (row 5), slot A; OCT- on the empty
+# slot goes back to ENV, not EDIT (ENV: CONTOUR as it was, again SLOPE)
+tap ENV
+expect group 8
+expect page 3
+tap ENV
+expect page 2
+press OCT+
+turn K1 1
+release OCT+
+expect group 4
+expect prow 5
+expect pslot 1
+tap OCT-
+expect group 8
+expect page 2
+# PRESETS opens the VOICE PRESETS sheet there too; ENV closes it, staying on SLOPE
+turn PRESET 1
+expect vpon 1
+tap ENV
+expect vpon 0
+expect group 8
+expect page 2
+# open on ENV, EDIT closes it too, on EDIT's page as it was (UTIL)
+turn PRESET 1
+expect vpon 1
+tap EDIT
+expect vpon 0
+expect group 0
 expect page 5

@@ -246,7 +246,7 @@ int app_expect(const char *what, int *got)
     if (!strcmp(what, "page")) {
         *got = set.group == GRP_GLO ? set.glo_page : set.group == GRP_SEQ ? set.seq_page :
                set.group == GRP_LANE ? set.lane_page : set.group == GRP_PATCH ? set.patch_page :
-               set.group == GRP_HOME ? set.home_page : set.group == GRP_FX ? set.fx_page : set.page;
+               set.group == GRP_HOME ? set.home_page : set.group == GRP_FX ? set.fx_page : voice_page();
         return 1;
     }
     if (!strcmp(what, "bpm")) {

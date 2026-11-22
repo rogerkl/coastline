@@ -207,7 +207,7 @@ Naming on screen, short enough for the small display: `1·SLP`, `2·EOC`, `3·DY
 
 - **PATCH (per voice, LFO button):** one row per destination: `MULT CV  N● | A 2·SLP +0.62 | B 1A·MOD −0.30`. K1 row, K2 slot (N/A/B), K3 source (or PRESETS for fast browsing, grouped by voice/lane/global), K4 amount. OCT− clears a slot. ALGORITHM switches voice without leaving the page. On the rows whose input has a knob that scales the cables too (LIN FM, OVT CV, MULT CV, MATH CH2), PATCH shows the knob, draws the cables it silences (at 0) highlighted and says so when one is patched; K4 on the N slot sets that knob, and OCT+ on N switches the normal (decision 25).
 - **CABLES (press LFO twice):** a flat list of every active cable in the project, sorted by destination, with on/off per cable. This is how you answer "why is voice 3 wobbling?" quickly.
-- **Patch from here:** on any EDIT page, hold OCT+ while turning a knob → jumps to that parameter's CV row in PATCH with slot A selected. Back with OCT− (on an empty slot; on a slot with a cable OCT− clears it) or EDIT (decision 14).
+- **Patch from here:** on any EDIT or ENV page, hold OCT+ while turning a knob → jumps to that parameter's CV row in PATCH with slot A selected. Back with OCT− (on an empty slot; on a slot with a cable OCT− clears it) or EDIT (decision 14; from ENV, back to ENV: decision 39).
 
 ## 8. Live control: Perform and Macro pages
 
@@ -233,7 +233,7 @@ That covers "one page for voices 1 and 2": e.g. K1 = Balance on 1 and 2, K2 = Dy
 **Setting up a macro (no menu diving):**
 
 1. On a Macro page, hold the knob slot's key (white key 1–4 while holding HOME) → the slot enters LEARN and flashes.
-2. Go to any EDIT page or PATCH amount and turn a knob → that parameter is added as a target with its current value as min and the turned-to value as max.
+2. Go to any EDIT or ENV page or PATCH amount and turn a knob → that parameter is added as a target with its current value as min and the turned-to value as max.
 3. Press HOME to return; the slot is ready. Hold the slot key + OCT− to remove the last target, + K1–K4 to fine-tune range on the MACRO EDIT sheet.
 
 Matrix amounts (attenuverters) are valid macro targets, so a knob can "fade in a cable" live.
@@ -290,8 +290,8 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
 | Control | Role |
 | --- | --- |
 | HOME | Perform page; SELECT to Macro pages. Hold HOME + white 1–4 = macro slot learn; white 13–16 = scenes, HOME + white 13–16 = scene locks |
-| EDIT | Voice pages (SELECT pages): OSC · TIMBRE (Overtone/Multiply) · SLOPE · CONTOUR · OUT (Balance/Dynamics/Level/Pan) · UTIL (Math/Random/Glide) |
-| ENV | Shortcut straight to SLOPE + CONTOUR pages (press again to toggle between them) |
+| EDIT | Voice pages (SELECT or EDIT again: the next): OSC · TIMBRE (Overtone/Multiply) · OUT (Balance/Dynamics/Level/Pan) · UTIL (Math/Random/Glide); back on the page it showed last (decision 39) |
+| ENV | The voice's envelopes, SLOPE · CONTOUR, on ENV only (decision 39): back on the page it showed last; again (or SELECT) toggles them |
 | LFO | PATCH (per voice); press twice = CABLES |
 | SEQ | Step edit for the selected lane; press twice = LANES overview |
 | ARP | LANE settings (length, division, direction, role, scale) |
@@ -303,7 +303,7 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
 | ALGORITHM | Select the lane 1A, 1B, 2A … 4B; the voice is always the selected lane's (two detents a voice; decision 27) |
 | SELECT | Pages within the current section |
 | PRESETS | Browse lists (sources, voice presets, projects) |
-| OCT+ / OCT− | Confirm/enter · back/clear; OCT+ held on EDIT = patch from here |
+| OCT+ / OCT− | Confirm/enter · back/clear; OCT+ held on EDIT or ENV = patch from here |
 | Black keys 1–8 | Select lane 1A…4B: by themselves on SEQ, LANES and LANE (not in keyboard mode), with SEQ/ARP/SCL held anywhere (decision 27) |
 
 **The LFOs** (GLO, between CLOCK and MIDI; decision 29), after Xaoc Batumi:
@@ -320,7 +320,7 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
   LFO 1's SYNC counts.
 - Their settings are the project's; their knobs can be learned into macros. No LFO inputs on PATCH yet.
 
-**EDIT pages' knobs** (section 12, decision 9):
+**The voice pages' knobs** (section 12, decisions 9 and 39; EDIT: OSC, TIMBRE, OUT, UTIL; ENV: SLOPE, CONTOUR):
 
 | Page | K1 | K2 | K3 | K4 | Graph |
 | --- | --- | --- | --- | --- | --- |
@@ -373,19 +373,19 @@ Definitions (milestone 6):
   saves into the selected slot (another used slot: SAVE once more to overwrite), OCT+ loads it (with unsaved changes:
   OCT+ once more), OCT− goes back. INIT and DEMO load as a project with no slot; an empty slot loads nothing.
 - **Example projects** (decision 36): a slot that has never been saved holds the firmware's example for it, if it has
-  one (slot 1: SLOPE SYNC). It lists and loads like a saved project, and saving into the slot replaces it for good
-  (from another project, SAVE once more, as for any used slot). Nothing of an example is in the flash: a backup leaves
-  it out, and it shows again in a slot left empty. The first start plays the DEMO in the first slot with nothing in it,
-  so a quick save never replaces an example. Examples are made as the DEMO is: `tools/demo_from_backup.py BACKUP
+  one (slot 1: SLOPE SYNC; slot 2: BOILING). It lists and loads like a saved project, and saving into the slot replaces
+  it for good (from another project, SAVE once more, as for any used slot). Nothing of an example is in the flash: a
+  backup leaves it out, and it shows again in a slot left empty. The first start plays the DEMO in the first slot with
+  nothing in it (slot 3), so a quick save never replaces an example. Examples are made as the DEMO is: `tools/demo_from_backup.py BACKUP
   --slot N --example S` (app/proj/exampleS_data.h, listed in app/proj/examples.h).
 - **SAVE held** (0.6 s): quick save into the current slot (none: the PROJECT page asks for one). **SAVE held +
-  ALGORITHM** on EDIT: copy the selected voice (panel, name, patch rows) into the voice turned to, on release. **SAVE
+  ALGORITHM** on EDIT or ENV: copy the selected voice (panel, name, patch rows) into the voice turned to, on release. **SAVE
   held + black key 1–8**: copy the selected lane (its steps and settings; the target keeps its role, FOLLOW and mute)
   into that lane.
-- **PRESETS turned on an EDIT page**: the VOICE PRESETS sheet (the voice's name, INIT, the 32 presets): OCT+ loads the
+- **PRESETS turned on an EDIT or ENV page**: the VOICE PRESETS sheet (the voice's name, INIT, the 32 presets): OCT+ loads the
   selected one into the voice with its patch rows (PATCH on, as the sheet starts; K4 left turns PATCH off: the panel and
-  name only, the voice's cables stay; decision 32), SAVE stores the voice in it (a used one: SAVE once more); OCT− or
-  EDIT closes it. A preset keeps its voice's patch rows; loaded into another voice, the sources that
+  name only, the voice's cables stay; decision 32), SAVE stores the voice in it (a used one: SAVE once more); OCT−,
+  EDIT or ENV closes it. A preset keeps its voice's patch rows; loaded into another voice, the sources that
   were the voice's own (its outputs, its lanes, its MIDI channel) become the new voice's, the others stay.
 - Saving works while playing: the sound pauses for the flash erase (decision 21). A project loads between two blocks;
   the panels glide to the new values and the lanes take their new steps from the next step.
@@ -456,9 +456,10 @@ Decided Nov 15, 2026. Do not reopen them.
 33. **Scenes**: four a project, each its own eight lanes, on white keys 13–16 of the HOME pages (free there: 1–8 mute the lanes, 9–12 the voices). Stopped, a key switches at once; playing, the scene is asked for and starts as the project's **SWITCH** says (GLO CLOCK, K3): at the next **BAR** (the default; every lane from FIRST), at each lane's next **STEP** (where it is), or when lane **1A ENDs** its cycle (every lane from FIRST). The pages edit the playing scene; SAVE held + white 13–16 copies it into another. **Mutes carry over**: a lane mute is that lane's in every scene. Saved: the store's projects become a pool (five objects a slot), projects PJ05 (the older ones load with scenes 2–4 empty), backups version 2 (`tools/backup_upgrade.py` for older ones). This replaces section 8's earlier idea of two voice snapshots with a morph.
 34. **Scene locks**, not whole voice snapshots: each voice has one sound for every scene, and a scene locks only the parameters chosen (up to 16; anything a macro can learn), learned as a macro is (HOME + white 13–16 tapped; held, the SCENE sheet: K1 the lock, K4 its value, OCT− removes it). Turning a locked knob changes the scene's value, any other the project's; a switch puts the old scene's own values back and applies the new one's. One project save keeps it all.
 35. **Fine cable amounts**: a cable's amount has thousandths (−1.000…+1.000), so small amounts are exact: an LFO (±5 V) into 1V/OCT moves ±6 cents a thousandth, a slight vibrato, where a hundredth was ±60 cents. K4 moves it by 0.001 a detent within ±0.100 and by 0.01 beyond (to the next hundredth); no extra control. Shown with three decimals when it has thousandths (`+0.004`), two when not (`+0.62`). Macros and scene locks keep a cable's amount in % (to a tenth) and move it the same way. The thousandths sit in the cable's byte that held only its on/off, so projects and presets keep their formats and load as they were.
-36. **Example projects** in the slots, besides the DEMO: a slot never saved holds the firmware's example for it (slot 1: SLOPE SYNC, a Slope in LOCK hard-synced by its square, and clocked noise), listed and loaded like a saved one; saving into the slot replaces it, and nothing of it is written until then (loaded, it is the current slot but not saved, so its first save writes all five objects). The first start plays the DEMO in the first slot with nothing in it, not slot 1, so a quick save never replaces an example. The host scripts' fixture has no examples; "demo shipped" gives them the shipped ones.
+36. **Example projects** in the slots, besides the DEMO: a slot never saved holds the firmware's example for it (slot 1: SLOPE SYNC, a Slope in LOCK hard-synced by its square, and clocked noise; slot 2: BOILING, three Slopes in LOCK under linear FM), listed and loaded like a saved one; saving into the slot replaces it, and nothing of it is written until then (loaded, it is the current slot but not saved, so its first save writes all five objects). The first start plays the DEMO in the first slot with nothing in it, not an example's, so a quick save never replaces one. The host scripts' fixture has no examples; "demo shipped" gives them the shipped ones.
 37. **Random a sample each**: RANDOM CLOCK's cables are read a sample each, as the audio rows are, and Random's output is a buffer like the other voice outputs (one block late as a source, decision 13), so a voice's square clocks it at audio rate: the 0-Coast's clocked noise, its colour following the square's pitch. Before, Random reached the cables once a block (at most 172 new values a second) and its clock was read every 32 samples. The clock's normal is cut at as before. About 256 compares a voice a block, and 12 KB of buffers.
-38. **Lock's interval from the keys**: on EDIT's SLOPE page with MODE at LOCK, SCL held turns every key (white and black) into the interval, the note's distance from C4 (C5 = +12, C3 = −12: the keys, F3–G5, give −7…+19 at their octave 0, and OCT−/+ the rest of −24…+24, −24 at C2 two octaves down, +24 at C6 one up; a note beyond does nothing; C4 rather than C3, which left −24 out of the keys' reach), latched, as a turn of FALL (macro learn and scene locks take it). Meanwhile black keys 1–8 pick no lane there (SEQ or ARP held still do), and SCL's release doesn't toggle keyboard mode. The interval's key is lit while SCL is held, and the page shows `SCL + KEYS`. Lock's interval no longer glides with the panel's smoothing (it ran through every semitone between, a chirp); Cal and Off still glide.
+38. **Lock's interval from the keys**: on the SLOPE page with MODE at LOCK, SCL held turns every key (white and black) into the interval, the note's distance from C4 (C5 = +12, C3 = −12: the keys, F3–G5, give −7…+19 at their octave 0, and OCT−/+ the rest of −24…+24, −24 at C2 two octaves down, +24 at C6 one up; a note beyond does nothing; C4 rather than C3, which left −24 out of the keys' reach), latched, as a turn of FALL (macro learn and scene locks take it). Meanwhile black keys 1–8 pick no lane there (SEQ or ARP held still do), and SCL's release doesn't toggle keyboard mode. The interval's key is lit while SCL is held, and the page shows `SCL + KEYS`. Lock's interval no longer glides with the panel's smoothing (it ran through every semitone between, a chirp); Cal and Off still glide.
+39. **SLOPE and CONTOUR on ENV only**: EDIT has OSC, TIMBRE, OUT and UTIL, ENV the voice's envelopes, SLOPE and CONTOUR; each button keeps its own page (EDIT's in the settings' page, ENV's in env_page), so going from one to the other and back shows the page left, where before ENV moved EDIT's page. ENV no longer goes straight to SLOPE: it shows the one it showed last, as EDIT does, and again (or SELECT) toggles them; EDIT again or SELECT turns EDIT's four. Both are voice pages alike: PRESETS, SAVE held + ALGORITHM, OCT+ held + a knob (OCT− back on the empty slot returns to the button it came from), EDIT or ENV closing the VOICE PRESETS sheet. Settings saved with SLOPE or CONTOUR as EDIT's page start on ENV at that page, EDIT on OSC.
 
 ## 13. Firmwares worth studying for flow
 

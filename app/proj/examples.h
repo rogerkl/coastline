@@ -7,6 +7,7 @@
 #pragma once
 #include <stdint.h>
 #include "example1_data.h"
+#include "example2_data.h"
 
 typedef struct {
     const uint8_t *proj;                        /* proj_t as saved (0: the slot has no example) */
@@ -17,6 +18,19 @@ typedef struct {
     const uint32_t *scene_len;
 } example_t;
 
+/* an example's scenes 2..4, when the tool found some that play (EXn_SCENES) */
+#ifdef EX1_SCENES
+#define EX1_SC EX1_SCENE, EX1_SCENE_LEN
+#else
+#define EX1_SC 0, 0
+#endif
+#ifdef EX2_SCENES
+#define EX2_SC EX2_SCENE, EX2_SCENE_LEN
+#else
+#define EX2_SC 0, 0
+#endif
+
 static const example_t EXAMPLE[8] = {
-    {EX1_PROJ, sizeof EX1_PROJ, EX1_LANES, sizeof EX1_LANES, 0, 0},        /* 1: SLOPE SYNC */
+    {EX1_PROJ, sizeof EX1_PROJ, EX1_LANES, sizeof EX1_LANES, EX1_SC},      /* 1: SLOPE SYNC */
+    {EX2_PROJ, sizeof EX2_PROJ, EX2_LANES, sizeof EX2_LANES, EX2_SC},      /* 2: BOILING */
 };

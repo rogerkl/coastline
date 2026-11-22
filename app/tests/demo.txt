@@ -4,12 +4,14 @@
 # proj/demo_data.h (tools/demo_from_backup.py), as the FM-1 and the emulator have it. Loaded from PROJECT's DEMO entry:
 # its name, its settings (not the fixture's: 1A at /4 an octave up in scene 1, at /16 in scene 3; BASS's Slope in LOCK,
 # its Balance input instead of the Triangle; LFO 3's sine into BASS's 1V/OCT at +0.002, a slight vibrato (decision 35);
-# LFO 4's assignable wave (98) panning LOCK OCTAVE, LFO 3's (95) into PERC's and PLUCK's sends, opposite; all four
-# voices unmuted), and it plays. Saved with four scenes (PJ05): scene 1 playing, SWITCH at 1A END; scene 2's nine locks
-# switch BASS's and LOCK OCTAVE's CONTOUR GATE from their lanes' gates (cable A) to LFO 2's square (B, 91), scene 3's
-# one LFO 4's RATE (lfp3: 0.255, its own 0.695); scene 4: BASS's 1B in OSC with its own notes (FOLLOW A off: C5 A#4
-# G#4 F4, a bar each), eleven locks (BASS's LIN FM 0.05 among them; its own 0.5). It starts on scene 1 (app.c
-# demo_project).
+# LFO 4's assignable wave (98) panning LOCK OCTAVE, LFO 3's (95) into PERC's and PLUCK's sends, opposite; BASS's LIN
+# FM 0.8, RISE 0.1; all four voices unmuted, saved with 2..4 muted: --unmute), and it plays. Saved with four scenes
+# (PJ05; the backup of 2026-11-21, slot 2): scene 1 playing, SWITCH at 1A END; scene 2's nine locks switch BASS's and
+# LOCK OCTAVE's CONTOUR GATE from their lanes' gates (cable A) to LFO 2's square (B, 91); scene 3's seven LFO 4's RATE
+# (lfp3: 0.255, its own 0.695), BASS's interval +7 (FALL 0.646, its own 0.25), three DYNAMICS and two SENDs (BASS's
+# 0.95, its own 0.5); scene 4: BASS's 1B in OSC with its own notes (FOLLOW A off: C5 A#4 G#4 F4, a bar each), sixteen
+# locks, the most (BASS's LIN FM 0.05 among them, its own 0.8; its interval -5, FALL 0.396; its RISE 0.455, its own
+# 0.1). It starts on scene 1 (app.c demo_project).
 wait 300
 expect l0div 6
 demo shipped
@@ -32,14 +34,16 @@ expect s2l0s00g 1
 expect s4l7len 16
 expect lk1n 0
 expect lk2n 9
-expect lk3n 1
-expect lk4n 11
+expect lk3n 7
+expect lk4n 16
 expect s4l1role 1
 expect s4l1follow 0
 expect s4l1len 4
 expect l1role 1
 expect l1follow 1
-expect v0p2 500
+expect v0p2 800
+expect v0p7 100
+expect v0p8 250
 expect m000as 93
 expect m000aa 2
 expect m007n 0
@@ -88,18 +92,22 @@ expect scene 1
 expect m007aa 1000
 expect m007ba 0
 expect m107aa 1000
-# scene 3: LFO 4's RATE locked at 0.255; scene 1: its own again
+# scene 3: LFO 4's RATE locked at 0.255, BASS's interval +7 and SEND 0.95; scene 1: their own again
 key w14 down
 key w14 up
 wait 20
 expect scene 3
 expect lfp3 255
+expect v0p8 646
+expect v0p20 950
 key w12 down
 key w12 up
 wait 20
 expect scene 1
 expect lfp3 695
-# scene 4 (stopped: at once): its locks (LIN FM 0.05), 1B's own notes from PLAY (C5, 2 V); stopped there, 1B holds its
+expect v0p8 250
+expect v0p20 500
+# scene 4 (stopped: at once): its locks (LIN FM 0.05, the interval -5, RISE 0.455), 1B's own notes from PLAY (C5, 2 V); stopped there, 1B holds its
 # last; scene 1's 1B is empty, FOLLOW A's unison: its CV at C3 (0 V) at once, whatever scene 4 left (DESIGN.md section
 # 6, decision 10)
 key w15 down
@@ -107,6 +115,8 @@ key w15 up
 wait 20
 expect scene 4
 expect v0p2 50
+expect v0p8 396
+expect v0p7 455
 press PLAY
 wait 12
 release PLAY
@@ -121,7 +131,8 @@ key w12 down
 key w12 up
 wait 20
 expect scene 1
-expect v0p2 500
+expect v0p2 800
+expect v0p7 100
 expect l1cv 0
 # and playing: scene 1 asked for in scene 4 (1B on C5), at 1A's end (8 quarters: 4 s) 1B at C3 again
 key w15 down

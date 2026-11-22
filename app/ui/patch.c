@@ -8,12 +8,13 @@
  *          close a loop an @. ALGORITHM picks the voice.
  *   CABLES: every cable in the project, by voice and row. SELECT or K1 scroll, K4 the amount, OCT+ off and on; LFO goes
  *          back to PATCH at the selected cable.
- *   Patch from here: on an EDIT page, OCT+ held + a knob opens PATCH at that knob's input, slot A.
+ *   Patch from here: on an EDIT or ENV page, OCT+ held + a knob opens PATCH at that knob's input, slot A.
  * Part of app.c (the unity build). */
 
 static struct {
     uint8_t row, slot, top;              /* PATCH: the row, the slot (0 N, 1 A, 2 B), the first row shown */
-    uint8_t from_edit;                   /* opened by "patch from here": OCT- on an empty slot goes back */
+    uint8_t from_edit;                   /* opened by "patch from here": the group + 1 (EDIT or ENV) OCT- on an
+                                          * empty slot goes back to; 0 not */
     uint16_t csel, ctop;                 /* CABLES: the selected cable, the first shown */
 } pt;
 
@@ -92,16 +93,16 @@ static int knob_row(const knob_t *k)
 
 static void patch_from_here(uint32_t enc)
 {
-    int d = knob_row(&KNOBS[set.page][enc - EN_K1]);
+    int d = knob_row(&KNOBS[voice_page()][enc - EN_K1]);
     if (d < 0) {
         app_say("NO CV", "INPUT");
         return;
     }
+    pt.from_edit = (uint8_t)(set.group + 1u);
     set.group = GRP_PATCH;
     set.patch_page = 0;
     pt.row = (uint8_t)d;
     pt.slot = 1;
-    pt.from_edit = 1;
     patch_show_row();
 }
 
@@ -132,7 +133,7 @@ static void patch_oct(uint32_t b)                /* OCT-: clear (or back); OCT+:
                 c->on = 0;
                 set_dirty = 1;
             } else if (pt.from_edit) {
-                set.group = GRP_EDIT;
+                set.group = (uint8_t)(pt.from_edit - 1u);
                 pt.from_edit = 0;
             }
         } else if (c && c->src != SRC_NONE) {
