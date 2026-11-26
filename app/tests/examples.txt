@@ -21,6 +21,10 @@ expect pch1 69
 expect slot0 1
 expect slot1 1
 expect slot2 0
+# (stopped: the loads below at once; playing, they start as SWITCH says: projload.txt)
+tap PLAY
+wait 30
+expect playing 0
 press SAVE
 wait 700
 release SAVE

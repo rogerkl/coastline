@@ -55,6 +55,8 @@ typedef struct {
 static settings_t set;
 static proj_t prj;                       /* the working project */
 static lanes_store_t scn[NSCENES];       /* its scenes' lanes */
+static proj_t pbuf PLAT_POOL;            /* a project read and checked before it replaces the working one, */
+static lanes_store_t lbuf[NSCENES] PLAT_POOL;   /* and its scenes' lanes (while playing: the one asked for, pjsw) */
 static volatile uint8_t scene_play;      /* the scene playing (the render's): its lanes are `lanes` */
 #define lanes (scn[scene_play].lane)
 #define mc (prj.mc)                      /* its macros */
@@ -289,7 +291,20 @@ static struct {
     uint8_t on, target, mode, started, wrapped;  /* armed; for which scene; SW_*; a lane switched; 1A did (SW_1AEND) */
     uint32_t at;                                 /* the tick (SW_BAR, SW_1AEND once 1A switched; SW_STEP: from) */
 } swr;
-#define rlane(l) (scn[lsc[l]].lane[l])          /* the lane l plays (the render's) */
+/* a project asked for while playing (DESIGN.md decision 40; pbuf, lbuf hold it): the render switches the lanes to it
+ * as the playing project's SWITCH says (at the bar, or when lane 1A wraps: every lane from FIRST; STEP, or stopped: the
+ * UI takes it at once) and plays its sound (rp) from the block its first lane switched in; the UI takes it (proj_take)
+ * once every lane has, or the clock stopped */
+static struct {
+    uint8_t on, armed, mode, wrapped;            /* asked for; its tick set (the render's); SW_*; 1A did (SW_1AEND) */
+    volatile uint8_t lmask;                      /* bit l: lane l switched to it */
+    uint32_t at;                                 /* the tick (SW_BAR; SW_1AEND once 1A switched) */
+    uint8_t sel, from;                           /* (the UI's: the PROJECT entry, where it came from: proj_read's) */
+} pjsw;
+#define PJSW_ALL ((uint8_t)((1u << NLANES) - 1u))
+static const proj_t *rp = &prj;                  /* the project the render plays: the working one, or the one asked for */
+#define rlane(l) (*((pjsw.lmask >> (l) & 1u) ? &lbuf[pbuf.scene % NSCENES].lane[l] : &scn[lsc[l]].lane[l]))   /* the
+                                                 * lane l plays (the render's) */
 static lane_change_t lch[NLANES][MAXCH];
 static uint32_t nlch[NLANES];
 static volatile int32_t ov_note[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* a held key or MIDI note on the lane */
@@ -339,17 +354,17 @@ static void render_voice(uint32_t v)
     uint32_t pos = 0;
     const float *lin = 0, *bal = 0, *rclk = 0;
     lane_out_t a;
-    if (eval_audio(&prj.mx, v, D_LINFM, &ctx, audio_rows[v][0], block_n))   /* the audio rows, a sample each */
+    if (eval_audio(&rp->mx, v, D_LINFM, &ctx, audio_rows[v][0], block_n))   /* the audio rows, a sample each */
         lin = audio_rows[v][0];
-    if (eval_audio(&prj.mx, v, D_BALIN, &ctx, audio_rows[v][1], block_n))
+    if (eval_audio(&rp->mx, v, D_BALIN, &ctx, audio_rows[v][1], block_n))
         bal = audio_rows[v][1];
-    if (eval_audio(&prj.mx, v, D_CLOCK, &ctx, audio_rows[v][2], block_n))
+    if (eval_audio(&rp->mx, v, D_CLOCK, &ctx, audio_rows[v][2], block_n))
         rclk = audio_rows[v][2];
     if (set.worst)                               /* BENCH: its own Slope (last block's) into Lin FM */
         lin = vbuf[vcur ^ 1u][v][2];
     while (pos < block_n) {                      /* cut where an input may change */
-        uint32_t next = eval_next_cut(&prj.mx, v, &ctx, pos, block_n);
-        eval_inputs(&prj.mx, v, &rlane(2u * v + 1u), &ctx, pos, &in);
+        uint32_t next = eval_next_cut(&rp->mx, v, &ctx, pos, block_n);
+        eval_inputs(&rp->mx, v, &rlane(2u * v + 1u), &ctx, pos, &in);
         in.linfm_audio = lin ? lin + pos : 0;
         in.balance_audio = bal ? bal + pos : 0;
         in.clock_audio = rclk ? rclk + pos : 0;
@@ -447,10 +462,10 @@ static void midi_in(uint32_t t0)
 static void mix_target(uint32_t v, uint32_t off, float *tl, float *tr, float *ts)
 {
     const float *f = voices[v].sm.f;
-    float lv = fm_clampf(f[VP_LEVEL] + row_cables(&prj.mx, v, D_LEVEL, &ctx, off) * (1.0f / CV_FULL), 0.0f, 1.0f);
-    float pn = fm_clampf(f[VP_PAN] + row_cables(&prj.mx, v, D_PAN, &ctx, off) * (2.0f / CV_FULL), -1.0f, 1.0f);
-    float sn = fm_clampf(f[VP_SEND] + row_cables(&prj.mx, v, D_SEND, &ctx, off) * (1.0f / CV_FULL), 0.0f, 1.0f);
-    float on = v < nvoices_now && !(prj.vmute >> v & 1u) && (!solo || solo == v + 1u) ? 1.0f : 0.0f;
+    float lv = fm_clampf(f[VP_LEVEL] + row_cables(&rp->mx, v, D_LEVEL, &ctx, off) * (1.0f / CV_FULL), 0.0f, 1.0f);
+    float pn = fm_clampf(f[VP_PAN] + row_cables(&rp->mx, v, D_PAN, &ctx, off) * (2.0f / CV_FULL), -1.0f, 1.0f);
+    float sn = fm_clampf(f[VP_SEND] + row_cables(&rp->mx, v, D_SEND, &ctx, off) * (1.0f / CV_FULL), 0.0f, 1.0f);
+    float on = v < nvoices_now && !(rp->vmute >> v & 1u) && (!solo || solo == v + 1u) ? 1.0f : 0.0f;
     float a = (pn + 1.0f) * (FM_PI * 0.25f), g = lv * on;
     *tl = g * fm_cosf(a);
     *tr = g * fm_sinf(a);
@@ -463,7 +478,7 @@ static void mix_target(uint32_t v, uint32_t off, float *tl, float *tr, float *ts
 static void scene_arm(void)                      /* the block's start: a switch to arm (or done at once, stopped) */
 {
     uint32_t q = scene_q, l, t;
-    if (q >= NSCENES)
+    if (q >= NSCENES || pjsw.on)                 /* (a project asked for: no scene switch meanwhile) */
         return;
     if (!clk.running) {                          /* stopped: at once */
         for (l = 0; l < NLANES; l++)
@@ -490,9 +505,11 @@ static void scene_arm(void)                      /* the block's start: a switch 
 
 static lane_sw_t *scene_lane_sw(uint32_t l, lane_sw_t *sw)   /* lane l's switch this block, 0 none */
 {
-    if (!swr.on || lsc[l] == swr.target)
+    if (!swr.on || pjsw.on || lsc[l] == swr.target)
         return 0;
     sw->next = &scn[swr.target].lane[l];
+    sw->gscale = prj.gscale;
+    sw->groot = prj.groot;
     sw->done = 0;
     sw->tick = 0;
     sw->restart = swr.mode != SW_STEP;
@@ -528,16 +545,55 @@ static void scene_block_end(void)               /* every lane switched: done */
         swr.on = swr.started = swr.wrapped = 0;
 }
 
+static void proj_arm(void)                       /* the block's start: a project asked for, its tick (as scene_arm) */
+{
+    uint32_t t;
+    if (!pjsw.on || pjsw.armed || !clk.running)
+        return;
+    t = clk.tick + (clk.frac > 0.0f ? 1u : 0u);
+    pjsw.at = pjsw.mode == SW_BAR ? (t + BAR_TICKS - 1u) / BAR_TICKS * BAR_TICKS : t;
+    pjsw.armed = 1;
+}
+
+static lane_sw_t *proj_lane_sw(uint32_t l, lane_sw_t *sw)   /* lane l's switch to the project asked for, 0 none */
+{
+    if (!pjsw.armed || (pjsw.lmask >> l & 1u))
+        return 0;
+    sw->next = &lbuf[pbuf.scene % NSCENES].lane[l];
+    sw->done = 0;
+    sw->tick = 0;
+    sw->restart = 1;                             /* (every lane from FIRST) */
+    sw->at = pjsw.at;
+    sw->gscale = pbuf.gscale;
+    sw->groot = pbuf.groot;
+    if (pjsw.mode == SW_1AEND) {                 /* lane 1A when it wraps; the others at that tick, once it has */
+        if (l == 0)
+            sw->at = LANE_SW_WRAP;
+        else if (!pjsw.wrapped)
+            return 0;
+    }
+    return sw;
+}
+
+static void proj_lane_done(uint32_t l, uint32_t tick)
+{
+    pjsw.lmask |= (uint8_t)(1u << l);
+    if (l == 0 && pjsw.mode == SW_1AEND) {
+        pjsw.wrapped = 1;
+        pjsw.at = tick;
+    }
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t t0 = plat_ticks24(), v, l, i, us, pct10, on2, sv;
     float gain = (float)master_q12 * (1.0f / 4096.0f), k, gl[NVOICES], gr[NVOICES], dl[NVOICES], dr[NVOICES];
-    int was = clk.running, gs = prj.gscale, groot = prj.groot;
+    int was = clk.running, gs = rp->gscale, groot = rp->groot;
     if (n > APP_BLOCK)
         n = APP_BLOCK;
     block_n = n;
     clk.source = set.clock_src;
-    clk.bpm = prj.bpm;
+    clk.bpm = rp->bpm;
     midi_in(t0);
     if (tr_req && clk.source == CLK_INT) {       /* PLAY (with the internal clock: MIDI's transport is MIDI's) */
         if (tr_req == 1u)
@@ -548,16 +604,23 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     tr_req = 0;
     clk_block_begin(&clk, n);
     scene_arm();
+    proj_arm();
     for (l = 0; l < NLANES; l++) {
-        lane_sw_t sw, *ps = scene_lane_sw(l, &sw);
+        lane_sw_t sw, *ps = pjsw.on ? proj_lane_sw(l, &sw) : scene_lane_sw(l, &sw);
         if (was && !clk.running)
             lrun[l].o.gate = 0.0f;               /* stopped: the gates down */
         ctx.lstart[l] = lrun[l].o;
         nlch[l] = lane_block_sw(&rlane(l), &lrun[l], &clk, n, gs, groot, lch[l], MAXCH, ps);
-        if (ps && sw.done)
-            scene_lane_done(l, sw.tick);
+        if (ps && sw.done) {
+            if (pjsw.on)
+                proj_lane_done(l, sw.tick);
+            else
+                scene_lane_done(l, sw.tick);
+        }
     }
     scene_block_end();
+    if (pjsw.lmask)                              /* (the project asked for: its sound from the block it began in) */
+        rp = &pbuf;
     clock_edges(n);
     for (v = 0; v < NVOICES; v++) {              /* the block's sources: the voices' from last block */
         for (i = 0; i < NOUT; i++)
@@ -577,11 +640,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     ctx.cl_off = cl_off;
     ctx.cl_lv = cl_lv;
     ctx.ncl = ncl;
-    lfo_block(&lfos, &prj.lfo, &clk, n, &ctx.lfo);   /* the four LFOs: their phases and steps this block */
+    lfo_block(&lfos, &rp->lfo, &clk, n, &ctx.lfo);   /* the four LFOs: their phases and steps this block */
 
     nvoices_now = set.bench_voices;
     for (v = 0; v < NVOICES; v++) {
-        block_panel[v] = prj.panel[v];
+        block_panel[v] = rp->panel[v];
         if (set.worst) {                         /* BENCH: an audio-rate Slope into Lin FM and Overtone */
             block_panel[v].track = TRACK_LOCK;
             block_panel[v].f[VP_FALL] = 0.5f;
@@ -591,9 +654,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             block_panel[v].f[VP_LINFM] = 0.6f;
         }
         voices[v].quality = set.quality;
-        voices[v].overdrive = prj.overdrive;
-        voices[v].drift_amt = (float)prj.drift * 0.01f;
-        voices[v].wood_amt = (float)prj.wood * 0.01f;
+        voices[v].overdrive = rp->overdrive;
+        voices[v].drift_amt = (float)rp->drift * 0.01f;
+        voices[v].wood_amt = (float)rp->wood * 0.01f;
     }
     on2 = two_cores && nvoices_now > 2u && plat_cpu2_on() && plat_cpu2_run(cpu2_job, 0);
     for (v = 0; v < (on2 ? 2u : nvoices_now); v++)
@@ -614,8 +677,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             gr[v] = pan_r[v];
             sg[v] = send_g[v];
             vp[v] = 0.0f;
-            if (matrix_row_on(&prj.mx, (int)v, D_LEVEL) || matrix_row_on(&prj.mx, (int)v, D_PAN) ||
-                matrix_row_on(&prj.mx, (int)v, D_SEND))
+            if (matrix_row_on(&rp->mx, (int)v, D_LEVEL) || matrix_row_on(&rp->mx, (int)v, D_PAN) ||
+                matrix_row_on(&rp->mx, (int)v, D_SEND))
                 cabled |= 1u << v;
         }
         for (i0 = 0; i0 < n; i0 = i1) {
@@ -654,13 +717,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         for (v = 0; v < NVOICES; v++)            /* the meters: after the level */
             vmeter[v] = fm_maxf(vmeter[v], vp[v] * fm_sqrtf(pan_l[v] * pan_l[v] + pan_r[v] * pan_r[v]));
         for (i = 0; i < FXP_N; i++)
-            fxp[i] = prj.fx[i];
+            fxp[i] = rp->fx[i];
         if (set.worst == 2u) {                   /* BENCH's +FX: long feedback, a long plate */
             fxp[FXP_DFB] = fxp[FXP_RDECAY] = 0.9f;
             fxp[FXP_RFROMD] = 0.5f;
             fxp[FXP_DLEVEL] = fxp[FXP_RLEVEL] = 1.0f;
         }
-        fx_set(&fxs, fxp, fx_delay_s(fxp[FXP_DTIME], prj.dsync, clk_bpm_now(&clk), 0));
+        fx_set(&fxs, fxp, fx_delay_s(fxp[FXP_DTIME], rp->dsync, clk_bpm_now(&clk), 0));
         fx_ran = (uint8_t)(speak >= FX_QUIET_V || !fx_idle(&fxs));
         if (fx_ran)                              /* (nothing sent and nothing left to hear: no CPU) */
             fx_render(&fxs, mix_s, mix_l, mix_r, n);
@@ -727,8 +790,6 @@ void app_panic(void)
 /* ------------------------------------------------------------------ the store --- */
 /* the voice presets, whole; a project read and checked before it replaces the working one; the slots' names */
 static presets_store_t pre[2] PLAT_POOL;
-static proj_t pbuf PLAT_POOL;
-static lanes_store_t lbuf[NSCENES] PLAT_POOL;
 static char slot_name[NPROJ][NAME_LEN];
 static uint8_t slot_used;                        /* bit s: slot s holds a project */
 static uint8_t save_hold;                        /* a backup streams: no saves meanwhile */
@@ -807,7 +868,8 @@ static void proj_take(const proj_t *p, const lanes_store_t *l, uint32_t s)   /* 
                                                                               * two blocks (s: the slot it came from,
                                                                               * PROJ_NONE): the panels glide there,
                                                                               * the lanes take their new steps from
-                                                                              * the next step */
+                                                                              * the next step (asked for while playing:
+                                                                              * they have switched, pjsw) */
 {
     uint32_t f, k;
     saved_slot = PROJ_NONE;
@@ -825,8 +887,41 @@ static void proj_take(const proj_t *p, const lanes_store_t *l, uint32_t s)   /* 
     for (k = 0; k < NLANES; k++)
         lsc[k] = p->scene;
     swr.on = swr.started = swr.wrapped = 0;
+    pjsw.on = pjsw.armed = 0;
+    pjsw.lmask = 0;
+    rp = &prj;
     plat_unlock(f);
     set_dirty = 0;
+}
+
+static int proj_ask(void)                        /* pbuf, lbuf asked for while playing (decision 40; pjsw.sel, .from
+                                                  * set): 1 armed (SWITCH at the bar or 1A END: the render switches to
+                                                  * it, ui/project.c project_poll takes it), 0 to take at once (stopped,
+                                                  * STEP) */
+{
+    uint32_t f;
+    if (!clk.running || prj.sw == SW_STEP)
+        return 0;
+    f = plat_lock();
+    pjsw.on = 1;
+    pjsw.armed = pjsw.wrapped = 0;
+    pjsw.lmask = 0;
+    pjsw.mode = prj.sw < SW_N ? prj.sw : SW_BAR;
+    swr.on = swr.started = swr.wrapped = 0;      /* (a scene asked for: dropped) */
+    scene_q = scene_play;
+    plat_unlock(f);
+    return 1;
+}
+
+static int proj_unask(void)                      /* a project asked for: taken back before pbuf is read again; 1 if
+                                                  * a lane has switched to it already (it lands first) */
+{
+    uint32_t f = plat_lock();
+    int busy = pjsw.on && pjsw.lmask;
+    if (!busy)
+        pjsw.on = pjsw.armed = 0;
+    plat_unlock(f);
+    return busy;
 }
 
 static int settings_save(void)
@@ -951,6 +1046,7 @@ void app_init(void)
 
 /* ------------------------------------------------------------------ scenes --- */
 static const char *const SW_NAME[SW_N] = {"BAR", "STEP", "1A END"};
+static const char *const SW_WHEN[SW_N] = {"AT THE BAR", "AT THE NEXT STEP", "WHEN 1A ENDS"};
 
 static void lane_mute(uint32_t l, uint32_t m)    /* lane l's mute, in every scene (decision 33) */
 {
@@ -989,18 +1085,22 @@ static void locks_put(void)                      /* and on again over it */
 }
 
 static void scene_pick(uint32_t s)               /* a scene key tapped: asked for (at once while stopped); the playing
-                                                  * one's: a switch asked for taken back */
+                                                  * one's: a switch asked for taken back (a project asked for: none
+                                                  * meanwhile, decision 40) */
 {
-    static const char *const WHEN[SW_N] = {"AT THE BAR", "AT THE NEXT STEP", "WHEN 1A ENDS"};
     char t[12] = "SCENE 1";
     t[6] = (char)('1' + s);
     if (s >= NSCENES)
         return;
+    if (pjsw.on) {
+        app_say("PROJECT", "ASKED FOR");
+        return;
+    }
     scene_q = (uint8_t)s;
     if (s == scene_play)
         app_say(t, "PLAYS");
     else
-        app_say(t, clk.running ? WHEN[prj.sw < SW_N ? prj.sw : 0] : "");
+        app_say(t, clk.running ? SW_WHEN[prj.sw < SW_N ? prj.sw : 0] : "");
     ui.redraw = 1;
 }
 
@@ -1167,6 +1267,7 @@ void app_frame(void)
 {
     uint32_t now = plat_ms();
     static uint32_t last_seq;
+    project_poll();                              /* a project asked for while playing, switched to (ui/project.c) */
     scene_frame();
     input();
     speak();

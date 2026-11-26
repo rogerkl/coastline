@@ -19,6 +19,10 @@ tap SAVE
 turn K1 9
 expect psel 9
 tap OCT+
+# (playing: asked for, it starts at the fixture's next bar line, T=2000 from the start; decision 40)
+expect pq 9
+wait 900
+expect pq -1
 expect proj -1
 expect pch0 68
 expect pch1 69

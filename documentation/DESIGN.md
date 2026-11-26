@@ -269,7 +269,8 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
   default: at the next bar line, 4 beats from PLAY, every lane from its FIRST step), **STEP** (each lane at its own next
   step, where it is: its place wrapped into the new length), **1A END** (when lane 1A starts its cycle again, every
   lane from FIRST). The playing scene's key takes a request back. A note held across a restart ends there; the new
-  step's gate comes a moment later (a fresh gate).
+  step's gate comes a moment later (a fresh gate). SWITCH also times a project loaded while playing (section 10,
+  decision 40).
 - The **Perform and Macro pages** show the four scenes as keys (the playing one lit); every page's top bar shows the
   playing scene (`S2`) where its tabs leave room.
 - **SAVE held + white key 13–16** (HOME pages): the playing scene, its lanes and locks, copied into that scene.
@@ -371,7 +372,8 @@ Definitions (milestone 6):
   K3 changes the character. Macro labels and page names stay automatic (decision 18).
 - **SAVE tapped**: the PROJECT page (the working project's name, the 8 slots, then INIT and DEMO). There SAVE again
   saves into the selected slot (another used slot: SAVE once more to overwrite), OCT+ loads it (with unsaved changes:
-  OCT+ once more), OCT− goes back. INIT and DEMO load as a project with no slot; an empty slot loads nothing.
+  OCT+ once more; playing, as SWITCH says: below), OCT− goes back. INIT and DEMO load as a project with no slot; an
+  empty slot loads nothing.
 - **Example projects** (decision 36): a slot that has never been saved holds the firmware's example for it, if it has
   one (slot 1: SLOPE SYNC; slot 2: BOILING). It lists and loads like a saved project, and saving into the slot replaces
   it for good (from another project, SAVE once more, as for any used slot). Nothing of an example is in the flash: a
@@ -387,8 +389,15 @@ Definitions (milestone 6):
   name only, the voice's cables stay; decision 32), SAVE stores the voice in it (a used one: SAVE once more); OCT−,
   EDIT or ENV closes it. A preset keeps its voice's patch rows; loaded into another voice, the sources that
   were the voice's own (its outputs, its lanes, its MIDI channel) become the new voice's, the others stay.
-- Saving works while playing: the sound pauses for the flash erase (decision 21). A project loads between two blocks;
-  the panels glide to the new values and the lanes take their new steps from the next step.
+- Saving works while playing: the sound pauses for the flash erase (decision 21). **Loading while playing**
+  (decision 40): the project is asked for and starts as the playing project's **SWITCH** says, as a scene does: at the
+  next **BAR** or when its lane **1A ENDs** its cycle, every lane from FIRST of the new project's scene and its sound
+  (panels, cables, tempo, LFOs, FX) in the same block; meanwhile the playing project plays on, and the top bar flashes
+  `LOAD 3` (`LOAD INIT`, `LOAD DEMO`). At **STEP**, and stopped, it loads at once between two blocks: the panels glide
+  to the new values and the lanes take their new steps from the next step, where they are. Another OCT+ replaces the
+  request, STOP lands it at once, and no scene can be asked for meanwhile (it starts on its own). Its unsaved changes
+  are asked about before the request; changes made while it waits go with the playing project. The slot the next start
+  loads changes when it lands.
 - **DEMO** is a project made on the instrument (or in the browser emulator), saved, backed up ("Save backup"), and
   turned into data by `tools/demo_from_backup.py BACKUP --slot N` (app/proj/demo_data.h, named DEMO). It loads only if
   it fits the current project format (or one the firmware upgrades); else the coded demo, which is also the host
@@ -460,6 +469,7 @@ Decided Nov 15, 2026. Do not reopen them.
 37. **Random a sample each**: RANDOM CLOCK's cables are read a sample each, as the audio rows are, and Random's output is a buffer like the other voice outputs (one block late as a source, decision 13), so a voice's square clocks it at audio rate: the 0-Coast's clocked noise, its colour following the square's pitch. Before, Random reached the cables once a block (at most 172 new values a second) and its clock was read every 32 samples. The clock's normal is cut at as before. About 256 compares a voice a block, and 12 KB of buffers.
 38. **Lock's interval from the keys**: on the SLOPE page with MODE at LOCK, SCL held turns every key (white and black) into the interval, the note's distance from C4 (C5 = +12, C3 = −12: the keys, F3–G5, give −7…+19 at their octave 0, and OCT−/+ the rest of −24…+24, −24 at C2 two octaves down, +24 at C6 one up; a note beyond does nothing; C4 rather than C3, which left −24 out of the keys' reach), latched, as a turn of FALL (macro learn and scene locks take it). Meanwhile black keys 1–8 pick no lane there (SEQ or ARP held still do), and SCL's release doesn't toggle keyboard mode. The interval's key is lit while SCL is held, and the page shows `SCL + KEYS`. Lock's interval no longer glides with the panel's smoothing (it ran through every semitone between, a chirp); Cal and Off still glide.
 39. **SLOPE and CONTOUR on ENV only**: EDIT has OSC, TIMBRE, OUT and UTIL, ENV the voice's envelopes, SLOPE and CONTOUR; each button keeps its own page (EDIT's in the settings' page, ENV's in env_page), so going from one to the other and back shows the page left, where before ENV moved EDIT's page. ENV no longer goes straight to SLOPE: it shows the one it showed last, as EDIT does, and again (or SELECT) toggles them; EDIT again or SELECT turns EDIT's four. Both are voice pages alike: PRESETS, SAVE held + ALGORITHM, OCT+ held + a knob (OCT− back on the empty slot returns to the button it came from), EDIT or ENV closing the VOICE PRESETS sheet. Settings saved with SLOPE or CONTOUR as EDIT's page start on ENV at that page, EDIT on OSC.
+40. **A project loaded while playing starts as the playing project's SWITCH says**, as a scene does: at the next BAR or when its lane 1A ENDs its cycle, every lane from FIRST of the new project's scene, its whole sound in the same block (the render plays the project read for it until the pages take it over, a frame later); at STEP at once, the lanes where they are, as before. Before, every load was at once with the lanes where they were, so lanes of another length or division arrived out of step with each other (HEAD's 1A and 2A a step apart after BOILING, in step after STOP and PLAY). The playing project's SWITCH, not the new one's: it is the one being played. Meanwhile the old project plays on (the top bar flashes `LOAD 3`), another OCT+ replaces the request, STOP lands it at once, no scene can be asked for, and the slot the next start loads changes when it lands. A switch takes the new project's global scale for the steps after it (lane_sw_t).
 
 ## 13. Firmwares worth studying for flow
 

@@ -39,7 +39,11 @@ expect proj 1
 expect dirty 0
 expect group 0
 expect wrote 31
-# a change, then slot 1 (empty), INIT (unsaved: OCT+ twice), slot 2 again
+# a change, then slot 1 (empty), INIT (unsaved: OCT+ twice), slot 2 again (stopped: each load at once; playing, it
+# starts as SWITCH says: projload.txt)
+tap PLAY
+wait 30
+expect playing 0
 turn K1 5
 expect v0p0 5000
 expect dirty 1
@@ -128,6 +132,8 @@ expect group 0
 expect dirty 1
 expect proj 1
 # saving while playing: the lanes carry on (only scene 1's lanes written: the lane copy)
+tap PLAY
+wait 30
 expect playing 1
 press SAVE
 wait 700

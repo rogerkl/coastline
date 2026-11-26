@@ -286,8 +286,10 @@ uint32_t lane_block_sw(const lane_t *l, lane_run_t *r, const clk_t *c, uint32_t 
             r->o.wrap = 0;
         } else {                                /* the next step */
             int held = 0;
-            if (sw_now(l, r, sw, nt)) {         /* the scene's lane from here */
+            if (sw_now(l, r, sw, nt)) {         /* the scene's lane from here (or the project's asked for) */
                 l = sw->next;
+                gscale = sw->gscale;
+                groot = sw->groot;
                 st = (uint32_t)lane_step_ticks(l->div);
                 of = (float)lane_offset_ticks(l);
                 if (sw->restart) {

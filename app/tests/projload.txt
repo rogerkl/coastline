@@ -1,0 +1,157 @@
+# COASTLINE, a project loaded while playing (DESIGN.md decision 40): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/projload.txt app/build/host
+# OCT+ on PROJECT while playing asks for the project, which starts as the playing project's SWITCH says (GLO CLOCK K3;
+# sw 0 BAR: at the next bar line, 2 1A END: when its lane 1A starts its cycle again; at either, every lane from its
+# first step and the new sound with it), or at once (sw 1 STEP: each lane where it is; stopped). Meanwhile the playing
+# project plays on, the top bar flashes LOAD N (pq: the PROJECT entry asked for, 0..7 a slot, 8 INIT, 9 DEMO; -1
+# none), another OCT+ replaces the request, STOP lands it at once, and no scene can be asked for. The examples ("demo
+# shipped"): slot 1 SLOPE SYNC (120 BPM: a bar 2 s; 1A one step, 1B four, in 16ths), slot 2 BOILING (95 BPM: a 16th
+# 158 ms, a bar 2.53 s; 1A four 16ths, 1B, 2A and 3A eight 32nds). T: ms from PLAY's press (tap: 80 ms, turn: 80 a
+# detent).
+wait 300
+demo shipped
+tap PLAY
+wait 30
+expect playing 0
+# stopped: at once
+tap SAVE
+expect group 6
+turn K1 -9
+expect psel 0
+tap OCT+
+expect proj 0
+expect pq -1
+expect bpm 1200
+expect sw 0
+expect l0len 1
+# BAR: SLOPE SYNC playing, BOILING asked for at T=500: SLOPE SYNC plays on to the bar line (T=2000), then BOILING,
+# every lane from its first step, at 95 BPM
+press PLAY
+wait 12
+release PLAY
+wait 404
+turn K1 1
+expect psel 1
+tap OCT+
+expect pq 1
+expect proj 0
+expect bpm 1200
+expect l0len 1
+expect scene 1
+wait 1260
+shot projload-asked.png
+expect pq 1
+expect proj 0
+expect bpm 1200
+wait 190
+expect pq -1
+expect proj 1
+expect bpm 950
+expect l0len 4
+expect l0now 0
+expect l1now 0
+expect l2now 0
+expect l4now 0
+expect l5now 0
+expect dirty 0
+# in step from the bar line: T=2360, 1A at its third 16th, the 32nds at their fifth
+wait 330
+expect l0now 2
+expect l1now 4
+expect l2now 4
+expect l4now 4
+# 1A END: BOILING's SWITCH turned to 1A END (stopped; a change: OCT+ twice), SLOPE SYNC asked for at T=2680, just after
+# a bar line (T=2526): it starts when BOILING's 1A (four 16ths, 632 ms) wraps at T=3158, not at the bar (T=5053)
+tap PLAY
+wait 30
+expect playing 0
+tap GLO
+turn SELECT -5
+turn SELECT 1
+expect page 1
+turn K3 2
+expect sw 2
+expect dirty 1
+tap SAVE
+expect group 6
+turn K1 -1
+expect psel 0
+press PLAY
+wait 12
+release PLAY
+wait 2588
+tap OCT+
+expect pq -1
+tap OCT+
+expect pq 0
+expect proj 1
+wait 340
+expect pq 0
+expect proj 1
+expect bpm 950
+wait 100
+expect pq -1
+expect proj 0
+expect bpm 1200
+expect sw 0
+expect l1now 0
+# STEP: SLOPE SYNC's SWITCH turned to STEP (a change: OCT+ twice), BOILING at once
+tap GLO
+expect page 1
+turn K3 1
+expect sw 1
+tap SAVE
+expect group 6
+turn K1 1
+expect psel 1
+tap OCT+
+expect pq -1
+expect proj 0
+tap OCT+
+expect pq -1
+expect proj 1
+expect bpm 950
+expect sw 0
+# STOP while one waits: it lands at once
+turn K1 -1
+expect psel 0
+tap OCT+
+expect pq 0
+expect proj 1
+tap PLAY
+wait 20
+expect playing 0
+expect pq -1
+expect proj 0
+# another asked for replaces it (BOILING, then the DEMO), and a scene key meanwhile asks for nothing: SLOPE SYNC
+# playing, the DEMO at the bar line (T=2000) on its own scene
+press PLAY
+wait 12
+release PLAY
+wait 284
+turn K1 1
+expect psel 1
+tap OCT+
+expect pq 1
+turn K1 8
+expect psel 9
+tap OCT+
+expect pq 9
+expect proj 0
+tap HOME
+expect group 5
+key w13 down
+key w13 up
+wait 20
+expect sq 1
+expect scene 1
+expect pq 9
+wait 600
+expect pq 9
+expect proj 0
+wait 150
+expect pq -1
+expect proj -1
+expect scene 1
+expect sq 1
+expect playing 1

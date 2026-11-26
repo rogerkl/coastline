@@ -75,7 +75,7 @@ static int lock_key_up(uint32_t k)
             lock.on = 1;
             lock.scene = (uint8_t)s;
             learn.on = 0;                        /* (one learn at a time) */
-            if (s != scene_play)
+            if (s != scene_play && !pjsw.on)   /* (a project asked for: no scene meanwhile) */
                 scene_q = (uint8_t)s;
             app_say(t, s == scene_play || !clk.running ? "TURN KNOBS" : "WHEN IT PLAYS");
         }

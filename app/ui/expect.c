@@ -24,7 +24,8 @@
  *   sq (the scene asked for), sw (SWITCH: 0 BAR, 1 STEP, 2 1A END), lscN (the scene lane N plays), sKlN... (scene K's
  *   lane N, as lN...), lock (the scene in LOCK learn, 1..4; 0 none), lkheld (the SCENE sheet's scene, 0 none), lkSn
  *   (scene S's locks), lkSiIf (its lock I's field f: k kind (macro.h MT_*), v voice, i its index, s slot, x its value x
- *   1000, o its own value x 1000: the scene playing's) */
+ *   1000, o its own value x 1000: the scene playing's), pq (the PROJECT entry asked for while playing, decision 40:
+ *   0..7 a slot, 8 INIT, 9 DEMO; -1 none) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -228,14 +229,14 @@ int app_expect(const char *what, int *got)
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "vpatch", "udirty",
                                         "dsync", "fxran", "solo", "lfmode", "lfsel", "wrote", "scene", "sq",
-                                        "sw", "lock", "lkheld"};
+                                        "sw", "lock", "lkheld", "pq"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood, set.cores,
                          clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot, set.clock_src,
                          set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
                          learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
                          set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, vp.patch, unit_dirty, prj.dsync,
                          fx_ran, solo, prj.lfo.mode, lfo_sel, saved_mask, scene_play + 1, scene_q + 1, prj.sw,
-                         lock.on ? lock.scene + 1 : 0, lks.scene + 1};
+                         lock.on ? lock.scene + 1 : 0, lks.scene + 1, pjsw.on ? pjsw.sel : -1};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

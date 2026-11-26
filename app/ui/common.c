@@ -183,6 +183,16 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
         cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, C_HI);
         cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
     }
+    if (pjsw.on && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* a project asked for
+                                                                                 * (decision 40): flashing */
+        char t[12] = "LOAD 1";
+        if (pjsw.sel < NPROJ)
+            t[5] = (char)('1' + pjsw.sel);
+        else
+            memcpy(t + 5, pjsw.sel == NPROJ ? "INIT" : "DEMO", 5);
+        cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, C_HI);
+        cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
+    }
     if (solo && plat_ms() >= ui.msg_until) {    /* a voice soloed (ui/keys.c), on every page */
         char t[8] = "SOLO V1";
         t[6] = (char)('0' + solo);

@@ -425,7 +425,8 @@ top bar flashes `S1>3`) and starts as **SWITCH** says (GLO, CLOCK page, K3; save
 | STEP | At each lane's own next step, where the lane is (wrapped into its new length) |
 | 1A END | When lane 1A starts its cycle again; every lane from its first step |
 
-The playing scene's key takes a request back. The SEQ, LANES and LANE pages edit the playing scene, and every page's top
+The playing scene's key takes a request back. SWITCH also says when a project loaded while playing starts (PROJECT,
+below). The SEQ, LANES and LANE pages edit the playing scene, and every page's top
 bar shows it (`S2`) where its tabs leave room. A new project's scenes 2–4 are empty (16 empty steps a lane), and so are
 those of a project saved before there were scenes.
 
@@ -470,7 +471,7 @@ BENCH settings to the unit (section 10).
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
-| CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene starts, BAR, STEP or 1A END (section 8) | – |
+| CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene, or a project loaded while playing, starts: BAR, STEP or 1A END (section 8) | – |
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
 | BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate) | CORES (1 or 2, from the next start: save first) |
 
@@ -553,8 +554,15 @@ unit setting) has changed since it was saved.
 | SAVE held + white key 13–16, on HOME | Copies the playing scene (lanes and locks) into that scene (section 8) |
 
 A save stops the sound for a moment (the flash is erased) and works while playing: the lanes carry on. It writes only
-what changed since the slot was loaded or saved (the project's settings, a scene's lanes), so the pause is short. A project loads
-between two blocks: the knobs glide to the new values and the lanes take their new steps from their next step.
+what changed since the slot was loaded or saved (the project's settings, a scene's lanes), so the pause is short.
+
+**Loading while playing** follows the playing project's SWITCH, as a scene does. At **BAR** the new project starts at
+the next bar line, and at **1A END** when the playing project's lane 1A starts its cycle again: every lane from its
+first step, in step with each other, and the new sound with them. Until then the playing project plays on, and the top
+bar flashes `LOAD 3` (`LOAD INIT`, `LOAD DEMO`). At **STEP** it loads at once: the knobs glide to the new values and the
+lanes go on from their next step, where they are. Stopped, it loads at once. While a project waits, OCT+ on another
+entry asks for that one instead, STOP loads it at once, and the scene keys ask for nothing (it starts on its own
+scene). Changes made while it waits are lost with the playing project.
 
 ### PROJECT
 
@@ -570,7 +578,7 @@ The working project's name, the 8 slots (the current one marked `<`; an example 
 | K2 | The name's cursor |
 | K3 | The character under it: space, A–Z, 0–9, `- + / & . # ' ! ?` |
 | SAVE | Saves into the slot and goes back. Another slot that is used asks first: SAVE once more to overwrite |
-| OCT+ | Loads the entry. With unsaved changes it asks first: OCT+ once more. INIT and DEMO load with no slot current |
+| OCT+ | Loads the entry. With unsaved changes it asks first: OCT+ once more. INIT and DEMO load with no slot current. Playing, it starts as SWITCH says (above) |
 | OCT− | Back to the page before |
 
 ### Voice presets

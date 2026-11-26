@@ -257,7 +257,28 @@ static int save_white(int w)                     /* a white key 13..16 while SAV
 }
 
 /* ---------------------------------------------------------------- PROJECT --- */
-static void project_load(void)
+static void project_land(void)                   /* the project read into pbuf, lbuf (pjsw.sel, .from) takes over */
+{
+    char n[NAME_LEN + 1];
+    uint32_t sel = pjsw.sel;
+    proj_take(&pbuf, lbuf, pjsw.from == FROM_FLASH ? sel : PROJ_NONE);   /* (an example: the slot's, nothing saved
+                                                                         * yet, so its first save writes all five) */
+    set.proj = (uint8_t)(sel < NPROJ ? sel : PROJ_NONE);
+    settings_save();                             /* (the next start loads it) */
+    name_text(prj.name, n);
+    app_say("LOADED", n);
+    ui.redraw = 1;
+}
+
+static void project_poll(void)                   /* each frame: a project asked for while playing, every lane switched
+                                                  * to it (or the clock stopped): it takes over (decision 40) */
+{
+    if (pjsw.on && (pjsw.lmask == PJSW_ALL || !clk.running))
+        project_land();
+}
+
+static void project_load(void)                   /* OCT+: the selected entry, at once, or asked for while playing as
+                                                  * SWITCH says (decision 40) */
 {
     char n[NAME_LEN + 1];
     int from = 0;
@@ -273,6 +294,9 @@ static void project_load(void)
         return;
     }
     pj.ask = ASK_NONE;
+    if (proj_unask())                            /* (another asked for: this one instead; one switching to already, a
+                                                  * lane with OFFSET behind: it lands first) */
+        project_land();
     if (pj.sel < NPROJ) {
         if (!(from = proj_read(pj.sel, &pbuf, lbuf))) {
             app_say("SLOT", "DAMAGED");
@@ -283,12 +307,15 @@ static void project_load(void)
     } else {
         demo_project(&pbuf, lbuf);
     }
-    proj_take(&pbuf, lbuf, from == FROM_FLASH ? pj.sel : PROJ_NONE);   /* (an example: the slot's, nothing saved yet,
-                                                                         * so its first save writes all five) */
-    set.proj = (uint8_t)(pj.sel < NPROJ ? pj.sel : PROJ_NONE);
-    settings_save();                             /* (the next start loads it) */
-    name_text(prj.name, n);
-    app_say("LOADED", n);
+    pjsw.sel = (uint8_t)pj.sel;
+    pjsw.from = (uint8_t)from;
+    if (!proj_ask()) {
+        project_land();
+        return;
+    }
+    name_text(pbuf.name, n);
+    app_say(n, SW_WHEN[pjsw.mode]);
+    ui.redraw = 1;
 }
 
 static int project_oct(uint32_t k)               /* OCT+ / OCT- on PROJECT or the presets sheet: 1 taken */

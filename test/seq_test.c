@@ -87,6 +87,7 @@ static uint32_t run_sw(const lane_t *a, const lane_t *b, lane_sw_t sw, long n, l
     float g = 0.0f, cv = 0.0f, md = 0.0f;
     long pos;
     uint32_t at_tick = 0xFFFFFFFFu;
+    int gs = SC_CHROMATIC, gr = 0;              /* (the global scale: the switch's from there on) */
     clk_init(&c, 120.0f);
     lane_run_init(&r, 7u);
     r.empty_c3 = sw_b;
@@ -96,10 +97,12 @@ static uint32_t run_sw(const lane_t *a, const lane_t *b, lane_sw_t sw, long n, l
     for (pos = 0; pos < n; pos += BLK) {
         uint32_t k, cnt, i, at = 0;
         clk_block_begin(&c, BLK);
-        cnt = lane_block_sw(l, &r, &c, BLK, SC_CHROMATIC, 0, ch, 32, at_tick == 0xFFFFFFFFu && pos >= arm ? &sw : 0);
+        cnt = lane_block_sw(l, &r, &c, BLK, gs, gr, ch, 32, at_tick == 0xFFFFFFFFu && pos >= arm ? &sw : 0);
         if (at_tick == 0xFFFFFFFFu && sw.done) {
             at_tick = sw.tick;
             l = b;
+            gs = sw.gscale;
+            gr = sw.groot;
         }
         for (i = 0; i < BLK && pos + (long)i < n; i++) {
             for (k = at; k < cnt && ch[k].off == i; k++) {
@@ -416,6 +419,20 @@ int main(void)
         CHECK(t == 120 && gate_tl[s0 + 2] < 1.0f && r0 > s0 && r0 - s0 < 200 && step_of(r0 + 10) == 20,
               "a restart off the grid, a note held across it: the gate down at tick 120, up again %ld samples later "
               "with the new lane's note", r0 - s0);
+
+        /* a project asked for while playing (decision 39): its global scale from the switch on, the old one's before
+         * it (C major: the new lane's G#4 to G or A; the old lane's C#3 chromatic, kept) */
+        lane_notes(&a, 5);
+        memset(&sw, 0, sizeof sw);
+        sw.restart = 1;
+        sw.at = 384;
+        sw.gscale = SC_MAJOR;
+        t = run_sw(&a, &b, sw, 44118L * 4L, 0);
+        r0 = rise_after(tick_at(384) - 2);
+        CHECK(t == 384 && (step_of(r0 + 10) == 19 || step_of(r0 + 10) == 21) && step_of(tick_at(408) + 10) == 21 &&
+                  step_of(tick_at(24) + 10) == 1,
+              "the switch's scale from the switch on: G#4 quantised to %d, A4 %d; before it, C#3 chromatic %d",
+              step_of(r0 + 10), step_of(tick_at(408) + 10), step_of(tick_at(24) + 10));
     }
 
     /* an empty B lane is at C3 (empty_c3, decision 10: FOLLOW A's unison), whatever it played before: a lane ending on
