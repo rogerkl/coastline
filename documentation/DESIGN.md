@@ -62,6 +62,7 @@ Each of the four voices has the full 0-Coast panel. All values are per voice and
 | Voltage Math | Ch 2 attenuverter / offset | Ch 1, Ch 2 | Sum |
 | Random | Probability/scale (optional) | Clock | Random |
 | Output (new) | Level, Pan, Glide (A lane) | – | – |
+| EQ (new) | Four bands: LOW shelf, LO MID and HI MID bells, HIGH shelf; a gain each, SCL + knob its frequency | – | – |
 
 **Normals per voice (the default patch, editable in the matrix):**
 
@@ -74,7 +75,22 @@ Each of the four voices has the full 0-Coast panel. All values are per voice and
 - Global clock → Random clock
 
 **Fixed wires (not in the matrix):** Triangle and Square → Overtone (+ Slope towards Overtone max) → Multiply →
-Balance (OVRTN side) → Dynamics → Output.
+Balance (OVRTN side) → Dynamics → Output (the Dynamic output, the matrix's DYN source) → **EQ** → Level, Pan, FX send
+→ the mix (decision 41).
+
+**The EQ** (decision 41): four bands in series, after the voice's output and before its LEVEL, PAN and SEND, so the
+send effect hears it and the voice meters read after it; the DYN source stays before it, so patches sound as without
+it. Not in the matrix.
+
+| Band | Kind | Frequency | First at |
+| --- | --- | --- | --- |
+| LOW | low shelf | 20 Hz – 1 kHz | 100 Hz |
+| LO MID | bell, Q 0.9 (about 1.5 octaves) | 50 Hz – 5.1 kHz | 400 Hz |
+| HI MID | bell, Q 0.9 | 200 Hz – 16 kHz | 2 kHz |
+| HIGH | high shelf | 1 kHz – 19.3 kHz | 8.1 kHz |
+
+Gains −15…+15 dB (0.5 dB a detent; 7–12 o'clock cuts, 12–5 boosts), 0 dB at first; frequencies on a
+twelfth-of-an-octave grid from 20 Hz (a step a detent). A flat band is out of the path, and a flat EQ costs nothing.
 
 **Optional character controls (GLO page, global):** analog drift, Lin FM overdrive on/off, LPG "woodiness" (a vactrol-like decay tail on Dynamics: an addition, the hardware's is transistor-based; off by default). **Quality** (alias control, matrix rate) is a GLO setting too (section 12, decision 6).
 
@@ -291,12 +307,12 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
 | Control | Role |
 | --- | --- |
 | HOME | Perform page; SELECT to Macro pages. Hold HOME + white 1–4 = macro slot learn; white 13–16 = scenes, HOME + white 13–16 = scene locks |
-| EDIT | Voice pages (SELECT or EDIT again: the next): OSC · TIMBRE (Overtone/Multiply) · OUT (Balance/Dynamics/Level/Pan) · UTIL (Math/Random/Glide); back on the page it showed last (decision 39) |
+| EDIT | Voice pages (SELECT or EDIT again: the next): OSC · TIMBRE (Overtone/Multiply) · OUT (Balance/Dynamics/Level/Pan) · EQ (the four bands; decision 41) · UTIL (Math/Random/Glide); back on the page it showed last (decision 39) |
 | ENV | The voice's envelopes, SLOPE · CONTOUR, on ENV only (decision 39): back on the page it showed last; again (or SELECT) toggles them |
 | LFO | PATCH (per voice); press twice = CABLES |
 | SEQ | Step edit for the selected lane; press twice = LANES overview |
 | ARP | LANE settings (length, division, direction, role, scale) |
-| SCL | Keys play the selected lane (keyboard mode), scale select; held on SLOPE in LOCK, the keys set the interval (decision 38) |
+| SCL | Keys play the selected lane (keyboard mode), scale select; held on SLOPE in LOCK, the keys set the interval (decision 38); held on EQ, K1–K4 set the bands' frequencies (decision 41) |
 | GLO | Tempo, MIDI channels/clock, character settings, quality, display, CPU debug line; the four LFOs (LFO, LFO SET; decision 29) |
 | FX | Mixer: level, pan and send for the four voices; the send effect (section 12, decision 4) |
 | SAVE | Save project; hold = quick save; held + black key = lane copy, + white 13–16 on HOME = scene copy |
@@ -321,7 +337,7 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
   LFO 1's SYNC counts.
 - Their settings are the project's; their knobs can be learned into macros. No LFO inputs on PATCH yet.
 
-**The voice pages' knobs** (section 12, decisions 9 and 39; EDIT: OSC, TIMBRE, OUT, UTIL; ENV: SLOPE, CONTOUR):
+**The voice pages' knobs** (section 12, decisions 9, 39 and 41; EDIT: OSC, TIMBRE, OUT, EQ, UTIL; ENV: SLOPE, CONTOUR):
 
 | Page | K1 | K2 | K3 | K4 | Graph |
 | --- | --- | --- | --- | --- | --- |
@@ -330,6 +346,8 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
 | SLOPE | Rise (Lock: skew) | Fall (Cal: cents off; Lock: interval) | Response | Mode | the Slope's shape, its live level |
 | CONTOUR | Onset | Sustain | Decay | Response | the Contour's shape, its live level |
 | OUT | Balance | Dynamics | Level | Pan | the output, live |
+| EQ | LOW gain | LO MID gain | HI MID gain | HIGH gain | the response, a numbered mark at each band |
+| EQ, SCL held | LOW Hz | LO MID Hz | HI MID Hz | HIGH Hz | (the knob row shows the frequencies; SCL + K1/K2 set no scale or root there) |
 | UTIL | Math CH 2 | Glide | – | – | Math's and Random's outputs |
 
 SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Cal and Lock always cycle).
@@ -405,9 +423,11 @@ Definitions (milestone 6):
   when it was saved (that scene's locked knobs at their own values); its SWITCH is as saved.
 - **Formats:** a project from before the matrix's mix rows (PJ03; presets VP02) is upgraded as it loads, the new rows
   empty (decision 31); one from before the scenes (PJ04, PJ03) loads with scene 1 playing, its lanes as they were,
-  scenes 2–4 empty, SWITCH at the bar and no locks (decision 33): slots, presets, the DEMO and older backups. A slot is
-  written in the new format when saved.
-- **The store** (decision 33): a slot is five objects, the project (PJ05) and its four scenes' lanes (scene 1's where
+  scenes 2–4 empty, SWITCH at the bar and no locks (decision 33); one from before the EQ (PJ05 and older; presets VP03
+  and older) loads with the EQ flat at its default frequencies (decision 41): slots, presets, the DEMO and older
+  backups. A slot is written in the new format when saved. A voice preset keeps its EQ on the knobs' grids (half a dB,
+  a semitone: a macro's value between is rounded when the preset is saved), so 16 still fit a store object.
+- **The store** (decision 33): a slot is five objects, the project (PJ06) and its four scenes' lanes (scene 1's where
   a slot's lanes were). The slots' 40 objects share a pool of 65 flash sectors (fm1-base's `APP_STORE_POOL`), whose
   first 32 held the slots before, so saved projects are read where they are. A save writes only the objects that
   changed since the slot was loaded or saved (another slot: all five), so a save while playing pauses the sound no
@@ -470,6 +490,7 @@ Decided Nov 15, 2026. Do not reopen them.
 38. **Lock's interval from the keys**: on the SLOPE page with MODE at LOCK, SCL held turns every key (white and black) into the interval, the note's distance from C4 (C5 = +12, C3 = −12: the keys, F3–G5, give −7…+19 at their octave 0, and OCT−/+ the rest of −24…+24, −24 at C2 two octaves down, +24 at C6 one up; a note beyond does nothing; C4 rather than C3, which left −24 out of the keys' reach), latched, as a turn of FALL (macro learn and scene locks take it). Meanwhile black keys 1–8 pick no lane there (SEQ or ARP held still do), and SCL's release doesn't toggle keyboard mode. The interval's key is lit while SCL is held, and the page shows `SCL + KEYS`. Lock's interval no longer glides with the panel's smoothing (it ran through every semitone between, a chirp); Cal and Off still glide.
 39. **SLOPE and CONTOUR on ENV only**: EDIT has OSC, TIMBRE, OUT and UTIL, ENV the voice's envelopes, SLOPE and CONTOUR; each button keeps its own page (EDIT's in the settings' page, ENV's in env_page), so going from one to the other and back shows the page left, where before ENV moved EDIT's page. ENV no longer goes straight to SLOPE: it shows the one it showed last, as EDIT does, and again (or SELECT) toggles them; EDIT again or SELECT turns EDIT's four. Both are voice pages alike: PRESETS, SAVE held + ALGORITHM, OCT+ held + a knob (OCT− back on the empty slot returns to the button it came from), EDIT or ENV closing the VOICE PRESETS sheet. Settings saved with SLOPE or CONTOUR as EDIT's page start on ENV at that page, EDIT on OSC.
 40. **A project loaded while playing starts as the playing project's SWITCH says**, as a scene does: at the next BAR or when its lane 1A ENDs its cycle, every lane from FIRST of the new project's scene, its whole sound in the same block (the render plays the project read for it until the pages take it over, a frame later); at STEP at once, the lanes where they are, as before. Before, every load was at once with the lanes where they were, so lanes of another length or division arrived out of step with each other (HEAD's 1A and 2A a step apart after BOILING, in step after STOP and PLAY). The playing project's SWITCH, not the new one's: it is the one being played. Meanwhile the old project plays on (the top bar flashes `LOAD 3`), another OCT+ replaces the request, STOP lands it at once, no scene can be asked for, and the slot the next start loads changes when it lands. A switch takes the new project's global scale for the steps after it (lane_sw_t).
+41. **An EQ on each voice**, on a new EDIT page between OUT and UTIL: a LOW shelf (20 Hz–1 kHz), two bells, LO MID (50 Hz–5.1 kHz) and HI MID (200 Hz–16 kHz) at a fixed, broad Q of 0.9, and a HIGH shelf (1–19.3 kHz); K1–K4 the gains, −15…+15 dB (0.5 dB a detent, centred: 7–12 o'clock cuts, 12–5 boosts), **SCL held + K1–K4 the frequencies** (a twelfth of an octave a detent; the knob row shows them, and SCL + K1/K2 set no scale or root there). After the voice's output, before LEVEL, PAN and SEND; the matrix's DYN source stays before it, and it has no row of its own (not in the matrix). Its values are panel parameters (VP_EQ_G1…G4, VP_EQ_F1…F4, after the others, whose numbers stay): they glide, macros learn them, scenes lock them, presets and voice copies carry them. The DSP: four biquads (the Audio EQ Cookbook's formulas), gliding on their own every 32 samples; a flat band is out of the path. Projects become PJ06 (3,552 bytes); presets VP04, their panel packed (the EQ in 8 bytes, on the knobs' grids) so 16 still fit a 3,840-byte store object; the older ones load flat. BENCH's worst case runs every band.
 
 ## 13. Firmwares worth studying for flow
 

@@ -12,7 +12,7 @@ lists them): its arrays EXN_PROJ, EXN_LANES, EXN_SCENE2..4, its name the project
 
 The backup (fm1-base tools/fm1_backup.py's format, magic CSTL, version 1 or 2) is checked whole; the slot's objects (the
 project and scene 1's lanes: app.h OBJ_PROJ0 + 2 x (slot - 1), and the next; scenes 2..4: OBJ_SCN0 + 3 x (slot - 1) +
-0..2, in a version-2 backup) must carry this firmware's magics (proj/project.h PROJ_MAGIC, or PJ04 or PJ03, which the
+0..2, in a version-2 backup) must carry this firmware's magics (proj/project.h PROJ_MAGIC, or PJ05, PJ04 or PJ03, which the
 firmware upgrades as it loads; LANES_MAGIC); the project is renamed (--name), and they are written as C data (a scene
 absent, or with no step that plays, left out: the firmware's empty scene). The firmware loads it only if it is its
 format (or one proj_upgrade takes) and still makes sense (proj_ok, lanes_ok); else the coded demo (app.c
@@ -27,12 +27,13 @@ from pathlib import Path
 MAGIC = b"CSTL"                                 # app.h APP_BACKUP_MAGIC
 OBJ_PROJ0 = 5                                   # app.h: OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_PRESETS0, OBJ_PRESETS1, ..
 OBJ_SCN0 = OBJ_PROJ0 + 16                       # app.h: scenes 2..4, three a slot
-PROJ_MAGICS = {0x504A3035: "PJ05", 0x504A3034: "PJ04", 0x504A3033: "PJ03"}   # proj/project.h PROJ_MAGIC, and the
+PROJ_MAGICS = {0x504A3036: "PJ06", 0x504A3035: "PJ05", 0x504A3034: "PJ04", 0x504A3033: "PJ03"}   # PROJ_MAGIC, and the
                                                                               # formats proj_upgrade takes
 LANES_MAGIC = 0x4C4E3031                        # "LN01"
 LANE_SIZE, STEPS, STEP_SIZE = 400, 64, 6        # seq/lane.h: lane_t (its 64 steps first), step_t (flags at byte 1)
 NAME_AT, NAME_LEN, VNAME_AT = 4, 12, 16         # proj_t: magic, name[12], vname[4][12]
-VMUTE_AT = 425                                  # proj_t.vmute (after the four panels, the tempo, the scale, character)
+VMUTE_AT = {"PJ06": 553, "PJ05": 425, "PJ04": 425, "PJ03": 425}   # proj_t.vmute (after the four panels, the tempo,
+                                                # the scale, character: PJ06's panels 32 bytes longer, decision 41)
 NAMES = set(" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+/&.#'!?")
 
 
@@ -105,7 +106,7 @@ def main():
         raise SystemExit("the name may have only ' A-Z 0-9 -+/&.#'!?'")
     proj[NAME_AT:NAME_AT + NAME_LEN] = name.encode("ascii")
     if a.unmute:
-        proj[VMUTE_AT] = 0
+        proj[VMUTE_AT[PROJ_MAGICS[struct.unpack_from("<I", proj)[0]]]] = 0
     voices = [proj[VNAME_AT + 12 * v:VNAME_AT + 12 * v + 12].decode("ascii").rstrip() or "-" for v in range(4)]
     what = (f"Slot {a.example}'s example project (DESIGN.md decision 36)" if a.example else
             "The DEMO project (DESIGN.md section 10)")

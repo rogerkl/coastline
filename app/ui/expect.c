@@ -25,7 +25,7 @@
  *   lane N, as lN...), lock (the scene in LOCK learn, 1..4; 0 none), lkheld (the SCENE sheet's scene, 0 none), lkSn
  *   (scene S's locks), lkSiIf (its lock I's field f: k kind (macro.h MT_*), v voice, i its index, s slot, x its value x
  *   1000, o its own value x 1000: the scene playing's), pq (the PROJECT entry asked for while playing, decision 40:
- *   0..7 a slot, 8 INIT, 9 DEMO; -1 none) */
+ *   0..7 a slot, 8 INIT, 9 DEMO; -1 none), eqN (voice N's EQ: its bands running, bit b band b; decision 41) */
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -217,6 +217,11 @@ int app_expect(const char *what, int *got)
     }
     if (!strncmp(what, "note", 4) && what[4] >= '0' && what[4] <= '3') {
         *got = now_note[what[4] - '0'];
+        return 1;
+    }
+    if (!strncmp(what, "eq", 2) && what[2] >= '0' && what[2] <= '3' && !what[3]) {   /* eqN: voice N's EQ bands
+                                                                                 * running (bits) */
+        *got = veq[what[2] - '0'].on;
         return 1;
     }
     if (!strncmp(what, "ch", 2) && what[2] >= '0' && what[2] <= '3') {

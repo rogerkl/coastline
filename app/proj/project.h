@@ -18,11 +18,13 @@
 #define NPRESETS 32u                            /* voice presets, */
 #define PRESETS_PER_OBJ 16u                     /* in two store objects */
 #define NAME_LEN 12u                            /* a name: padded with spaces, no NUL */
-#define PROJ_MAGIC 0x504A3035u                  /* "PJ05" (decisions 33-34: the scenes) */
+#define PROJ_MAGIC 0x504A3036u                  /* "PJ06" (decision 41: the voices' EQ in their panels) */
 #define LANES_MAGIC 0x4C4E3031u                 /* "LN01" (a scene's) */
-#define PRESETS_MAGIC 0x56503033u               /* "VP03" */
-#define PROJ_MAGIC_PJ04 0x504A3034u             /* the formats before: upgraded as they load (proj_upgrade) */
+#define PRESETS_MAGIC 0x56503034u               /* "VP04" (decision 41: the EQ, a preset's panel packed) */
+#define PROJ_MAGIC_PJ05 0x504A3035u             /* the formats before: upgraded as they load (proj_upgrade) */
+#define PROJ_MAGIC_PJ04 0x504A3034u
 #define PROJ_MAGIC_PJ03 0x504A3033u
+#define PRESETS_MAGIC_VP03 0x56503033u
 #define PRESETS_MAGIC_VP02 0x56503032u
 
 typedef struct {
@@ -52,12 +54,16 @@ typedef struct {
     lane_t lane[MX_LANES];
 } lanes_store_t;
 
+/* a preset's panel is packed (decision 41: the store takes 3,840 bytes an object, 16 presets to one): the values from
+ * before the EQ as they are, the EQ on its knobs' grids (half dB, a semitone); preset_panel unpacks it */
 typedef struct {
     char name[NAME_LEN];
     uint8_t used;                               /* stored (an unused one loads nothing) */
     uint8_t from;                               /* the voice it was taken from: whose sources are its own */
-    uint8_t rsv[2];
-    voice_panel_t panel;
+    uint8_t cycle, track;                       /* the panel's */
+    float f[VP_N_PJ05];                         /* its values before the EQ (VP_PITCH..VP_SEND) */
+    int8_t eq_g[EQ_BANDS];                      /* the EQ's gains, half dB */
+    uint8_t eq_f[EQ_BANDS];                     /* its frequencies, semitones above 20 Hz */
     row_t row[NDST];
 } vpreset_t;
 
@@ -76,13 +82,16 @@ int proj_ok(const proj_t *p);                   /* a loaded one makes sense */
 int lanes_ok(const lanes_store_t *l);
 int presets_ok(const presets_store_t *s);
 /* len bytes loaded into p (s): this format, or an older one upgraded in place (PJ03: the matrix's mix rows empty; PJ03
- * and PJ04: scene 1 playing, SWITCH at the bar, no locks), 1; else 0. Then proj_ok (presets_ok) as for any load */
+ * and PJ04: scene 1 playing, SWITCH at the bar, no locks; PJ05 and before, VP03 and before: the voices' EQ flat at its
+ * default frequencies), 1; else 0. Then proj_ok (presets_ok) as for any load */
 int proj_upgrade(proj_t *p, int len);
 int presets_upgrade(presets_store_t *s, int len);
 int proj_head_ok(uint32_t magic);               /* a slot's head: a project, of this format or one proj_upgrade takes */
 uint32_t proj_size_pj03(void);                  /* (tests, the DEMO) */
 uint32_t proj_size_pj04(void);
+uint32_t proj_size_pj05(void);
 uint32_t presets_size_vp02(void);
+uint32_t presets_size_vp03(void);
 void presets_init(presets_store_t *s);          /* none used */
 
 /* names: ' ', A-Z, 0-9 and a few signs */
@@ -97,7 +106,9 @@ char name_char(uint32_t i);                     /* the set's i-th character (for
 /* presets and copies */
 uint32_t src_remap(uint32_t src, uint32_t from, uint32_t to);   /* voice from's own sources become voice to's */
 void row_remap(row_t *r, uint32_t from, uint32_t to);
-void preset_take(vpreset_t *pr, const proj_t *p, uint32_t v);  /* voice v into a preset (used, from v) */
+void preset_take(vpreset_t *pr, const proj_t *p, uint32_t v);  /* voice v into a preset (used, from v; the EQ to its
+                                                                 * grids) */
+void preset_panel(const vpreset_t *pr, voice_panel_t *out);    /* its panel, unpacked */
 void preset_give(const vpreset_t *pr, proj_t *p, uint32_t v, int with_patch);   /* a preset into voice v: its panel
                                                                                   * and name, its rows if asked */
 void preset_init(vpreset_t *pr);                /* INIT: the default panel, the normals only */

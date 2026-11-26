@@ -23,6 +23,7 @@
 #include "vmath.h"
 #include "random.h"
 #include "os.h"
+#include "eq.h"
 
 /* the panel, by parameter: knobs 0..1 unless noted */
 enum {
@@ -40,8 +41,11 @@ enum {
     VP_LEVEL, VP_PAN,             /* the output (new): level 0..1, pan -1..1 */
     VP_GLIDE,                     /* lane A's pitch glides: 0 off, else a time constant (tune.h GLIDE_T_*) */
     VP_SEND,                      /* the FX send, 0..1 (the mix's: after LEVEL and the mute; fx/fx.h) */
+    VP_EQ_G1, VP_EQ_G2, VP_EQ_G3, VP_EQ_G4,   /* the EQ's gains, dB (-EQ_DB..+EQ_DB; decision 41: the mix's, eq.h) */
+    VP_EQ_F1, VP_EQ_F2, VP_EQ_F3, VP_EQ_F4,   /* and frequencies, semitones above 20 Hz (each band's range) */
     VP_N
 };
+#define VP_N_PJ05 (VP_EQ_G1)              /* the panel before the EQ (proj/project.c's upgrade, the presets' layout) */
 typedef struct {
     float f[VP_N];
     uint8_t cycle;                /* Slope's Cycle button */

@@ -3,7 +3,7 @@
 COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, played by eight independent step-sequencer lanes,
 with a patch matrix and live Perform and Macro pages. Each voice is inspired by the Make Noise 0-Coast's signal path.
 
-**This is a development build (milestone 7).** It has the four voices and their EDIT and ENV pages, the eight lanes with the
+**This is a development build (milestone 7).** It has the four voices with an EQ each and their EDIT and ENV pages, the eight lanes with the
 SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
 CABLES pages, the Perform page and eight Macro pages with learn, four scenes a project (with scene locks), projects and
 voice presets (with names, voice and lane copy, and a backup over USB), the FX mixer with a shared delay and plate reverb, and GLO with a BENCH page that measures
@@ -53,6 +53,9 @@ What is wired inside each voice, as on the 0-Coast:
 - Slope modulates Multiply (through MULT CV) and is blended into the sound at the top of OVERTONE.
 - Contour opens Dynamics. The Triangle is the fundamental side of Balance.
 - The clock (16ths) is Random's clock.
+
+After the voice's output comes its **EQ** (section 4), then LEVEL, PAN and the FX send. Cables from the voice's DYN
+output take the sound before the EQ.
 
 Signals are modelled in volts, as on the hardware: Triangle and Square ±5 V, Slope and Contour 0–8 V.
 
@@ -107,8 +110,8 @@ keys 13–16 on the HOME pages switch between them (section 8).
 
 ## 4. The voice pages: EDIT and ENV
 
-The selected voice has six pages on two buttons:
-- **EDIT**: OSC, TIMBRE, OUT and UTIL.
+The selected voice has seven pages on two buttons:
+- **EDIT**: OSC, TIMBRE, OUT, EQ and UTIL.
 - **ENV**: SLOPE and CONTOUR, the voice's two envelopes.
 
 The top bar shows the voice in its colour and the button's pages, the middle a graph, the bottom the four knobs K1–K4.
@@ -117,7 +120,7 @@ Each button keeps its own page: going from one to the other and back brings you 
 | Control | Does |
 | --- | --- |
 | ALGORITHM | Steps through the lanes 1A, 1B, 2A … 4B, and the voice is always the lane's: two detents a voice (section 5) |
-| EDIT | EDIT's page as you left it; again, or SELECT, the next (or previous) of OSC, TIMBRE, OUT, UTIL |
+| EDIT | EDIT's page as you left it; again, or SELECT, the next (or previous) of OSC, TIMBRE, OUT, EQ, UTIL |
 | ENV | ENV's page as you left it (SLOPE at first); again, or SELECT, the other of SLOPE and CONTOUR |
 | K1–K4 | The page's four controls. Turned fast, they move 3 or 8 times as far a detent |
 | PRESETS | The VOICE PRESETS sheet (section 10) |
@@ -130,6 +133,7 @@ The voice's name, if it has one, is at the top right of the graph.
 | EDIT | OSC | PITCH (±36 semitones) | FINE (±100 cents) | LIN FM | – | the Triangle, the note and its frequency |
 | EDIT | TIMBRE | OVERTONE | OVT CV | MULTIPLY | MULT CV (how much Slope moves Multiply) | the sound, scaled to fill |
 | EDIT | OUT | BALANCE | DYNAMICS | LEVEL | PAN | the sound as it is |
+| EDIT | EQ | LOW | LO MID | HI MID | HIGH (the bands' gains; SCL held: their frequencies) | the EQ's response |
 | EDIT | UTIL | MATH CH2 | GLIDE | – | – | Voltage Math's and Random's outputs |
 | ENV | SLOPE | RISE | FALL | RESPONSE (log, linear, expo) | MODE | Slope's shape and its live level |
 | ENV | CONTOUR | ONSET | SUSTAIN | DECAY | RESPONSE (linear to expo) | Contour's shape and its live level |
@@ -156,6 +160,29 @@ like a hard-synced oscillator, so this plays sync sweeps over the sequence (the 
 
 Turning MODE to CAL or LOCK while the voice's B lane is not in OSC role offers it: press **OCT+** within 4 seconds.
 Turn OVERTONE towards the top to hear a tracked Slope in the sound.
+
+### The EQ
+
+Four bands shape the voice's sound on its way to the mix (and to the FX send). The voice's DYN output in the patch
+matrix is before the EQ, and the EQ has no inputs of its own there.
+
+| Band | Kind | Frequency | At first |
+| --- | --- | --- | --- |
+| LOW (K1) | low shelf: everything below | 20 Hz – 1 kHz | 100 Hz |
+| LO MID (K2) | bell, about 1.5 octaves wide | 50 Hz – 5.1 kHz | 400 Hz |
+| HI MID (K3) | bell, about 1.5 octaves wide | 200 Hz – 16 kHz | 2 kHz |
+| HIGH (K4) | high shelf: everything above | 1 kHz – 19.3 kHz | 8.1 kHz |
+
+- **K1–K4** set the gains from −15 to +15 dB, 0.5 dB a detent: 12 o'clock is 0 dB, left of it cuts, right of it boosts.
+  The EQ starts flat, and a flat band costs nothing.
+- **SCL held + K1–K4** set the frequencies, a twelfth of an octave a detent (faster when turned quickly). While SCL is
+  held the knobs show the frequencies; SCL + K1/K2 don't change the scale or root here, and SCL's release doesn't
+  toggle keyboard mode.
+- The graph shows the response from 20 Hz to 20 kHz, with a numbered mark at each band (grey while flat).
+- Macros learn the gains and the frequencies (SCL held while learning), scenes lock them, and voice presets and voice
+  copies carry them. A preset keeps a gain to half a dB and a frequency to a semitone.
+
+![The EQ page: the DEMO's LOCK OCTAVE, LOW −6 dB at 151 Hz, LO MID +3 dB at 806 Hz, HI MID +3 dB at 1.8 kHz, HIGH −3 dB at 7.7 kHz](img/screen-eq.png "The EQ")
 
 ## 5. SEQ, LANES and LANE
 
@@ -233,7 +260,8 @@ directly.
 - On SEQ, LANES and the HOME pages the white keys are steps and mutes (and on HOME, keys 13–16 the scenes: section 8).
   **SCL** (tapped) turns **keyboard mode** on (lit), so they play there too; tap again for off.
 - **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them). On the SLOPE page in
-  LOCK, the keys set Slope's interval instead (section 4); black keys 1–8 then pick no lane (SEQ or ARP held do).
+  LOCK, the keys set Slope's interval instead (section 4); black keys 1–8 then pick no lane (SEQ or ARP held do). On
+  the EQ page, K1–K4 set the bands' frequencies instead (section 4).
 - **REC** arms recording (lit). Notes from the keys, or MIDI on the voice's channel (into its A lane), are written into
   the lane:
   - while playing, on the nearest step, with the gate as long as the note was held;
@@ -610,7 +638,8 @@ Every project slot, the presets and the unit's settings go to a file and back, a
 
 A backup takes what is saved (the working project's unsaved changes are not in it). Projects, presets and backups
 from before LEVEL, PAN and SEND were patch rows load as they were, those rows empty; projects from before the scenes
-load with scenes 2–4 empty. A project is kept in the new form the next time it is saved.
+load with scenes 2–4 empty; projects and presets from before the EQ load with it flat. A project is kept in the new
+form the next time it is saved.
 
 A backup made before the scenes (version 1) is refused as it is: turn it into this firmware's first, then restore that
 file:

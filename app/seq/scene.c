@@ -23,7 +23,7 @@ int slocks_ok(const slocks_t *s)
         const slock_t *l = &s->l[i];
         uint32_t lim = l->kind == MT_PARAM ? VP_N : l->kind == MT_CABLE ? NDST : l->kind == MT_FX ? FXP_N : LFP_N;
         if (l->kind < MT_PARAM || l->kind > MT_LFO || l->voice >= MX_VOICES || l->slot > 1u || l->idx >= lim ||
-            !(l->val >= -100.0f && l->val <= 100.0f))
+            !(l->val >= -200.0f && l->val <= 200.0f))   /* (an EQ frequency reaches 119: decision 41) */
             return 0;
     }
     return 1;

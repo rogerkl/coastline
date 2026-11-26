@@ -3,9 +3,10 @@
 /* Projects and voice presets (app/proj; DESIGN.md section 10): INIT's content; a damaged project, lane or preset object
  * refused; names (the character set, stepping stops at the ends, the text without trailing spaces); a preset's own
  * sources follow it to another voice (its outputs, its lanes, its MIDI channel), the others stay; PATCH off leaves
- * the rows; voice copy; lane copy keeps the target's role, FOLLOW and mute; the formats before decision 31 (PJ03, VP02)
- * and before the scenes (PJ04: decisions 33-34) upgraded as they load, the shipped DEMO among them; the scenes' fields
- * checked; the mutes made every scene's. Built by test/run.sh */
+ * the rows; voice copy; lane copy keeps the target's role, FOLLOW and mute; the formats before decision 31 (PJ03, VP02),
+ * before the scenes (PJ04: decisions 33-34) and before the EQ (PJ05, VP03: decision 41) upgraded as they load, the
+ * shipped DEMO among them; a preset's packed EQ; the scenes' fields checked; the mutes made every scene's. Built by
+ * test/run.sh */
 #include <stddef.h>
 #include "test.h"
 #include "project.h"
@@ -14,22 +15,81 @@
 
 static proj_t p, q;
 static lanes_store_t ls;
-static presets_store_t ps, ps2;
+static presets_store_t ps;
 
 #define ROW_PJ03 (NDST_PJ03 * sizeof(row_t))     /* a voice's rows before decision 31 */
 static uint32_t up4(uint32_t n) { return (n + 3u) & ~3u; }
 
-/* a PJ03 project with a's content (its first 15 rows a voice), into the buffer o (as a store load leaves it) */
+/* PJ05 and VP03 (before decision 41: no EQ in a panel), as project.c freezes them */
+typedef struct {
+    float f[VP_N_PJ05];
+    uint8_t cycle, track;
+} panel05_t;
+typedef struct {
+    uint32_t magic;
+    char name[NAME_LEN];
+    char vname[MX_VOICES][NAME_LEN];
+    panel05_t panel[MX_VOICES];
+    float bpm;
+    uint8_t gscale, groot, overdrive, drift, wood, vmute, dsync, rsv;
+    float fx[FXP_N];
+    lfo_par_t lfo;
+    matrix_t mx;
+    macros_t mc;
+    uint8_t scene, sw, rsv2[2];
+    slocks_t lk[NSCENES];
+    float own[NLOCKS];
+} proj05_t;
+typedef struct {
+    char name[NAME_LEN];
+    uint8_t used, from, rsv[2];
+    panel05_t panel;
+    row_t row[NDST];
+} vpreset03_t;
+
+/* a's content in PJ05's layout, into the buffer o (as a store load leaves it: what was there before after it) */
+static void make_pj05(const proj_t *a, uint8_t *o)
+{
+    uint32_t v;
+    memset(o, 0xA5, sizeof(proj_t));
+    memset(o, 0, sizeof(proj05_t));
+    memcpy(o, a, offsetof(proj_t, panel));
+    for (v = 0; v < MX_VOICES; v++) {
+        panel05_t *n = (panel05_t *)(void *)(o + offsetof(proj05_t, panel) + v * sizeof(panel05_t));
+        memcpy(n->f, a->panel[v].f, sizeof n->f);
+        n->cycle = a->panel[v].cycle;
+        n->track = a->panel[v].track;
+    }
+    memcpy(o + offsetof(proj05_t, bpm), &a->bpm, sizeof(proj_t) - offsetof(proj_t, bpm));
+    ((proj05_t *)(void *)o)->magic = PROJ_MAGIC_PJ05;
+}
+
+/* a PJ03 project with a's content (its first 15 rows a voice), into the buffer o */
 static void make_pj03(const proj_t *a, uint8_t *o)
 {
-    uint32_t v, mc_at = up4((uint32_t)offsetof(proj_t, mx) + MX_VOICES * ROW_PJ03);
+    static uint8_t f[sizeof(proj_t)];
+    uint32_t v, mc_at = up4((uint32_t)offsetof(proj05_t, mx) + MX_VOICES * ROW_PJ03);
+    make_pj05(a, f);
     memset(o, 0xA5, sizeof(proj_t));            /* (what was there before: the upgrade must not need it) */
-    memcpy(o, a, offsetof(proj_t, mx));
+    memcpy(o, f, offsetof(proj05_t, mx));
     for (v = 0; v < MX_VOICES; v++)
-        memcpy(o + offsetof(proj_t, mx) + v * ROW_PJ03, a->mx.r[v], ROW_PJ03);
-    memset(o + offsetof(proj_t, mx) + MX_VOICES * ROW_PJ03, 0, mc_at - offsetof(proj_t, mx) - MX_VOICES * ROW_PJ03);
+        memcpy(o + offsetof(proj05_t, mx) + v * ROW_PJ03, a->mx.r[v], ROW_PJ03);
+    memset(o + offsetof(proj05_t, mx) + MX_VOICES * ROW_PJ03, 0, mc_at - offsetof(proj05_t, mx) - MX_VOICES * ROW_PJ03);
     memcpy(o + mc_at, &a->mc, sizeof a->mc);
     ((proj_t *)(void *)o)->magic = PROJ_MAGIC_PJ03;
+}
+
+/* voice v of a as a VP03 preset */
+static void make_vp03(const proj_t *a, uint32_t v, const char *name, vpreset03_t *o)
+{
+    memset(o, 0, sizeof *o);
+    name_set(o->name, name);
+    o->used = 1;
+    o->from = (uint8_t)v;
+    memcpy(o->panel.f, a->panel[v].f, sizeof o->panel.f);
+    o->panel.cycle = a->panel[v].cycle;
+    o->panel.track = a->panel[v].track;
+    memcpy(o->row, a->mx.r[v], sizeof o->row);
 }
 
 static int new_rows_empty(const row_t *r)
@@ -128,7 +188,7 @@ int main(void)
     matrix_set_src(&p.mx, 0, D_DYN, 1, SRC_M(0, MO_VEL));
     matrix_set_src(&p.mx, 0, D_BALCV, 0, SRC_V(2, VO_RND));
     preset_take(&pr, &p, 0);
-    CHECK(pr.used && pr.from == 0 && pr.panel.f[VP_MULTIPLY] == 0.9f, "taken");
+    CHECK(pr.used && pr.from == 0 && pr.f[VP_MULTIPLY] == 0.9f, "taken");
     q = p;
     preset_give(&pr, &q, 2, 0);
     name_text(q.vname[2], t);
@@ -194,7 +254,7 @@ int main(void)
         p.mc.p[7].s[3].t[0].hi = 50.0f;
         p.mc.p[7].s[3].pos = 0.25f;
         CHECK(proj_ok(&p), "the pattern makes sense");
-        CHECK(proj_size_pj03() == up4((uint32_t)offsetof(proj_t, mx) + MX_VOICES * ROW_PJ03) + sizeof(macros_t) &&
+        CHECK(proj_size_pj03() == up4((uint32_t)offsetof(proj05_t, mx) + MX_VOICES * ROW_PJ03) + sizeof(macros_t) &&
               proj_size_pj03() == 2744u, "PJ03's layout: %u bytes", (unsigned)proj_size_pj03());
         make_pj03(&p, o);
         memcpy(&q, o, sizeof q);
@@ -214,14 +274,14 @@ int main(void)
         CHECK(!proj_upgrade(&q, (int)proj_size_pj03() - 4) && !proj_upgrade(&q, (int)sizeof q) &&
               !proj_upgrade(&q, -1), "a PJ03 head with another length, or none: refused");
         /* PJ04 (before the scenes: proj_t up to the macros) */
-        CHECK(proj_size_pj04() == 2828u && proj_size_pj04() == offsetof(proj_t, scene), "PJ04's layout: %u bytes",
+        CHECK(proj_size_pj04() == 2828u && proj_size_pj04() == offsetof(proj05_t, scene), "PJ04's layout: %u bytes",
               (unsigned)proj_size_pj04());
-        memset(o, 0xA5, sizeof o);
-        memcpy(o, &p, proj_size_pj04());
+        make_pj05(&p, o);
+        memset(o + proj_size_pj04(), 0xA5, sizeof o - proj_size_pj04());
         ((proj_t *)(void *)o)->magic = PROJ_MAGIC_PJ04;
         memcpy(&q, o, sizeof q);
         ok = proj_upgrade(&q, (int)proj_size_pj04()) && q.magic == PROJ_MAGIC && proj_ok(&q) &&
-             !memcmp(&q, &p, proj_size_pj04()) && q.scene == 0 && q.sw == SW_BAR;
+             !memcmp(&q, &p, offsetof(proj_t, scene)) && q.scene == 0 && q.sw == SW_BAR;
         for (i = 0; i < NSCENES; i++)
             ok &= q.lk[i].n == 0;
         CHECK(ok, "PJ04 upgraded: everything as it was, scene 1 playing, SWITCH at the bar, no locks");
@@ -229,9 +289,57 @@ int main(void)
         CHECK(!proj_upgrade(&q, (int)proj_size_pj04() + 4) && !proj_upgrade(&q, (int)proj_size_pj03()),
               "a PJ04 head with another length: refused");
         memcpy(&q, &p, sizeof q);
-        CHECK(proj_upgrade(&q, (int)sizeof q) && !memcmp(&q, &p, sizeof q), "PJ05: as it is");
-        CHECK(proj_head_ok(PROJ_MAGIC) && proj_head_ok(PROJ_MAGIC_PJ04) && proj_head_ok(PROJ_MAGIC_PJ03) &&
-              !proj_head_ok(0x504A3032u), "a slot's head: PJ05, PJ04 or PJ03");
+        CHECK(proj_upgrade(&q, (int)sizeof q) && !memcmp(&q, &p, sizeof q), "PJ06: as it is");
+        CHECK(proj_head_ok(PROJ_MAGIC) && proj_head_ok(PROJ_MAGIC_PJ05) && proj_head_ok(PROJ_MAGIC_PJ04) &&
+              proj_head_ok(PROJ_MAGIC_PJ03) && !proj_head_ok(0x504A3032u), "a slot's head: PJ06, PJ05, PJ04 or PJ03");
+    }
+
+    /* PJ05 (before decision 41: no EQ) upgraded: every value as it was (the panels', their modes, the tail: tempo,
+     * matrix, macros, the playing scene, SWITCH, the locks, their own values), the EQ flat at its default frequencies */
+    {
+        static uint8_t o[sizeof(proj_t)];
+        voice_panel_t def;
+        CHECK(proj_size_pj05() == 3424u && sizeof(proj05_t) == proj_size_pj05() && sizeof(proj_t) == 3552u,
+              "PJ05's layout: %u bytes (PJ06: %u)", (unsigned)proj_size_pj05(), (unsigned)sizeof(proj_t));
+        proj_init(&p, &ls);
+        name_set(p.name, "FIVE");
+        name_set(p.vname[3], "LAST VOICE");
+        for (v = 0; v < MX_VOICES; v++)
+            for (i = 0; i < VP_N_PJ05; i++)
+                p.panel[v].f[i] = 0.01f * (float)(v * 30u + i) - 0.3f;
+        p.panel[0].track = TRACK_LOCK;
+        p.panel[2].cycle = 0;
+        p.panel[3].track = TRACK_CAL;
+        p.bpm = 133.0f;
+        p.mx.r[3][D_SEND].c[1].src = SRC_V(1, VO_RND);
+        p.mc.p[2].s[1].n = 1;
+        p.mc.p[2].s[1].t[0].kind = MT_PARAM;
+        p.mc.p[2].s[1].t[0].idx = VP_DECAY;
+        p.scene = 3;
+        p.sw = SW_STEP;
+        p.lk[3].n = 1;
+        p.lk[3].l[0].kind = MT_PARAM;
+        p.lk[3].l[0].voice = 2;
+        p.lk[3].l[0].idx = VP_RISE;
+        p.lk[3].l[0].val = 0.4f;
+        p.own[0] = 0.15f;
+        CHECK(proj_ok(&p), "the PJ05 pattern makes sense");
+        make_pj05(&p, o);
+        memcpy(&q, o, sizeof q);
+        CHECK(proj_upgrade(&q, (int)proj_size_pj05()) && q.magic == PROJ_MAGIC && proj_ok(&q), "PJ05 upgraded");
+        p.magic = PROJ_MAGIC;
+        CHECK(!memcmp(&q, &p, sizeof q), "PJ05: everything as it was, the EQ flat at its default frequencies");
+        voice_panel_default(&def);
+        ok = 1;
+        for (v = 0; v < MX_VOICES; v++)
+            for (i = VP_EQ_G1; i < VP_N; i++)
+                ok &= q.panel[v].f[i] == def.f[i];
+        CHECK(ok && q.panel[1].f[VP_EQ_F4] == EQ_SEMI_DEF[EQ_HIGH] && q.panel[0].track == TRACK_LOCK &&
+                  q.panel[2].cycle == 0 && q.lk[3].l[0].val == 0.4f && q.own[0] == 0.15f && q.scene == 3,
+              "PJ05: the EQ's defaults; the modes, the locks and their own values kept");
+        memcpy(&q, o, sizeof q);
+        CHECK(!proj_upgrade(&q, (int)proj_size_pj05() - 4) && !proj_upgrade(&q, (int)proj_size_pj04()),
+              "a PJ05 head with another length: refused");
     }
 
     /* the scenes' fields: the playing scene, SWITCH, the locks and their own values make sense or the load is refused;
@@ -293,41 +401,103 @@ int main(void)
         CHECK(proj_crc("123456789", 9) == 0xCBF43926u, "proj_crc is zlib's CRC-32");
     }
 
-    /* VP02 presets: each moved to its place, its rows as they were, the new ones empty */
+    /* VP03 and VP02 presets upgraded: each preset to its place, packed, its panel and rows as they were (VP02: the
+     * new rows empty), the EQ flat */
     {
         static uint8_t o[sizeof(presets_store_t)];
+        static vpreset03_t v3[PRESETS_PER_OBJ];
         uint32_t osz = (presets_size_vp02() - 4u) / PRESETS_PER_OBJ;
-        CHECK(osz == up4((uint32_t)offsetof(vpreset_t, row) + ROW_PJ03) && presets_size_vp02() == 4u + PRESETS_PER_OBJ * osz,
+        CHECK(osz == up4((uint32_t)offsetof(vpreset03_t, row) + ROW_PJ03) && presets_size_vp02() == 4u + PRESETS_PER_OBJ * osz,
               "VP02's layout: %u bytes a preset", (unsigned)osz);
-        presets_init(&ps2);
-        preset_take(&ps2.p[0], &p, 1);
-        preset_take(&ps2.p[9], &p, 3);
-        preset_take(&ps2.p[15], &p, 2);
-        name_set(ps2.p[15].name, "LAST");
-        memset(o, 0xA5, sizeof o);
-        memcpy(o, &ps2, 4);
+        CHECK(presets_size_vp03() == 4u + PRESETS_PER_OBJ * sizeof(vpreset03_t) && sizeof(vpreset03_t) == 232u &&
+                  sizeof(vpreset_t) == 236u && sizeof(presets_store_t) == 3780u,
+              "VP03's layout: %u bytes a preset; VP04's %u, %u an object", (unsigned)sizeof(vpreset03_t),
+              (unsigned)sizeof(vpreset_t), (unsigned)sizeof(presets_store_t));
+        proj_init(&p, &ls);
+        for (v = 0; v < MX_VOICES; v++)
+            for (i = 0; i < VP_N_PJ05; i++)
+                p.panel[v].f[i] = 0.02f * (float)(v * 25u + i) - 0.2f;
+        p.panel[3].track = TRACK_LOCK;
+        p.mx.r[2][D_LINFM].c[0].src = SRC_V(2, VO_TRI);
+        p.mx.r[2][D_LEVEL].c[1].src = SRC_LFO(1, 0);
+        memset(v3, 0, sizeof v3);
         for (i = 0; i < PRESETS_PER_OBJ; i++)
-            memcpy(o + 4 + i * osz, &ps2.p[i], offsetof(vpreset_t, row) + ROW_PJ03);
-        ((presets_store_t *)(void *)o)->magic = PRESETS_MAGIC_VP02;
-        memcpy(&ps, o, sizeof ps);
-        CHECK(presets_upgrade(&ps, (int)presets_size_vp02()) && ps.magic == PRESETS_MAGIC && presets_ok(&ps),
-              "VP02 upgraded");
-        ok = 1;
-        for (i = 0; i < PRESETS_PER_OBJ; i++)
-            ok &= !memcmp(&ps.p[i], &ps2.p[i], offsetof(vpreset_t, row) + ROW_PJ03) && new_rows_empty(ps.p[i].row);
-        name_text(ps.p[15].name, t);
-        CHECK(ok && ps.p[9].used && ps.p[9].from == 3 && !strcmp(t, "LAST"),
-              "VP02: each preset where it was, its rows, the new ones empty");
+            name_set(v3[i].name, 0);
+        make_vp03(&p, 1, "FIRST", &v3[0]);
+        make_vp03(&p, 3, "NINE", &v3[9]);
+        make_vp03(&p, 2, "LAST", &v3[15]);
+        for (d = 0; d < 2u; d++) {              /* VP03, then VP02 */
+            memset(o, 0xA5, sizeof o);
+            ((presets_store_t *)(void *)o)->magic = d ? PRESETS_MAGIC_VP02 : PRESETS_MAGIC_VP03;
+            for (i = 0; i < PRESETS_PER_OBJ; i++)
+                if (d)
+                    memcpy(o + 4 + i * osz, &v3[i], offsetof(vpreset03_t, row) + ROW_PJ03);
+                else
+                    memcpy(o + 4 + i * sizeof(vpreset03_t), &v3[i], sizeof v3[i]);
+            memcpy(&ps, o, sizeof ps);
+            CHECK(presets_upgrade(&ps, (int)(d ? presets_size_vp02() : presets_size_vp03())) &&
+                      ps.magic == PRESETS_MAGIC && presets_ok(&ps),
+                  "%s upgraded", d ? "VP02" : "VP03");
+            ok = 1;
+            for (i = 0; i < PRESETS_PER_OBJ; i++) {
+                voice_panel_t pn, def;
+                ok &= !memcmp(ps.p[i].name, v3[i].name, NAME_LEN) && ps.p[i].used == v3[i].used &&
+                      ps.p[i].from == v3[i].from;
+                if (!v3[i].used)
+                    continue;
+                preset_panel(&ps.p[i], &pn);
+                voice_panel_default(&def);
+                ok &= !memcmp(pn.f, v3[i].panel.f, sizeof v3[i].panel.f) && pn.track == v3[i].panel.track &&
+                      pn.cycle == v3[i].panel.cycle && !memcmp(pn.f + VP_EQ_G1, def.f + VP_EQ_G1,
+                                                                (VP_N - VP_EQ_G1) * sizeof(float));
+                ok &= d ? !memcmp(ps.p[i].row, v3[i].row, ROW_PJ03) && new_rows_empty(ps.p[i].row)
+                        : !memcmp(ps.p[i].row, v3[i].row, sizeof v3[i].row);
+            }
+            name_text(ps.p[15].name, t);
+            CHECK(ok && ps.p[9].used && ps.p[9].from == 3 && !strcmp(t, "LAST"),
+                  "%s: each preset where it was, its panel, its rows%s, the EQ flat", d ? "VP02" : "VP03",
+                  d ? " (the new ones empty)" : "");
+        }
         memcpy(&ps, o, sizeof ps);
         CHECK(!presets_upgrade(&ps, (int)presets_size_vp02() + 4) && !presets_upgrade(&ps, -1), "VP02: other lengths refused");
     }
 
+    /* a preset's EQ (decision 41): on its knobs' grids it comes back exactly; off them, to the nearest */
+    {
+        voice_panel_t pn;
+        static const float G[EQ_BANDS] = {-15.0f, 3.5f, 0.0f, 12.0f}, F[EQ_BANDS] = {0.0f, 52.0f, 116.0f, 119.0f};
+        proj_init(&p, &ls);
+        for (i = 0; i < EQ_BANDS; i++) {
+            p.panel[0].f[VP_EQ_G1 + i] = G[i];
+            p.panel[0].f[VP_EQ_F1 + i] = F[i];
+        }
+        preset_take(&pr, &p, 0);
+        q = p;
+        preset_give(&pr, &q, 1, 1);
+        presets_init(&ps);
+        ps.p[4] = pr;
+        CHECK(!memcmp(&q.panel[1], &p.panel[0], sizeof p.panel[0]) && presets_ok(&ps),
+              "the EQ on its grids: back as it was (the preset makes sense)");
+        ps.p[4].eq_g[1] = 31;
+        CHECK(!presets_ok(&ps), "a gain past 15 dB refused");
+        p.panel[0].f[VP_EQ_G2] = 3.3f;
+        p.panel[0].f[VP_EQ_F3] = 80.4f;
+        preset_take(&pr, &p, 0);
+        preset_panel(&pr, &pn);
+        CHECK(pn.f[VP_EQ_G2] == 3.5f && pn.f[VP_EQ_F3] == 80.0f, "off them: the nearest (%.2f dB, %.1f)",
+              (double)pn.f[VP_EQ_G2], (double)pn.f[VP_EQ_F3]);
+        voice_copy(&p, 0, 2);
+        CHECK(p.panel[2].f[VP_EQ_G2] == 3.3f && p.panel[2].f[VP_EQ_F3] == 80.4f, "a voice copy: the panel exactly");
+    }
+
     /* the DEMO (demo_data.h, from a backup): this format, PJ04 or PJ03, upgraded; sound, named DEMO, its patch kept */
-    CHECK((sizeof DEMO_PROJ == sizeof(proj_t) || sizeof DEMO_PROJ == proj_size_pj04() ||
-           sizeof DEMO_PROJ == proj_size_pj03()) && sizeof DEMO_LANES == sizeof(lanes_store_t),
-          "the DEMO data is PJ05, PJ04 or PJ03 (%u; %u, %u, %u; lanes %u %u): else run tools/demo_from_backup.py again",
-          (unsigned)sizeof DEMO_PROJ, (unsigned)sizeof(proj_t), (unsigned)proj_size_pj04(), (unsigned)proj_size_pj03(),
-          (unsigned)sizeof DEMO_LANES, (unsigned)sizeof(lanes_store_t));
+    CHECK((sizeof DEMO_PROJ == sizeof(proj_t) || sizeof DEMO_PROJ == proj_size_pj05() ||
+           sizeof DEMO_PROJ == proj_size_pj04() || sizeof DEMO_PROJ == proj_size_pj03()) &&
+              sizeof DEMO_LANES == sizeof(lanes_store_t),
+          "the DEMO data is PJ06, PJ05, PJ04 or PJ03 (%u; %u, %u, %u, %u; lanes %u %u): else run "
+          "tools/demo_from_backup.py again",
+          (unsigned)sizeof DEMO_PROJ, (unsigned)sizeof(proj_t), (unsigned)proj_size_pj05(), (unsigned)proj_size_pj04(),
+          (unsigned)proj_size_pj03(), (unsigned)sizeof DEMO_LANES, (unsigned)sizeof(lanes_store_t));
     if (sizeof DEMO_PROJ <= sizeof(proj_t) && sizeof DEMO_LANES == sizeof(lanes_store_t)) {
         memset(&q, 0, sizeof q);
         memcpy(&q, DEMO_PROJ, sizeof DEMO_PROJ);

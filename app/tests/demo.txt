@@ -5,8 +5,9 @@
 # its name, its settings (not the fixture's: 1A at /4 an octave up in scene 1, at /16 in scene 3; BASS's Slope in LOCK,
 # its Balance input instead of the Triangle; LFO 3's sine into BASS's 1V/OCT at +0.002, a slight vibrato (decision 35);
 # LFO 4's assignable wave (98) panning LOCK OCTAVE, LFO 3's (95) into PERC's and PLUCK's sends, opposite; BASS's LIN
-# FM 0.8, RISE 0.1; all four voices unmuted, saved with 2..4 muted: --unmute), and it plays. Saved with four scenes
-# (PJ05; the backup of 2026-11-21, slot 2): scene 1 playing, SWITCH at 1A END; scene 2's nine locks switch BASS's and
+# FM 0.8, RISE 0.1; all four voices unmuted; each voice's EQ (decision 41): BASS's LOW +6 dB, PERC's and PLUCK's LOW
+# -15 dB, PLUCK's HIGH -15 dB), and it plays. Saved with four scenes (PJ06; the backup of 2026-11-26, slot 4): scene 1
+# playing, SWITCH at 1A END; scene 2's nine locks switch BASS's and
 # LOCK OCTAVE's CONTOUR GATE from their lanes' gates (cable A) to LFO 2's square (B, 91); scene 3's seven LFO 4's RATE
 # (lfp3: 0.255, its own 0.695), BASS's interval +7 (FALL 0.646, its own 0.25), three DYNAMICS and two SENDs (BASS's
 # 0.95, its own 0.5); scene 4: BASS's 1B in OSC with its own notes (FOLLOW A off: C5 A#4 G#4 F4, a bar each), sixteen
@@ -32,6 +33,9 @@ expect l0oct 1
 expect scene 1
 expect sq 1
 expect lfp3 695
+expect v0p21 6000
+expect v2p21 -15000
+expect v3p24 -15000
 expect sw 2
 expect s2l0len 8
 expect s2l0s00g 1

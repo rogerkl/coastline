@@ -178,3 +178,16 @@ turn K2 -2
 turn K2 1
 wait 600
 shot screen-patch-fine.png
+# the EQ (decision 41): the DEMO's LOCK OCTAVE as shipped: LOW -6 dB at 151 Hz, LO MID +3 dB at 806 Hz, HI MID +3 dB
+# at 1.8 kHz, HIGH -3 dB at 7.7 kHz
+tap EDIT
+expect page 4
+turn SELECT 1
+expect page 6
+turn ALGO -8
+turn ALGO 2
+expect voice 1
+expect v1p21 -6000
+expect v1p26 64000
+wait 1500
+shot screen-eq.png

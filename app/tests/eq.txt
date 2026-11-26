@@ -1,0 +1,125 @@
+# COASTLINE, a voice's EQ (DESIGN.md decision 41): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/eq.txt app/build/host
+# EDIT's EQ page (page 6, between OUT and UTIL): four bands after the voice's DYN, before LEVEL, PAN and SEND: LOW (a
+# low shelf), LO MID and HI MID (bells), HIGH (a high shelf). K1..K4 their gains, -15..+15 dB, 0.5 dB a detent (vNp21..24
+# x 1000); SCL held + K1..K4 their frequencies, a semitone a detent above 20 Hz (vNp25..28 x 1000; 28 = 101 Hz, 52 =
+# 403 Hz, 80 = 2.0 kHz, 104 = 8.1 kHz at first), and then SCL's release toggles no keyboard mode, and the scale and root
+# stay. eqN: voice N's bands running (bit b: band b; a flat band is out of the path). Macros learn them as any knob, a
+# voice preset keeps them; an example loads with its own (a project from before the EQ loads flat: test/project_test.c).
+wait 300
+tap EDIT
+expect group 0
+expect page 1
+turn SELECT 1
+expect page 4
+turn SELECT 1
+expect page 6
+expect v0p21 0
+expect v0p25 28000
+expect v0p28 104000
+expect eq0 0
+# a gain: LO MID +3 dB (6 detents): the band in the path
+turn K2 6
+expect v0p22 3000
+expect dirty 1
+wait 200
+expect eq0 2
+shot eq.png
+# SCL held: the frequencies on the knobs; LO MID three semitones up (52 to 55: 479 Hz); the scale and root as they were
+press SEL
+wait 50
+turn K2 3
+expect v0p26 55000
+expect gscale 0
+expect groot 0
+wait 100
+shot eq-freq.png
+release SEL
+wait 50
+expect keyboard 0
+# the ends: LOW at -15, HIGH at +15 (turned past them); HI MID flat, out of the path; then all flat again: none
+turn K1 -40
+expect v0p21 -15000
+turn K4 40
+expect v0p24 15000
+wait 200
+expect eq0 11
+turn K1 30
+turn K2 -6
+turn K4 -30
+wait 200
+expect v0p21 0
+expect eq0 0
+# OCT+ held + an EQ knob: no input in PATCH (the EQ has no row)
+press OCT+
+turn K1 1
+release OCT+
+expect group 0
+expect v0p21 0
+# the next page: UTIL
+turn SELECT 1
+expect page 5
+turn SELECT -1
+expect page 6
+# a macro learns LOW's gain and, SCL held, its frequency (HOME + white key 1: slot 1)
+tap HOME
+tap HOME
+expect group 5
+expect page 1
+press HOME
+key w0 down
+key w0 up
+release HOME
+expect learn 11
+tap EDIT
+expect page 6
+turn K1 4
+expect v0p21 2000
+press SEL
+turn K1 2
+release SEL
+expect v0p25 30000
+expect q11n 2
+expect q11t0i 21
+expect q11t0l 0
+expect q11t0h 2000
+expect q11t1i 25
+expect q11t1l 28000
+expect q11t1h 30000
+tap HOME
+expect learn 0
+# a voice preset keeps the EQ: voice 1 into preset 3, loaded into voice 2
+tap EDIT
+turn PRESET 1
+expect vpon 1
+turn K1 3
+expect vpsel 3
+tap SAVE
+wait 100
+expect preset2 1
+turn ALGO 2
+expect voice 1
+tap OCT+
+expect v1p21 2000
+expect v1p25 30000
+expect v1p22 0
+tap OCT-
+expect vpon 0
+# an example with its EQ (SLOPE SYNC, slot 1: voice 1 LOW -15 dB at 40 Hz, LO MID and HI MID +6 dB; voice 4's HIGH
+# +15 dB at 6.5 kHz)
+demo shipped
+tap PLAY
+wait 30
+tap SAVE
+expect group 6
+turn K1 -9
+tap OCT+
+tap OCT+
+expect proj 0
+expect v0p21 -15000
+expect v0p25 12000
+expect v0p22 6000
+expect v3p24 15000
+expect v3p28 100000
+wait 200
+expect eq0 7

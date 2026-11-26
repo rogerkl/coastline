@@ -126,8 +126,12 @@ static int panel_ok(const voice_panel_t *p)
     uint32_t i;
     if (p->track >= TRACK_N || p->cycle > 1u)
         return 0;
-    for (i = 0; i < VP_N; i++)
+    for (i = 0; i < VP_N_PJ05; i++)
         if (!(p->f[i] >= -100.0f && p->f[i] <= 100.0f))   /* (NaN fails too) */
+            return 0;
+    for (i = 0; i < EQ_BANDS; i++)               /* the EQ: its gains, its frequencies (semitones) */
+        if (!(p->f[VP_EQ_G1 + i] >= -EQ_DB && p->f[VP_EQ_G1 + i] <= EQ_DB) ||
+            !(p->f[VP_EQ_F1 + i] >= 0.0f && p->f[VP_EQ_F1 + i] <= 127.0f))
             return 0;
     return 1;
 }
@@ -147,7 +151,7 @@ int proj_ok(const proj_t *p)
         if (!slocks_ok(&p->lk[v]))
             return 0;
     for (v = 0; v < p->lk[p->scene].n; v++)
-        if (!(p->own[v] >= -100.0f && p->own[v] <= 100.0f))
+        if (!(p->own[v] >= -200.0f && p->own[v] <= 200.0f))   /* (an EQ frequency reaches 119) */
             return 0;
     return 1;
 }
@@ -177,13 +181,18 @@ int lanes_ok(const lanes_store_t *s)
 
 /* ---------------------------------------------------------- older formats --- */
 /* PJ03 and VP02: before decision 31 the matrix had 15 rows a voice; PJ04: before decisions 33-34 a project had no
- * scenes (proj_t up to its macros). Frozen here for their offsets only (a later change to voice_panel_t, fx, lfo_par_t,
- * matrix_t or macros_t is a new format with its own upgrade) */
+ * scenes (proj_t up to its macros); PJ05 and VP03: before decision 41 a panel had no EQ. Frozen here for their offsets
+ * only (a later change to voice_panel_t, fx, lfo_par_t, matrix_t, macros_t or the locks is a new format with its own
+ * upgrade) */
+typedef struct {
+    float f[VP_N_PJ05];
+    uint8_t cycle, track;
+} panel05_t;
 typedef struct {
     uint32_t magic;
     char name[NAME_LEN];
     char vname[MX_VOICES][NAME_LEN];
-    voice_panel_t panel[MX_VOICES];
+    panel05_t panel[MX_VOICES];
     float bpm;
     uint8_t gscale, groot, overdrive, drift, wood, vmute, dsync, rsv;
     float fx[FXP_N];
@@ -195,7 +204,7 @@ typedef struct {
     uint32_t magic;
     char name[NAME_LEN];
     char vname[MX_VOICES][NAME_LEN];
-    voice_panel_t panel[MX_VOICES];
+    panel05_t panel[MX_VOICES];
     float bpm;
     uint8_t gscale, groot, overdrive, drift, wood, vmute, dsync, rsv;
     float fx[FXP_N];
@@ -204,19 +213,46 @@ typedef struct {
     macros_t mc;
 } proj04_t;
 typedef struct {
+    uint32_t magic;
+    char name[NAME_LEN];
+    char vname[MX_VOICES][NAME_LEN];
+    panel05_t panel[MX_VOICES];
+    float bpm;
+    uint8_t gscale, groot, overdrive, drift, wood, vmute, dsync, rsv;
+    float fx[FXP_N];
+    lfo_par_t lfo;
+    matrix_t mx;
+    macros_t mc;
+    uint8_t scene, sw, rsv2[2];
+    slocks_t lk[NSCENES];
+    float own[NLOCKS];
+} proj05_t;
+typedef struct {
     char name[NAME_LEN];
     uint8_t used, from, rsv[2];
-    voice_panel_t panel;
+    panel05_t panel;
     row_t row[NDST_PJ03];
 } vpreset02_t;
 typedef struct {
     uint32_t magic;
     vpreset02_t p[PRESETS_PER_OBJ];
 } presets02_t;
+typedef struct {
+    char name[NAME_LEN];
+    uint8_t used, from, rsv[2];
+    panel05_t panel;
+    row_t row[NDST];
+} vpreset03_t;
+typedef struct {
+    uint32_t magic;
+    vpreset03_t p[PRESETS_PER_OBJ];
+} presets03_t;
 
 uint32_t proj_size_pj03(void) { return (uint32_t)sizeof(proj03_t); }
 uint32_t proj_size_pj04(void) { return (uint32_t)sizeof(proj04_t); }
+uint32_t proj_size_pj05(void) { return (uint32_t)sizeof(proj05_t); }
 uint32_t presets_size_vp02(void) { return (uint32_t)sizeof(presets02_t); }
+uint32_t presets_size_vp03(void) { return (uint32_t)sizeof(presets03_t); }
 
 static void move(void *dst, const void *src, uint32_t n)   /* (overlapping: up or down) */
 {
@@ -241,7 +277,16 @@ static void rows_new(row_t *r)                  /* the rows after NDST_PJ03: emp
 
 int proj_head_ok(uint32_t magic)
 {
-    return magic == PROJ_MAGIC || magic == PROJ_MAGIC_PJ04 || magic == PROJ_MAGIC_PJ03;
+    return magic == PROJ_MAGIC || magic == PROJ_MAGIC_PJ05 || magic == PROJ_MAGIC_PJ04 || magic == PROJ_MAGIC_PJ03;
+}
+
+static void eq_defaults(float *f)               /* a panel's EQ: flat, at its default frequencies */
+{
+    uint32_t b;
+    for (b = 0; b < EQ_BANDS; b++) {
+        f[VP_EQ_G1 + b] = 0.0f;
+        f[VP_EQ_F1 + b] = EQ_SEMI_DEF[b];
+    }
 }
 
 int proj_upgrade(proj_t *p, int len)
@@ -250,28 +295,76 @@ int proj_upgrade(proj_t *p, int len)
     int v;
     if (len == (int)sizeof *p)
         return p->magic == PROJ_MAGIC;
-    if (offsetof(proj04_t, mc) != offsetof(proj_t, mc) || sizeof(proj04_t) > offsetof(proj_t, scene))
+    if (offsetof(proj04_t, mc) != offsetof(proj05_t, mc) || sizeof(proj04_t) > offsetof(proj05_t, scene) ||
+        sizeof(proj05_t) - offsetof(proj05_t, bpm) != sizeof *p - offsetof(proj_t, bpm) ||
+        offsetof(proj05_t, panel) != offsetof(proj_t, panel))
         return 0;
-    if (len == (int)sizeof(proj03_t) && p->magic == PROJ_MAGIC_PJ03 && offsetof(proj03_t, r) == offsetof(proj_t, mx)) {
-        move(&p->mc, b + offsetof(proj03_t, mc), (uint32_t)sizeof p->mc);   /* PJ03 to PJ04: the tail first, then the
-                                                                             * rows from the last voice: each moves up,
-                                                                             * past what is left */
+    if (len == (int)sizeof(proj03_t) && p->magic == PROJ_MAGIC_PJ03 && offsetof(proj03_t, r) == offsetof(proj05_t, mx)) {
+        move(b + offsetof(proj05_t, mc), b + offsetof(proj03_t, mc), (uint32_t)sizeof(macros_t));   /* PJ03 to PJ04:
+                                                                             * the tail first, then the rows from the
+                                                                             * last voice: each moves up, past what is
+                                                                             * left */
         for (v = (int)MX_VOICES - 1; v >= 0; v--) {
-            move(p->mx.r[v], b + offsetof(proj03_t, r) + (uint32_t)v * NDST_PJ03 * sizeof(row_t),
-                 NDST_PJ03 * (uint32_t)sizeof(row_t));
-            rows_new(p->mx.r[v]);
+            row_t *r = (row_t *)(void *)(b + offsetof(proj05_t, mx) + (uint32_t)v * NDST * sizeof(row_t));
+            move(r, b + offsetof(proj03_t, r) + (uint32_t)v * NDST_PJ03 * sizeof(row_t), NDST_PJ03 * (uint32_t)sizeof(row_t));
+            rows_new(r);
         }
-        zero(b + offsetof(proj_t, mx) + sizeof p->mx,
-             (uint32_t)(offsetof(proj_t, mc) - offsetof(proj_t, mx) - sizeof p->mx));
+        zero(b + offsetof(proj05_t, mx) + sizeof(matrix_t),
+             (uint32_t)(offsetof(proj05_t, mc) - offsetof(proj05_t, mx) - sizeof(matrix_t)));
         p->magic = PROJ_MAGIC_PJ04;
         len = (int)sizeof(proj04_t);
     }
-    if (len != (int)sizeof(proj04_t) || p->magic != PROJ_MAGIC_PJ04)
+    if (len == (int)sizeof(proj04_t) && p->magic == PROJ_MAGIC_PJ04) {
+        zero(b + sizeof(proj04_t), (uint32_t)(sizeof(proj05_t) - sizeof(proj04_t)));   /* PJ04 to PJ05: scene 1
+                                                                                         * playing, SWITCH at the bar,
+                                                                                         * no locks */
+        p->magic = PROJ_MAGIC_PJ05;
+        len = (int)sizeof(proj05_t);
+    }
+    if (len != (int)sizeof(proj05_t) || p->magic != PROJ_MAGIC_PJ05)
         return 0;
-    zero(b + sizeof(proj04_t), (uint32_t)(sizeof *p - sizeof(proj04_t)));   /* PJ04 to PJ05: scene 1 playing, SWITCH
-                                                                             * at the bar, no locks */
+    move(b + offsetof(proj_t, bpm), b + offsetof(proj05_t, bpm),   /* PJ05 to PJ06: the tail up past the wider */
+         (uint32_t)(sizeof(proj05_t) - offsetof(proj05_t, bpm)));  /* panels, then each panel from the last */
+    for (v = (int)MX_VOICES - 1; v >= 0; v--) {
+        const uint8_t *o = b + offsetof(proj05_t, panel) + (uint32_t)v * sizeof(panel05_t);
+        uint8_t cycle = o[offsetof(panel05_t, cycle)], track = o[offsetof(panel05_t, track)];
+        voice_panel_t *n = &p->panel[v];
+        move(n->f, o, VP_N_PJ05 * (uint32_t)sizeof(float));
+        zero((uint8_t *)n + VP_N_PJ05 * sizeof(float), (uint32_t)(sizeof *n - VP_N_PJ05 * sizeof(float)));
+        eq_defaults(n->f);
+        n->cycle = cycle;
+        n->track = track;
+    }
     p->magic = PROJ_MAGIC;
     return 1;
+}
+
+static void preset_pack(vpreset_t *pr, const voice_panel_t *pn)   /* a panel into a preset (the EQ to its grids) */
+{
+    uint32_t i;
+    pr->cycle = pn->cycle;
+    pr->track = pn->track;
+    for (i = 0; i < VP_N_PJ05; i++)
+        pr->f[i] = pn->f[i];
+    for (i = 0; i < EQ_BANDS; i++) {
+        float g = fm_clampf(pn->f[VP_EQ_G1 + i], -EQ_DB, EQ_DB) * 2.0f, f = fm_clampf(pn->f[VP_EQ_F1 + i], 0.0f, 127.0f);
+        pr->eq_g[i] = (int8_t)(g < 0.0f ? -(int32_t)(0.5f - g) : (int32_t)(g + 0.5f));
+        pr->eq_f[i] = (uint8_t)(int32_t)(f + 0.5f);
+    }
+}
+
+void preset_panel(const vpreset_t *pr, voice_panel_t *out)
+{
+    uint32_t i;
+    voice_panel_default(out);
+    out->cycle = pr->cycle;
+    out->track = pr->track;
+    for (i = 0; i < VP_N_PJ05; i++)
+        out->f[i] = pr->f[i];
+    for (i = 0; i < EQ_BANDS; i++) {
+        out->f[VP_EQ_G1 + i] = (float)pr->eq_g[i] * 0.5f;
+        out->f[VP_EQ_F1 + i] = (float)pr->eq_f[i];
+    }
 }
 
 int presets_upgrade(presets_store_t *s, int len)
@@ -280,14 +373,43 @@ int presets_upgrade(presets_store_t *s, int len)
     int i;
     if (len == (int)sizeof *s)
         return s->magic == PRESETS_MAGIC;
-    if (len != (int)sizeof(presets02_t) || s->magic != PRESETS_MAGIC_VP02 ||
-        offsetof(vpreset02_t, row) != offsetof(vpreset_t, row) || offsetof(presets02_t, p) != offsetof(presets_store_t, p))
+    if (offsetof(presets02_t, p) != offsetof(presets03_t, p) || offsetof(presets03_t, p) != offsetof(presets_store_t, p) ||
+        offsetof(vpreset02_t, row) != offsetof(vpreset03_t, row))
         return 0;
-    for (i = (int)PRESETS_PER_OBJ - 1; i >= 0; i--) {   /* each preset up to its place, its new rows empty */
-        move(&s->p[i], b + offsetof(presets02_t, p) + (uint32_t)i * sizeof(vpreset02_t), (uint32_t)sizeof(vpreset02_t));
-        rows_new(s->p[i].row);
-        zero((uint8_t *)&s->p[i] + offsetof(vpreset_t, row) + sizeof s->p[i].row,
-             (uint32_t)(sizeof(vpreset_t) - offsetof(vpreset_t, row) - sizeof s->p[i].row));   /* (its padding) */
+    if (len == (int)sizeof(presets02_t) && s->magic == PRESETS_MAGIC_VP02) {
+        for (i = (int)PRESETS_PER_OBJ - 1; i >= 0; i--) {   /* VP02 to VP03: each preset up to its place, its new rows
+                                                             * empty */
+            uint8_t *n = b + offsetof(presets03_t, p) + (uint32_t)i * sizeof(vpreset03_t);
+            move(n, b + offsetof(presets02_t, p) + (uint32_t)i * sizeof(vpreset02_t), (uint32_t)sizeof(vpreset02_t));
+            rows_new((row_t *)(void *)(n + offsetof(vpreset03_t, row)));
+            zero(n + offsetof(vpreset03_t, row) + NDST * sizeof(row_t),
+                 (uint32_t)(sizeof(vpreset03_t) - offsetof(vpreset03_t, row) - NDST * sizeof(row_t)));   /* (padding) */
+        }
+        s->magic = PRESETS_MAGIC_VP03;
+        len = (int)sizeof(presets03_t);
+    }
+    if (len != (int)sizeof(presets03_t) || s->magic != PRESETS_MAGIC_VP03)
+        return 0;
+    for (i = (int)PRESETS_PER_OBJ - 1; i >= 0; i--) {   /* VP03 to VP04: each preset (copied out first) packed at its
+                                                         * place, the EQ flat */
+        vpreset03_t o;
+        voice_panel_t pn;
+        vpreset_t *n = &s->p[i];
+        uint32_t k;
+        move(&o, b + offsetof(presets03_t, p) + (uint32_t)i * sizeof(vpreset03_t), (uint32_t)sizeof o);
+        zero(n, sizeof *n);
+        for (k = 0; k < NAME_LEN; k++)
+            n->name[k] = o.name[k];
+        n->used = o.used;
+        n->from = o.from;
+        voice_panel_default(&pn);
+        for (k = 0; k < VP_N_PJ05; k++)
+            pn.f[k] = o.panel.f[k];
+        pn.cycle = o.panel.cycle;
+        pn.track = o.panel.track;
+        preset_pack(n, &pn);
+        for (k = 0; k < NDST; k++)
+            n->row[k] = o.row[k];
     }
     s->magic = PRESETS_MAGIC;
     return 1;
@@ -325,8 +447,14 @@ int presets_ok(const presets_store_t *s)
             return 0;
         if (!p->used)
             continue;
-        if (p->from >= MX_VOICES || !panel_ok(&p->panel))
+        if (p->from >= MX_VOICES || p->cycle > 1u || p->track >= TRACK_N)
             return 0;
+        for (d = 0; d < VP_N_PJ05; d++)
+            if (!(p->f[d] >= -100.0f && p->f[d] <= 100.0f))
+                return 0;
+        for (d = 0; d < EQ_BANDS; d++)
+            if (p->eq_g[d] < -30 || p->eq_g[d] > 30 || p->eq_f[d] > 127u)
+                return 0;
         for (d = 0; d < NDST; d++)
             if (!row_ok(&p->row[d]))
                 return 0;
@@ -362,7 +490,7 @@ void preset_take(vpreset_t *pr, const proj_t *p, uint32_t v)
         pr->name[d] = p->vname[v][d];
     pr->used = 1;
     pr->from = (uint8_t)v;
-    pr->panel = p->panel[v];
+    preset_pack(pr, &p->panel[v]);
     for (d = 0; d < NDST; d++)
         pr->row[d] = p->mx.r[v][d];
 }
@@ -374,7 +502,7 @@ void preset_give(const vpreset_t *pr, proj_t *p, uint32_t v, int with_patch)
         return;
     for (d = 0; d < NAME_LEN; d++)
         p->vname[v][d] = pr->name[d];
-    p->panel[v] = pr->panel;
+    preset_panel(pr, &p->panel[v]);
     if (with_patch)
         for (d = 0; d < NDST; d++) {
             p->mx.r[v][d] = pr->row[d];
@@ -385,12 +513,14 @@ void preset_give(const vpreset_t *pr, proj_t *p, uint32_t v, int with_patch)
 void preset_init(vpreset_t *pr)
 {
     static matrix_t m;                          /* (the normals: matrix_init's voice 1) */
+    voice_panel_t pn;
     uint32_t d;
     zero(pr, sizeof *pr);
     name_set(pr->name, "INIT");
     pr->used = 1;
     pr->from = 0;
-    voice_panel_default(&pr->panel);
+    voice_panel_default(&pn);
+    preset_pack(pr, &pn);
     matrix_init(&m);
     for (d = 0; d < NDST; d++)
         pr->row[d] = m.r[0][d];
@@ -403,6 +533,7 @@ void voice_copy(proj_t *p, uint32_t from, uint32_t to)
         return;
     preset_take(&t, p, from);
     preset_give(&t, p, to, 1);
+    p->panel[to] = p->panel[from];               /* (the panel exactly: a preset rounds the EQ to its grids) */
 }
 
 void lane_copy(lane_t *dst, const lane_t *src)

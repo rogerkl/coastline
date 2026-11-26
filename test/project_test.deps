@@ -1,1 +1,1 @@
-app/proj/project.c app/fx/fx.c app/lfo/lfo.c app/macro/macro.c app/patch/matrix.c app/seq/lane.c app/seq/scale.c app/dsp/voice.c app/dsp/slope.c app/dsp/contour.c app/dsp/dynamics.c app/dsp/tune.c app/seq/scene.c
+app/proj/project.c app/fx/fx.c app/lfo/lfo.c app/macro/macro.c app/patch/matrix.c app/seq/lane.c app/seq/scale.c app/dsp/voice.c app/dsp/slope.c app/dsp/contour.c app/dsp/dynamics.c app/dsp/tune.c app/seq/scene.c app/dsp/eq.c

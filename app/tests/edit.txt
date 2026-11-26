@@ -2,7 +2,8 @@
 #   app/build/host/coastline_host app/tests/edit.txt app/build/host
 # Each page's K1..K4 change the selected voice's parameters (vNpM: voice N's parameter M x 1000, dsp/voice.h VP_*:
 # 0 PITCH 1 FINE 2 LIN FM 3 OVERTONE 6 MULT CV 8 FALL 11 SUSTAIN 18 PAN 19 GLIDE); ALGORITHM picks the voice. EDIT has
-# OSC, TIMBRE, OUT, UTIL (page 0, 1, 4, 5; SELECT and EDIT again turn them); ENV (group 8) has SLOPE and CONTOUR (page 2,
+# OSC, TIMBRE, OUT, EQ, UTIL (page 0, 1, 4, 6, 5; SELECT and EDIT again turn them; EQ: eq.txt, decision 41); ENV (group
+# 8) has SLOPE and CONTOUR (page 2,
 # 3; ENV again and SELECT toggle them), on ENV only (decision 39); each button goes back to its own page as it was. A
 # fast turn goes further; it all survives SAVE and a restart.
 wait 600
@@ -78,14 +79,16 @@ shot edit-contour.png
 tap EDIT
 expect group 0
 expect page 4
-# UTIL: GLIDE; K3 does nothing here
+# EQ (eq.txt), then UTIL: GLIDE; K3 does nothing here
+tap EDIT
+expect page 6
 tap EDIT
 expect page 5
 turn K2 20
 expect v0p19 100
 turn K3 5
 shot edit-util.png
-# the pages wrap, over EDIT's four
+# the pages wrap, over EDIT's five
 tap EDIT
 expect page 0
 turn SELECT -1

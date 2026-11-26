@@ -272,6 +272,9 @@ static voice_t voices[NVOICES] PLAT_POOL;
 /* the voices' outputs, two blocks by turns: the cables read last block's (decision 13) while this one's is made */
 static float vbuf[2][NVOICES][NOUT][APP_BLOCK] PLAT_POOL;
 static uint32_t vcur;
+static eq_t veq[NVOICES];                /* each voice's EQ (decision 41: after DYN, before LEVEL, PAN and SEND) */
+static float eqbuf[NVOICES][APP_BLOCK];  /* its output this block, */
+static const float *mix_in[NVOICES];     /* and what the mix takes of the voice: that, or DYN while the EQ is flat */
 static float audio_rows[NVOICES][3][APP_BLOCK] PLAT_POOL;   /* the audio rows' cables (LIN FM, BALANCE IN) a block,
                                                              * and RANDOM CLOCK's (decision 37) */
 static srcctx_t ctx;                     /* the block's sources (patch/eval.h) */
@@ -371,6 +374,8 @@ static void render_voice(uint32_t v)
         voice_render(&voices[v], &block_panel[v], &in, &out, pos, next - pos);
         pos = next;
     }
+    mix_in[v] = eq_render(&veq[v], &block_panel[v].f[VP_EQ_G1], &block_panel[v].f[VP_EQ_F1], out.dyn, eqbuf[v],
+                          block_n);              /* (DYN, the matrix's source, stays before it) */
     a = ctx_lane(&ctx, 2u * v, block_n - 1u);
     now_note[v] = a.gate > 0.0f ? 48 + (int32_t)fm_floorf(a.cv * 12.0f + 0.5f) : -1;
     if (now_note[v] >= 0)
@@ -652,6 +657,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             block_panel[v].f[VP_MULTIPLY] = 1.0f;
             block_panel[v].f[VP_MULT_ATT] = 1.0f;
             block_panel[v].f[VP_LINFM] = 0.6f;
+            block_panel[v].f[VP_EQ_G1] = block_panel[v].f[VP_EQ_G3] = 6.0f;   /* (every EQ band on) */
+            block_panel[v].f[VP_EQ_G2] = block_panel[v].f[VP_EQ_G4] = -6.0f;
         }
         voices[v].quality = set.quality;
         voices[v].overdrive = rp->overdrive;
@@ -699,7 +706,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             for (i = i0; i < i1; i++) {
                 float sl = 0.0f, sr = 0.0f, ss = 0.0f;
                 for (v = 0; v < nvoices_now; v++) {
-                    float y = vbuf[vcur][v][6][i];
+                    float y = mix_in[v][i];
                     sl += y * gl[v];
                     sr += y * gr[v];
                     ss += y * sg[v];
@@ -1025,8 +1032,10 @@ void app_init(void)
     uint32_t v;
     proj_take(&pbuf, lbuf, load_all());
     solo = 0;                                    /* (a solo is not kept) */
-    for (v = 0; v < NVOICES; v++)
+    for (v = 0; v < NVOICES; v++) {
         voice_init(&voices[v], &prj.panel[v], 1u + v);
+        eq_init(&veq[v]);
+    }
     for (v = 0; v < NLANES; v++) {
         lane_run_init(&lrun[v], 0x9E3779B9u * (v + 1u));
         lrun[v].empty_c3 = (uint8_t)(v & 1u);    /* (B lanes: empty, at C3) */
@@ -1230,8 +1239,12 @@ static void input(void)
         } else if (voice_group() && ((btn >> B_OCTUP) & 1u) && k >= EN_K1 && k <= EN_K4) {
             patch_from_here(k);                  /* OCT+ held + a knob: that input's row in PATCH */
             oct_used |= 2u;
-        } else if ((btn >> B_SEL) & 1u) {        /* SCL held: the global scale and root */
-            scl_turn(k, e);
+        } else if ((btn >> B_SEL) & 1u) {        /* SCL held: the global scale and root (on EQ the bands' frequencies:
+                                                  * ui/edit.c, decision 41) */
+            if (eq_scl_turn(k, e))
+                kb.scl_turned = 1;
+            else
+                scl_turn(k, e);
         } else if (seq_turn(k, e)) {             /* steps held on SEQ, or the record cursor */
             ;
         } else if (set.group == GRP_GLO) {

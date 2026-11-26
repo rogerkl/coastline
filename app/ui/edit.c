@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* The voice pages (DESIGN.md section 9) for the voice ALGORITHM picks: EDIT's OSC, TIMBRE, OUT, UTIL, and ENV's SLOPE
- * and CONTOUR (decision 39: on ENV only). K1..K4 set the page's four controls. Each button shows its page as it was
- * (EDIT's set.page, ENV's set.env_page); again, or SELECT, turns it: EDIT's four, ENV's two.
+/* The voice pages (DESIGN.md section 9) for the voice ALGORITHM picks: EDIT's OSC, TIMBRE, OUT, EQ, UTIL, and ENV's
+ * SLOPE and CONTOUR (decision 39: on ENV only). K1..K4 set the page's four controls (on EQ the bands' gains; SCL held,
+ * their frequencies: decision 41). Each button shows its page as it was (EDIT's set.page, ENV's set.env_page); again, or
+ * SELECT, turns it: EDIT's five, ENV's two.
  * The top shows the voice in its colour and the button's pages, the middle a graph, the bottom the four knobs.
  * Part of app.c (the unity build). */
 
-enum { PG_OSC, PG_TIMBRE, PG_SLOPE, PG_CONTOUR, PG_OUT, PG_UTIL, NPAGES };   /* (set.page keeps these numbers) */
-static const char *const PAGE_NAME[NPAGES] = {"OSC", "TIMBRE", "SLOPE", "CONTOUR", "OUT", "UTIL"};
-#define EDIT_PAGES 4u
+enum { PG_OSC, PG_TIMBRE, PG_SLOPE, PG_CONTOUR, PG_OUT, PG_UTIL, PG_EQ, NPAGES };   /* (set.page keeps these numbers) */
+static const char *const PAGE_NAME[NPAGES] = {"OSC", "TIMBRE", "SLOPE", "CONTOUR", "OUT", "UTIL", "EQ"};
+#define EDIT_PAGES 5u
 #define ENV_PAGES 2u
-static const uint8_t EDIT_PG[EDIT_PAGES] = {PG_OSC, PG_TIMBRE, PG_OUT, PG_UTIL};
-static const char *const EDIT_TABS[EDIT_PAGES] = {"OSC", "TIMBRE", "OUT", "UTIL"};
+static const uint8_t EDIT_PG[EDIT_PAGES] = {PG_OSC, PG_TIMBRE, PG_OUT, PG_EQ, PG_UTIL};
+static const char *const EDIT_TABS[EDIT_PAGES] = {"OSC", "TIMBRE", "OUT", "EQ", "UTIL"};
 static const char *const ENV_TABS[ENV_PAGES] = {"SLOPE", "CONTOUR"};
 
 static int voice_group(void) { return set.group == GRP_EDIT || set.group == GRP_ENV; }   /* a voice page shows */
@@ -19,7 +20,7 @@ static uint32_t voice_page(void)                 /* the voice page showing (EDIT
 {
     return set.group == GRP_ENV ? PG_SLOPE + set.env_page : set.page;
 }
-static uint32_t edit_tab(void)                   /* EDIT's page, 0..3 */
+static uint32_t edit_tab(void)                   /* EDIT's page, 0..4 */
 {
     uint32_t i;
     for (i = 0; i < EDIT_PAGES && EDIT_PG[i] != set.page; i++)
@@ -27,7 +28,8 @@ static uint32_t edit_tab(void)                   /* EDIT's page, 0..3 */
     return i < EDIT_PAGES ? i : 0u;
 }
 
-enum { F_NONE, F_SEMI, F_CENT, F_PCT, F_BIP, F_RISE, F_FALL, F_RESP, F_ONSET, F_DECAY, F_MODE, F_PAN, F_GLIDE };
+enum { F_NONE, F_SEMI, F_CENT, F_PCT, F_BIP, F_RISE, F_FALL, F_RESP, F_ONSET, F_DECAY, F_MODE, F_PAN, F_GLIDE, F_DB,
+       F_HZ };
 #define K_MODE (-1)                      /* SLOPE's Mode: Cycle and Track on one knob (decision 9) */
 #define K_NONE (-2)
 typedef struct {
@@ -50,7 +52,13 @@ static const knob_t KNOBS[NPAGES][4] = {
      {"LEVEL", VP_LEVEL, F_PCT, 0.0f, 1.0f, 0.01f}, {"PAN", VP_PAN, F_PAN, -1.0f, 1.0f, 0.02f}},
     {{"MATH CH2", VP_MATH_ATT, F_BIP, -1.0f, 1.0f, 0.01f}, {"GLIDE", VP_GLIDE, F_GLIDE, 0.0f, 1.0f, 0.005f}, NO_KNOB,
      NO_KNOB},
+    {{"LOW", VP_EQ_G1, F_DB, -EQ_DB, EQ_DB, EQ_DB_STEP}, {"LO MID", VP_EQ_G2, F_DB, -EQ_DB, EQ_DB, EQ_DB_STEP},
+     {"HI MID", VP_EQ_G3, F_DB, -EQ_DB, EQ_DB, EQ_DB_STEP}, {"HIGH", VP_EQ_G4, F_DB, -EQ_DB, EQ_DB, EQ_DB_STEP}},
 };
+/* the EQ's frequencies (SCL held on EQ: decision 41), a semitone a detent within each band's range (eq.h) */
+static const knob_t EQF_KNOBS[EQ_BANDS] = {
+    {"LOW", VP_EQ_F1, F_HZ, 0.0f, 68.0f, 1.0f}, {"LO MID", VP_EQ_F2, F_HZ, 16.0f, 96.0f, 1.0f},
+    {"HI MID", VP_EQ_F3, F_HZ, 40.0f, 116.0f, 1.0f}, {"HIGH", VP_EQ_F4, F_HZ, 68.0f, 119.0f, 1.0f}};
 
 static const knob_t *knob_of(int vp)             /* the EDIT pages' knob for a parameter (its step, how it reads) */
 {
@@ -60,6 +68,9 @@ static const knob_t *knob_of(int vp)             /* the EDIT pages' knob for a p
         for (i = 0; i < 4u; i++)
             if (KNOBS[p][i].idx == vp)
                 return &KNOBS[p][i];
+    for (i = 0; i < EQ_BANDS; i++)
+        if (EQF_KNOBS[i].idx == vp)
+            return &EQF_KNOBS[i];
     other.name = macro_param_name(vp);
     other.idx = (int8_t)vp;
     other.fmt = F_PCT;
@@ -86,6 +97,20 @@ static void pct_text(float v, int plus, char *t)
 {
     fixed_text(roundi(v * 100.0f), 0, plus, t);
     text_cat(t, "%");
+}
+
+static void hz_text(float hz, char *t)            /* (t: empty) */
+{
+    char u[16];
+    if (hz < 1000.0f) {
+        fixed_text(roundi(hz), 0, 0, u);
+        text_cat(t, u);
+        text_cat(t, " HZ");
+    } else {
+        fixed_text(hz < 10000.0f ? roundi(hz * 0.01f) : roundi(hz * 0.001f), hz < 10000.0f ? 1 : 0, 0, u);
+        text_cat(t, u);
+        text_cat(t, " KHZ");
+    }
 }
 
 static float resp_factor(float b)               /* Vari-Response's factor on a stage's time (shape.h) */
@@ -164,6 +189,17 @@ static void knob_value(const voice_panel_t *p, const knob_t *k, char *t)
             text_cat(t, "OFF");
         else
             time_text(voice_glide_time(v), t);
+        break;
+    case F_DB:                                   /* +3.5 DB, -12 DB, 0 DB */
+        if (fm_fabsf(v - (float)roundi(v)) > 0.01f)
+            fixed_text(roundi(v * 10.0f), 1, 1, u);
+        else
+            fixed_text(roundi(v), 0, roundi(v) != 0, u);
+        text_cat(t, u);
+        text_cat(t, " DB");
+        break;
+    case F_HZ:                                   /* 120 HZ, 2.4 KHZ, 12 KHZ */
+        hz_text(eq_band_hz(v), t);
         break;
     default:
         break;
@@ -258,6 +294,25 @@ static void edit_turn(uint32_t enc, int32_t e)
     }
 }
 
+/* SCL held + K1..K4 on EQ (decision 41): the bands' frequencies, as their knobs (macro learn and scene locks take
+ * them); 1 taken (SCL then toggles no keyboard mode on its release) */
+static int eq_on_page(void) { return set.group == GRP_EDIT && set.page == PG_EQ; }
+static int eq_scl_turn(uint32_t enc, int32_t e)
+{
+    const knob_t *k;
+    float *f, before;
+    if (!eq_on_page() || enc < EN_K1 || enc > EN_K4)
+        return 0;
+    k = &EQF_KNOBS[enc - EN_K1];
+    f = &prj.panel[set.voice].f[k->idx];
+    before = *f;
+    knob_turn(&prj.panel[set.voice], k, e);
+    if (*f != before)
+        set_dirty = 1;
+    learn_param(set.voice, k->idx, before, *f);
+    return 1;
+}
+
 /* SCL held on SLOPE in LOCK (decision 38): the keys play the interval, a note's distance from C4 (C5 +12, C3 -12),
  * latched; the keys' octave reaches the rest of -24..+24 (C2 at OCT -2, C6 at OCT +1) */
 static int slope_keys(uint32_t btn)
@@ -347,6 +402,70 @@ static void level_bar(float v, float full, uint16_t c)   /* a live level at the 
     cv_rect(232, GH - 8 - h, 4, h, c);
 }
 
+/* the EQ's response (decision 41): 20 Hz..20 kHz across EQW px from EQX0, 2.8 px a dB about GMID; worked out again
+ * only when one of its eight values changes */
+#define EQX0 8
+#define EQW 224
+#define EQ_PX_DB 2.8f
+static float eq_curve[EQW];
+static float eq_drawn[2u * EQ_BANDS] = {-1000.0f};
+static int32_t eq_x(float semi) { return EQX0 + roundi(semi * ((float)(EQW - 1) / (12.0f * 9.96578428f))); }
+static int32_t eq_y(float db) { return clamp(GMID - roundi(db * EQ_PX_DB), 14, GH - 14); }
+
+static void eq_curve_update(const voice_panel_t *p)
+{
+    eq_coef_t c[EQ_BANDS];
+    uint32_t i, b;
+    for (i = 0; i < 2u * EQ_BANDS && eq_drawn[i] == p->f[VP_EQ_G1 + i]; i++)
+        ;
+    if (i == 2u * EQ_BANDS)
+        return;
+    for (i = 0; i < 2u * EQ_BANDS; i++)
+        eq_drawn[i] = p->f[VP_EQ_G1 + i];
+    for (b = 0; b < EQ_BANDS; b++)
+        eq_coef(b, p->f[VP_EQ_G1 + b], p->f[VP_EQ_F1 + b], &c[b]);
+    for (i = 0; i < EQW; i++) {
+        float hz = EQ_HZ0 * fm_exp2f((float)i * (9.96578428f / (float)(EQW - 1))), db = 0.0f;
+        for (b = 0; b < EQ_BANDS; b++)
+            if (p->f[VP_EQ_G1 + b] != 0.0f)
+                db += eq_mag_db(&c[b], hz);
+        eq_curve[i] = db;
+    }
+}
+
+static void draw_eq(const voice_panel_t *p, uint16_t c)   /* the curve, its grid, a numbered mark at each band */
+{
+    static const float MARK[3] = {38.04f, 77.90f, 117.76f};   /* 100 Hz, 1 kHz, 10 kHz (semitones above 20 Hz) */
+    static const char *const MARK_T[3] = {"100", "1K", "10K"};
+    int32_t x, prev = 0, i;
+    eq_curve_update(p);
+    cv_rect(EQX0, GMID, EQW, 1, C_LINE);
+    for (x = EQX0; x < EQX0 + EQW; x += 4) {     /* +-12 dB, dotted */
+        cv_rect(x, eq_y(12.0f), 1, 1, C_LINE);
+        cv_rect(x, eq_y(-12.0f), 1, 1, C_LINE);
+    }
+    for (i = 0; i < 3; i++) {
+        int32_t mx = eq_x(MARK[i]), y;
+        for (y = 16; y < GH - 14; y += 4)
+            cv_rect(mx, y, 1, 1, C_LINE);
+        cv_text(mx - text_w(&FONT_XS, MARK_T[i]) / 2, GH - 11, &FONT_XS, MARK_T[i], C_DIM);
+    }
+    for (i = 0; i < EQW; i++) {
+        int32_t y = eq_y(eq_curve[i]);
+        if (i)
+            cv_line(EQX0 + i - 1, prev, EQX0 + i, y, c);
+        prev = y;
+    }
+    for (i = 0; i < (int32_t)EQ_BANDS; i++) {
+        float s = fm_clampf(p->f[VP_EQ_F1 + i], EQ_SEMI_LO[i], EQ_SEMI_HI[i]);
+        int32_t bx = eq_x(s), by = eq_y(eq_curve[clamp(bx - EQX0, 0, EQW - 1)]);
+        char d[2] = {(char)('1' + i), 0};
+        int on = p->f[VP_EQ_G1 + i] != 0.0f;
+        cv_rect(bx - 2, by - 2, 5, 5, on ? c : C_GRAY);
+        cv_text(bx - text_w(&FONT_XS, d) / 2, by - 12, &FONT_XS, d, on ? C_WHITE : C_GRAY);
+    }
+}
+
 static void draw_edit(void)
 {
     const voice_panel_t *p = &prj.panel[set.voice];
@@ -433,6 +552,13 @@ static void draw_edit(void)
         cv_text(6, 2, &FONT_XS, "ONSET, DECAY, SUSTAIN, RELEASE", C_GRAY);
         break;
     }
+    case PG_EQ: {                                /* the response, the four bands */
+        int scl = (ui.btn >> B_SEL) & 1u;
+        draw_eq(p, c);
+        cv_text(6, 2, &FONT_XS, "EQ", C_GRAY);
+        cv_text(24, 2, &FONT_XS, scl ? "FREQUENCY: K1-K4" : "SCL + KNOBS: FREQUENCY", scl ? C_WHITE : C_DIM);
+        break;
+    }
     default: {                                   /* UTIL: Voltage Math's and Random's outputs */
         float m = clampf(scope_math, -10.0f, 10.0f);
         int32_t w = roundi(fm_fabsf(m) * 10.0f);
@@ -458,7 +584,8 @@ static void draw_edit(void)
 
     cv_begin(240, 102, C_BLACK);
     for (i = 0; i < 4u; i++) {
-        const knob_t *k = &KNOBS[pg][i];
+        const knob_t *k = pg == PG_EQ && ((ui.btn >> B_SEL) & 1u) ? &EQF_KNOBS[i] : &KNOBS[pg][i];   /* (SCL held on
+                                                                                    * EQ: the frequencies) */
         if (k->idx == K_NONE)
             continue;
         knob_value(p, k, t);

@@ -4,19 +4,25 @@
 #include "macro.h"
 
 static const float PLO[VP_N] = {[VP_PITCH] = -PITCH_RANGE, [VP_FINE] = -FINE_RANGE, [VP_MULT_ATT] = -1.0f,
-                                [VP_SLOPE_RESP] = -1.0f, [VP_MATH_ATT] = -1.0f, [VP_PAN] = -1.0f};
+                                [VP_SLOPE_RESP] = -1.0f, [VP_MATH_ATT] = -1.0f, [VP_PAN] = -1.0f,
+                                [VP_EQ_G1] = -EQ_DB, [VP_EQ_G2] = -EQ_DB, [VP_EQ_G3] = -EQ_DB, [VP_EQ_G4] = -EQ_DB,
+                                [VP_EQ_F1] = 0.0f, [VP_EQ_F2] = 16.0f, [VP_EQ_F3] = 40.0f, [VP_EQ_F4] = 68.0f};
 static const float PHI[VP_N] = {[VP_PITCH] = PITCH_RANGE, [VP_FINE] = FINE_RANGE, [VP_LINFM] = 1.0f,
                                 [VP_OVERTONE] = 1.0f, [VP_OVT_ATT] = 1.0f, [VP_MULTIPLY] = 1.0f, [VP_MULT_ATT] = 1.0f,
                                 [VP_RISE] = 1.0f, [VP_FALL] = 1.0f, [VP_SLOPE_RESP] = 1.0f, [VP_ONSET] = 1.0f,
                                 [VP_SUSTAIN] = 1.0f, [VP_DECAY] = 1.0f, [VP_CONTOUR_RESP] = 1.0f, [VP_BALANCE] = 1.0f,
                                 [VP_DYNAMICS] = 1.0f, [VP_MATH_ATT] = 1.0f, [VP_LEVEL] = 1.0f, [VP_PAN] = 1.0f,
-                                [VP_GLIDE] = 1.0f, [VP_SEND] = 1.0f};
+                                [VP_GLIDE] = 1.0f, [VP_SEND] = 1.0f,
+                                [VP_EQ_G1] = EQ_DB, [VP_EQ_G2] = EQ_DB, [VP_EQ_G3] = EQ_DB, [VP_EQ_G4] = EQ_DB,
+                                [VP_EQ_F1] = 68.0f, [VP_EQ_F2] = 96.0f, [VP_EQ_F3] = 116.0f, [VP_EQ_F4] = 119.0f};
+                                /* (the EQ's frequencies: eq.h EQ_SEMI_LO, EQ_SEMI_HI) */
 static const char *const PNAME[VP_N] = {"PITCH", "FINE", "LIN FM", "OVERTONE", "OVT CV", "MULTIPLY", "MULT CV", "RISE",
                                         "FALL", "SLOPE RESP", "ONSET", "SUSTAIN", "DECAY", "CONT RESP", "BALANCE",
-                                        "DYNAMICS", "MATH CH2", "LEVEL", "PAN", "GLIDE", "SEND"};
+                                        "DYNAMICS", "MATH CH2", "LEVEL", "PAN", "GLIDE", "SEND", "EQ LOW", "EQ LO MID",
+                                        "EQ HI MID", "EQ HIGH", "LOW HZ", "LO MID HZ", "HI MID HZ", "HIGH HZ"};
 static const char *const PSHORT[VP_N] = {"PIT", "FINE", "LFM", "OVT", "OVTC", "MULT", "MLTC", "RISE", "FALL", "SRSP",
                                          "ONS", "SUS", "DEC", "CRSP", "BAL", "DYN", "MATH", "LEV", "PAN", "GLID",
-                                         "SND"};
+                                         "SND", "LO", "LMID", "HMID", "HI", "LOF", "LMF", "HMF", "HIF"};
 static const char *const FXNAME[FXP_N] = {"DLY TIME", "DLY FB", "DLY TONE", "DLY LEV", "REV DEC", "REV TONE",
                                           "REV<DLY", "REV LEV"};
 

@@ -16,7 +16,8 @@ void voice_panel_default(voice_panel_t *p)
         [VP_RISE] = 0.61f, [VP_FALL] = 0.67f, [VP_SLOPE_RESP] = 0.0f,     /* (a 3 Hz Slope into Multiply) */
         [VP_ONSET] = 0.05f, [VP_SUSTAIN] = 0.39f, [VP_DECAY] = 0.28f, [VP_CONTOUR_RESP] = 0.5f,   /* (1 ms, 2.8 V, 0.1 s) */
         [VP_BALANCE] = 0.35f, [VP_DYNAMICS] = 1.0f, [VP_MATH_ATT] = 0.0f, [VP_LEVEL] = 0.8f, [VP_PAN] = 0.0f,
-        [VP_GLIDE] = 0.0f};
+        [VP_GLIDE] = 0.0f, [VP_EQ_G1] = 0.0f, [VP_EQ_G2] = 0.0f, [VP_EQ_G3] = 0.0f, [VP_EQ_G4] = 0.0f,   /* (flat) */
+        [VP_EQ_F1] = 28.0f, [VP_EQ_F2] = 52.0f, [VP_EQ_F3] = 80.0f, [VP_EQ_F4] = 104.0f};   /* (eq.h EQ_SEMI_DEF) */
     uint32_t i;
     for (i = 0; i < VP_N; i++)
         p->f[i] = DEF[i];
