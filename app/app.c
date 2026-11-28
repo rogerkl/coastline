@@ -39,7 +39,8 @@ typedef struct {
     uint8_t voice, lane;                 /* the selected voice (ALGORITHM) and lane (0..7: voice x 2 + B) */
     uint8_t last_b[NVOICES];             /* (no longer used: ALGORITHM steps through the lanes, decision 27) */
     uint8_t group, page, glo_page, seq_page, lane_page, step_page;   /* GRP_*, and each group's page */
-    uint8_t quality, cores;
+    uint8_t quality;
+    uint8_t cores_old;                   /* (no longer used: always two cores, decision 42) */
     int8_t octave;                       /* the keys: -2..+2 */
     uint8_t keyboard;                    /* SCL: the keys play on SEQ and LANES too */
     uint8_t clock_src;                   /* CLK_INT, CLK_MIDI */
@@ -63,7 +64,8 @@ static volatile uint8_t scene_play;      /* the scene playing (the render's): it
 static uint8_t set_dirty;                /* the project changed since it was loaded or saved */
 static uint8_t unit_dirty;               /* the unit's settings changed since they were saved */
 static volatile uint8_t solo;            /* a voice soloed (1..4; 0 none): the others silent in the mix (ui/keys.c) */
-static int two_cores;                    /* the second core took the job at this start */
+static int two_cores;                    /* the second core took the job at this start (decision 42: always asked) */
+static uint32_t cores_now(void) { return two_cores && plat_cpu2_on() ? 2u : 1u; }   /* (1: it failed, cpu2_fallback) */
 
 /* The coded demo: the host scripts' fixture (they know its values), and the DEMO when demo_data.h's no longer fits.
  * Four voices that sound different (a bass; a Lock-tracked Slope an octave up, blended in through Overtone (its B lane
@@ -228,7 +230,7 @@ static void settings_defaults(void)
     set.group = GRP_EDIT;
     set.page = set.glo_page = set.seq_page = set.lane_page = set.step_page = 0;
     set.quality = QUALITY_2X;
-    set.cores = 1;
+    set.cores_old = 0;
     set.octave = 0;
     set.keyboard = 0;
     set.clock_src = CLK_INT;
@@ -248,7 +250,7 @@ static int settings_ok(void)
     if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_ENV || set.fx_page > 4u ||
         set.home_page > NMPAGES || set.patch_page > 1u || (set.proj >= NPROJ && set.proj != PROJ_NONE) ||
         set.page >= 6u || set.glo_page > 5u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
-        set.quality >= QUALITY_N || set.cores < 1u || set.cores > 2u || set.octave < -2 || set.octave > 2 ||
+        set.quality >= QUALITY_N || set.octave < -2 || set.octave > 2 ||
         set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES || set.worst > 2u ||
         set.env_page > 1u)
         return 0;
@@ -1047,7 +1049,8 @@ void app_init(void)
     clk.source = set.clock_src;
     if (clk.source == CLK_INT)
         clk_start(&clk);                         /* it plays from the start */
-    if (set.cores == 2u && plat_cpu2_set(1) == 0)   /* (only now, at power-on, may it start) */
+    if (plat_cpu2_set(1) == 0)                   /* two cores (decision 42; only now, at power-on, may it start); one
+                                                  * if it does not answer or was barred after a failure */
         two_cores = 1;
 }
 

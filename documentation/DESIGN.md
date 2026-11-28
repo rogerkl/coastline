@@ -384,7 +384,7 @@ Definitions (milestone 6):
 - A **project** is the four voices (panels and names), the matrix, the four scenes (each its eight lanes and its locks;
   the lanes' mutes), the playing scene and SWITCH, the macro pages, the tempo, the global scale and root, OVERDRIVE,
   DRIFT and WOODINESS, and the voice mutes (decisions 20, 33, 34). The **unit**
-  keeps the rest: QUALITY, CORES, the MIDI channels and clock source, the keys' octave and keyboard mode, the pages, and
+  keeps the rest: QUALITY, the MIDI channels and clock source, the keys' octave and keyboard mode, the pages, and
   which slot is current. The unit settings are saved with every project save and load.
 - **8 project slots** and **32 voice presets**. Names are 12 characters from ` A–Z 0–9 -+/&.#'!?`: K2 moves the cursor,
   K3 changes the character. Macro labels and page names stay automatic (decision 18).
@@ -444,7 +444,7 @@ Definitions (milestone 6):
 
 **Later:** a morph toward a scene's locks, MIDI into the B lanes (the 0-Coast's MIDI B idea), motion recording of macros, song/chain of lane patterns.
 
-**Risk to check early:** CPU. Four wavefolders with alias control plus four audio-rate Slopes and audio-rate matrix paths may not fit. Prototype one voice and measure. The matrix runs at audio rate for audio destinations only and at control rate elsewhere (invisible to the user). Four voices are fixed (decision 6): if they don't fit, the GLO quality setting lowers alias control and matrix rate first.
+**Risk to check early:** CPU. Four wavefolders with alias control plus four audio-rate Slopes and audio-rate matrix paths may not fit. Prototype one voice and measure. The matrix runs at audio rate for audio destinations only and at control rate elsewhere (invisible to the user). Four voices are fixed (decision 6): if they don't fit, the GLO quality setting lowers alias control and matrix rate first. Measured on the FM-1: they fit at 2X on two cores (decision 42).
 
 ## 12. Open questions: decided
 
@@ -469,7 +469,7 @@ Decided Nov 15, 2026. Do not reopen them.
 17. **Learn adds a target for every parameter turned** (up to four; the same one again moves its MAX).
 18. **Labels and page names are automatic** in v1; a text editor comes with projects.
 19. **White keys on every HOME page mute** (1–8 lanes, 9–12 voices), as the Perform page's; they play there only in keyboard mode.
-20. **A project keeps its sound:** besides section 10's list, the global scale and root, OVERDRIVE, DRIFT, WOODINESS and the voice mutes. The unit keeps QUALITY, CORES, MIDI and clock settings, the keys and the pages.
+20. **A project keeps its sound:** besides section 10's list, the global scale and root, OVERDRIVE, DRIFT, WOODINESS and the voice mutes. The unit keeps QUALITY, MIDI and clock settings, the keys and the pages.
 21. **Saving while playing is allowed:** the sound pauses for the flash erase (two objects a project), the lanes carry on.
 22. **Import/export over USB** is fm1-base's whole backup and restore (every project, the presets, the unit settings); single projects later if wanted.
 23. **Voice copy and lane copy are in v1** (milestone 6): SAVE held + ALGORITHM on EDIT, SAVE held + black key 1–8.
@@ -491,6 +491,7 @@ Decided Nov 15, 2026. Do not reopen them.
 39. **SLOPE and CONTOUR on ENV only**: EDIT has OSC, TIMBRE, OUT and UTIL, ENV the voice's envelopes, SLOPE and CONTOUR; each button keeps its own page (EDIT's in the settings' page, ENV's in env_page), so going from one to the other and back shows the page left, where before ENV moved EDIT's page. ENV no longer goes straight to SLOPE: it shows the one it showed last, as EDIT does, and again (or SELECT) toggles them; EDIT again or SELECT turns EDIT's four. Both are voice pages alike: PRESETS, SAVE held + ALGORITHM, OCT+ held + a knob (OCT− back on the empty slot returns to the button it came from), EDIT or ENV closing the VOICE PRESETS sheet. Settings saved with SLOPE or CONTOUR as EDIT's page start on ENV at that page, EDIT on OSC.
 40. **A project loaded while playing starts as the playing project's SWITCH says**, as a scene does: at the next BAR or when its lane 1A ENDs its cycle, every lane from FIRST of the new project's scene, its whole sound in the same block (the render plays the project read for it until the pages take it over, a frame later); at STEP at once, the lanes where they are, as before. Before, every load was at once with the lanes where they were, so lanes of another length or division arrived out of step with each other (HEAD's 1A and 2A a step apart after BOILING, in step after STOP and PLAY). The playing project's SWITCH, not the new one's: it is the one being played. Meanwhile the old project plays on (the top bar flashes `LOAD 3`), another OCT+ replaces the request, STOP lands it at once, no scene can be asked for, and the slot the next start loads changes when it lands. A switch takes the new project's global scale for the steps after it (lane_sw_t).
 41. **An EQ on each voice**, on a new EDIT page between OUT and UTIL: a LOW shelf (20 Hz–1 kHz), two bells, LO MID (50 Hz–5.1 kHz) and HI MID (200 Hz–16 kHz) at a fixed, broad Q of 0.9, and a HIGH shelf (1–19.3 kHz); K1–K4 the gains, −15…+15 dB (0.5 dB a detent, centred: 7–12 o'clock cuts, 12–5 boosts), **SCL held + K1–K4 the frequencies** (a twelfth of an octave a detent; the knob row shows them, and SCL + K1/K2 set no scale or root there). After the voice's output, before LEVEL, PAN and SEND; the matrix's DYN source stays before it, and it has no row of its own (not in the matrix). Its values are panel parameters (VP_EQ_G1…G4, VP_EQ_F1…F4, after the others, whose numbers stay): they glide, macros learn them, scenes lock them, presets and voice copies carry them. The DSP: four biquads (the Audio EQ Cookbook's formulas), gliding on their own every 32 samples; a flat band is out of the path. Projects become PJ06 (3,552 bytes); presets VP04, their panel packed (the EQ in 8 bytes, on the knobs' grids) so 16 still fit a 3,840-byte store object; the older ones load flat. BENCH's worst case runs every band.
+42. **Two cores, always** (the FM-1 measured, 2026-11-28): the second core renders voices 3 and 4 from power-on, and there is no CORES setting any more (BENCH's K4 goes; the unit's old value is ignored). BENCH shows the cores in use: one only when the second core was given up (cpu2_fallback: it misread a job, was late, faulted, did not answer, or is barred until power-off), with the reason. QUALITY stays at 2X by default, and 4X stays for lighter projects: BENCH's AUTO with the worst case on four voices peaked at 90 % of a block at 2X and 116 % at 4X with the DEMO loaded, 70 % and 82 % with a project made from INIT (NONE 68 and 56 %, ADAA 74 and 62 %).
 
 ## 13. Firmwares worth studying for flow
 

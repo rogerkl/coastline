@@ -167,7 +167,8 @@ turn K3 2
 expect worst 2
 turn K3 -1
 expect worst 1
-turn K4 1
+# the cores: two from the start (decision 42), no knob
+turn K4 -1
 expect cores 2
 shot bench.png
 # AUTO: 20 measurements of 2.4 s (1..4 voices, then 4 + FX, each quality), then the settings as they were

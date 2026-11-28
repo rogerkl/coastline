@@ -8,9 +8,9 @@
  *   LFO, LFO SET: the four global LFOs (ui/lfo.c).
  *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
- *          delay's and the plate's longest), K4 cores (from the next start, save first). OCT+ runs AUTO: every quality
- *          with 1..4 voices, worst case on, then 4 with the FX, 2 s each, into a table (also over USB:
- *          tools/fm1_remote.py log).
+ *          delay's and the plate's longest); the cores (always two, decision 42: one only after the second failed, and
+ *          why). OCT+ runs AUTO: every quality with 1..4 voices, worst case on, then 4 with the FX, 2 s each, into a
+ *          table (also over USB: tools/fm1_remote.py log).
  * Part of app.c (the unity build). */
 
 #define GLO_PAGES 6u
@@ -101,7 +101,7 @@ void app_log(void (*line)(const char *t))       /* the table over USB-MIDI (tool
     line("COASTLINE BENCH: % of a block, peak/mean");
     t[0] = 0;
     text_cat(t, "cores ");
-    fixed_text(two_cores ? 2 : 1, 0, 0, u);
+    fixed_text((int32_t)cores_now(), 0, 0, u);
     text_cat(t, u);
     text_cat(t, ", worst case, quality x voices");
     line(t);
@@ -199,7 +199,7 @@ static void glo_turn(uint32_t enc, int32_t e)
         else if (enc == EN_K3)
             set.worst = (uint8_t)clamp((int32_t)set.worst + e, 0, 2);
         else
-            set.cores = (uint8_t)clamp((int32_t)set.cores + e, 1, 2);
+            return;
         break;
     }
     if (unit)
@@ -243,7 +243,7 @@ static void debug_line(int32_t y)                /* CPU, the last second's peak,
     fixed_text((int32_t)cpu_avg10, 1, 0, u);
     text_cat(t, u);
     text_cat(t, "%  CORES ");
-    fixed_text(two_cores ? 2 : 1, 0, 0, u);
+    fixed_text((int32_t)cores_now(), 0, 0, u);
     text_cat(t, u);
     cv_text(6, y + 16, &FONT_T, t, C_GRAY);
 }
@@ -318,7 +318,8 @@ static void draw_glo(void)
     cv_begin(240, 144, C_BLACK);
     debug_line(4);
     {
-        static const char *const KN[4] = {"K1 QUALITY", "K2 VOICES", "K3 WORST CASE", "K4 CORES"};
+        static const char *const KN[4] = {"K1 QUALITY", "K2 VOICES", "K3 WORST CASE", "CORES"};
+        static const char *const WHY[6] = {"", "MISREAD", "LATE", "BARRED", "FAULT", "NO ANSWER"};
         for (q = 0; q < 4u; q++) {
             int32_t y = 40 + (int32_t)q * 17;
             t[0] = 0;
@@ -328,10 +329,13 @@ static void draw_glo(void)
                 fixed_text(set.bench_voices, 0, 0, t);
             else if (q == 2)
                 text_cat(t, set.worst == 2u ? "ON + FX" : set.worst ? "ON" : "OFF");
-            else {
-                fixed_text(set.cores, 0, 0, t);
-                if (set.cores != (two_cores ? 2u : 1u))
-                    text_cat(t, " AT RESTART");
+            else {                               /* (no knob: two, or one after the second core failed, and why) */
+                int32_t why = plat_cpu2_gave_up();
+                fixed_text((int32_t)cores_now(), 0, 0, t);
+                if (cores_now() == 1u && why >= 1 && why <= 5) {
+                    text_cat(t, ": ");
+                    text_cat(t, WHY[why]);
+                }
             }
             cv_text(6, y, &FONT_XS, KN[q], C_GRAY);
             cv_text(234 - text_w(&FONT_XS, t), y, &FONT_XS, t, C_HI);
