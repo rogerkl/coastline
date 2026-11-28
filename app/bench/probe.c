@@ -30,10 +30,10 @@ static volatile float v_one = 1.0f, v_step = 1.0000001f, sink;
 static volatile uint32_t v_zero, isink;
 static uint16_t cold10;
 
-/* cycles x 10 an operation for t ticks over n operations (a tick: 15 cycles at 360 MHz) */
+/* cycles x 10 an operation for t ticks over n operations (a tick: 15 cycles at 360 MHz, 16.5 at 396) */
 static uint16_t c10_of(uint32_t t, uint32_t n)
 {
-    uint32_t c = t * 150u / n;
+    uint32_t c = t * (plat_cpu_396() ? 165u : 150u) / n;
     return (uint16_t)(c > 65535u ? 65535u : c);
 }
 

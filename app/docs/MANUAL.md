@@ -493,13 +493,13 @@ Press **GLO**; GLO again (or SELECT) for the next page: GLOBAL, CLOCK, LFO, LFO 
 that came too late since power-on), then the last block's render time and the cores in use. After a save, **SAVE** at the
 right is how long the flash took (the sound pauses meanwhile).
 
-OVERDRIVE, DRIFT, WOODINESS, the BPM and SWITCH belong to the project; QUALITY, the clock's source, the MIDI channels and the
-BENCH settings to the unit (section 10).
+OVERDRIVE, DRIFT, WOODINESS, the BPM and SWITCH belong to the project; QUALITY, the CPU, the clock's source, the MIDI
+channels and the BENCH settings to the unit (section 10).
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
-| CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene, or a project loaded while playing, starts: BAR, STEP or 1A END (section 8) | – |
+| CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene, or a project loaded while playing, starts: BAR, STEP or 1A END (section 8) | CPU: 360 MHZ (default) or 396 MHZ, from the next start once saved |
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
 | BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate); each voice's gate held open | VIEW: TABLE, PROFILE, CPU |
 
@@ -518,6 +518,12 @@ open:
 | 4X | 55 | 94 | 99 |
 
 At 4X, watch PEAK and XRUN on the debug line: if XRUN climbs while playing, go back to 2X.
+
+**CPU** (CLOCK, K4) runs the FM-1's processor at 396 MHz instead of 360: everything takes about 9 % less time. With
+the DEMO and four voices sounding, AUTO's peaks become NONE 49, ADAA 54, 2X 70 and 4X 91 %. It is past the chip maker's rating for mass production, so it is off unless you choose it.
+It takes effect when the FM-1 starts: turn it, save (any project save keeps the unit's settings), then switch the FM-1
+off and on; until then the page says so, and BENCH's CORES line shows the clock running. If a start fails, the next
+one is at 360 MHz again.
 
 On BENCH, **OCT+** runs **AUTO**: every quality with 1 to 4 voices, worst case on, then 4 voices with the FX, 2 seconds
 each (about 50 seconds), into the **TABLE** view.
@@ -588,7 +594,7 @@ A **project** is everything that makes the sound:
   macro pages and the voice mutes;
 - the BPM, the global scale and root, OVERDRIVE, DRIFT and WOODINESS.
 
-The **unit** keeps the rest: QUALITY, the MIDI channels and clock source, the keys' octave and keyboard mode,
+The **unit** keeps the rest: QUALITY, the CPU's clock, the MIDI channels and clock source, the keys' octave and keyboard mode,
 the pages, and which slot is current. Its settings are saved with every project save and load.
 
 There are **8 project slots**. Some come with an **example project**:

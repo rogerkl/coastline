@@ -24,11 +24,6 @@
 #define FX_QUIET_V 5e-5f                        /* below this (-100 dB re 5 V) a send or a return is silence */
 
 typedef struct {
-    int16_t *b;
-    uint32_t n, w;                              /* its length; the next write */
-} fx_line_t;
-
-typedef struct {
     float x, y;                                 /* a quadrature oscillator (the plate's modulation) */
 } fx_lfo_t;
 
@@ -42,15 +37,14 @@ typedef struct {
     uint32_t dw;
     float tone_l, tone_r, hp_l, hp_r;           /* TONE's low-pass and the 60 Hz high-pass states */
     /* the plate */
-    fx_line_t in[4], apl1, dl1, apl2, dl2, apr1, dr1, apr2, dr2;
+    int16_t *rb;                                /* its twelve lines, one after another (fx.c LOFF, LLEN) */
+    uint32_t lw[12];                            /* each one's next write */
     float bw, dampl, dampr;
     fx_lfo_t lfo;
     /* the rate converters */
     hb_t down;
-    struct {
-        float x[4 * HB39_M];
-        uint32_t w;
-    } up[2];
+    float upx[2][4 * HB39_M];                   /* the returns' interpolators, left and right (one write index) */
+    uint32_t upw;
     float xe, pend_l, pend_r;                   /* half a pair: the even input, the odd outputs to come */
     uint32_t half;
     uint32_t quiet;                             /* blocks with no send and nothing out */

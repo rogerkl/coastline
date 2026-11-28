@@ -4,7 +4,8 @@
  *   GLOBAL: the CPU debug line (CLAUDE.md); K1 QUALITY (alias control), K2 Lin FM OVERDRIVE, K3 DRIFT, K4 WOODINESS.
  *   CLOCK: K1 BPM (the internal clock), K2 SOURCE (INT, or MIDI clock in: tempo and transport from MIDI), K3 SWITCH
  *          (the project's: when a scene asked for while playing starts: at the BAR, at each lane's next STEP, when
- *          lane 1A ENDs its cycle; decision 33).
+ *          lane 1A ENDs its cycle; decision 33), K4 CPU (360 or 396 MHz, the unit's, from the next start once saved:
+ *          app_cpu_396; decision 45).
  *   LFO, LFO SET: the four global LFOs (ui/lfo.c).
  *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
@@ -110,6 +111,7 @@ void app_log(void (*line)(const char *t))       /* the table over USB-MIDI (tool
     text_cat(t, "cores ");
     fixed_text((int32_t)cores_now(), 0, 0, u);
     text_cat(t, u);
+    text_cat(t, plat_cpu_396() ? " at 396 MHz" : " at 360 MHz");
     text_cat(t, ", worst case, quality x voices");
     line(t);
     for (q = 0; q < QUALITY_N; q++)
@@ -216,7 +218,7 @@ static void glo_turn(uint32_t enc, int32_t e)
         else if (enc == EN_K3)
             prj.sw = (uint8_t)clamp((int32_t)prj.sw + e, 0, SW_N - 1), unit = 0;
         else
-            return;
+            set.cpu396 = e > 0;
         break;
     case GP_MIDI:
         midi_ch_turn(enc - EN_K1, e);
@@ -361,6 +363,9 @@ static void draw_glo(void)
             cv_text(6, 48, &FONT_B, t, clk.running ? C_HI : C_GRAY);
             cv_text(6, 72, &FONT_XS, set.clock_src == CLK_MIDI ? "MIDI CLOCK: TEMPO AND START/STOP FROM MIDI" :
                                                                "PLAY STARTS AND STOPS", C_DIM);
+            if ((int)set.cpu396 != plat_cpu_396())   /* (the start reads the saved choice) */
+                cv_text(6, 90, &FONT_XS, set.cpu396 ? "CPU 396 MHZ FROM THE NEXT START: SAVE FIRST" :
+                                                      "CPU 360 MHZ FROM THE NEXT START: SAVE FIRST", C_WHITE);
         } else {
             cv_text(6, 48, &FONT_XS, "A NOTE ON A VOICE'S CHANNEL PLAYS ITS A LANE", C_DIM);
         }
@@ -381,6 +386,7 @@ static void draw_glo(void)
             draw_knob(90, 28, set.clock_src == CLK_MIDI ? 1.0f : 0.0f, 0, C_HI, "SOURCE",
                       set.clock_src == CLK_MIDI ? "MIDI" : "INT");
             draw_knob(150, 28, (float)prj.sw / (float)(SW_N - 1u), 0, C_HI, "SWITCH", SW_NAME[prj.sw % SW_N]);
+            draw_knob(210, 28, set.cpu396 ? 1.0f : 0.0f, 0, C_HI, "CPU", set.cpu396 ? "396 MHZ" : "360 MHZ");
         } else {
             static const char *const V[NVOICES] = {"VOICE 1", "VOICE 2", "VOICE 3", "VOICE 4"};
             for (c = 0; c < NVOICES; c++) {
@@ -410,6 +416,7 @@ static void draw_glo(void)
             else {                               /* (no knob: two, or one after the second core failed, and why) */
                 int32_t why = plat_cpu2_gave_up();
                 fixed_text((int32_t)cores_now(), 0, 0, t);
+                text_cat(t, plat_cpu_396() ? " AT 396 MHZ" : " AT 360 MHZ");
                 if (cores_now() == 1u && why >= 1 && why <= 5) {
                     text_cat(t, ": ");
                     text_cat(t, WHY[why]);
@@ -431,7 +438,8 @@ static void draw_glo(void)
     }
     cv_text(6, 114, &FONT_XS, t, bench.on ? C_WHITE : C_GRAY);
     cv_text(6, 130, &FONT_T, bench.view == BV_PROFILE ? "MEAN US A BLOCK, THE LAST SECOND" :
-                             bench.view == BV_CPU ? "CYCLES AN OPERATION AT 360 MHZ" :
+                             bench.view == BV_CPU ? (plat_cpu_396() ? "CYCLES AN OPERATION AT 396 MHZ" :
+                                                                      "CYCLES AN OPERATION AT 360 MHZ") :
                                                     "PEAK / MEAN % OF A BLOCK, WORST CASE", C_DIM);
     cv_blit(0, 22);
     cv_begin(240, 74, C_BLACK);

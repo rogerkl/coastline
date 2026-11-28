@@ -148,6 +148,14 @@ expect playing 0
 turn K2 -1
 expect clock_src 0
 tap PLAY
+# K4 the CPU: 396 MHz from the next start (decision 45: the unit's; the simulator runs at its own speed)
+expect cpu396 0
+turn K4 1
+expect cpu396 1
+expect udirty 1
+shot glo-clock-cpu.png
+turn K4 -1
+expect cpu396 0
 # MIDI (past the LFO pages, ui/lfo.c and lfo.txt): voice 1 on channel 2, voice 4 off
 tap GLO
 tap GLO

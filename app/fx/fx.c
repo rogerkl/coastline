@@ -38,40 +38,42 @@ static inline int16_t q16(float x)
 }
 
 /* ------------------------------------------------------------------- lines --- */
-static void line_at(fx_line_t *l, int16_t **mem, uint32_t n)
-{
-    l->b = *mem;
-    l->n = n;
-    l->w = 0;
-    *mem += n;
-}
+/* the plate's twelve lines, one after another in rb: each one's length and place are constants, so a tap or a put
+ * reads one value of the line's (its next write), not three (BENCH's CPU view: a load costs two float operations) */
+enum { L_IN0, L_IN1, L_IN2, L_IN3, L_APL1, L_DL1, L_APL2, L_DL2, L_APR1, L_DR1, L_APR2, L_DR2, NLINES };
+static const uint32_t LLEN[NLINES] = {105u, 79u, 281u, 205u, AP1L + (uint32_t)EXC + 2u, DL1, AP2L, DL2,
+                                      AP1R + (uint32_t)EXC + 2u, DR1, AP2R, DR2};
+static const uint32_t LOFF[NLINES] = {0u, 105u, 184u, 465u, 670u, 1182u, 4483u, 5817u, 8574u, 9261u, 12387u,
+                                      14356u};   /* (the running sums of LLEN: FX_RLEN in all) */
+typedef char fx_lines_fit[14356u + DR2 == FX_RLEN && 670u + AP1L + (uint32_t)EXC + 2u == 1182u ? 1 : -1];
 
-static inline float tap(const fx_line_t *l, uint32_t d)   /* written d samples ago (1..n) */
+static inline float tap(const fx_t *f, uint32_t l, uint32_t d)   /* line l, written d samples ago (1..its length) */
 {
-    int32_t i = (int32_t)l->w - (int32_t)d;
+    int32_t i = (int32_t)f->lw[l] - (int32_t)d;
     if (i < 0)
-        i += (int32_t)l->n;
-    return (float)l->b[i] * IQ;
+        i += (int32_t)LLEN[l];
+    return (float)f->rb[LOFF[l] + (uint32_t)i] * IQ;
 }
 
-static inline void put(fx_line_t *l, float x)
+static inline void put(fx_t *f, uint32_t l, float x)
 {
-    l->b[l->w] = q16(x);
-    l->w = l->w + 1u == l->n ? 0u : l->w + 1u;
+    uint32_t w = f->lw[l];
+    f->rb[LOFF[l] + w] = q16(x);
+    f->lw[l] = w + 1u == LLEN[l] ? 0u : w + 1u;
 }
 
-static inline float ap(fx_line_t *l, uint32_t d, float g, float x)   /* (g + z^-d) / (1 + g z^-d) */
+static inline float ap(fx_t *f, uint32_t l, uint32_t d, float g, float x)   /* (g + z^-d) / (1 + g z^-d) */
 {
-    float t = tap(l, d), w = x - g * t;
-    put(l, w);
+    float t = tap(f, l, d), w = x - g * t;
+    put(f, l, w);
     return t + g * w;
 }
 
-static inline float ap_mod(fx_line_t *l, float d, float g, float x)  /* the same, its length moving */
+static inline float ap_mod(fx_t *f, uint32_t l, float d, float g, float x)  /* the same, its length moving */
 {
     uint32_t i = (uint32_t)d;
-    float a = tap(l, i), t = a + (tap(l, i + 1u) - a) * (d - (float)i), w = x - g * t;
-    put(l, w);
+    float a = tap(f, l, i), t = a + (tap(f, l, i + 1u) - a) * (d - (float)i), w = x - g * t;
+    put(f, l, w);
     return t + g * w;
 }
 
@@ -89,18 +91,26 @@ static inline float dtap(const int16_t *b, uint32_t w, float d)    /* a delay li
 
 static inline float sat(float x) { return 12.0f * fm_tanhf(x * (1.0f / 12.0f)); }   /* the delay's soft saturation */
 
-static inline void up2(float *xs, uint32_t *w, float x, float *y0, float *y1)   /* HB39 as a 1 -> 2 interpolator */
+/* HB39 as a 1 -> 2 interpolator, the left and the right return together (each coefficient read once) */
+static inline void up2(fx_t *f, float xl, float xr, float *l0, float *l1, float *r0, float *r1)
 {
-    const float *p;
-    float y = 0.0f;
-    uint32_t i;
-    *w = *w + 1u >= 2u * HB39_M ? 0u : *w + 1u;
-    xs[*w] = xs[*w + 2u * HB39_M] = x;
-    p = xs + *w + 1u;                           /* the last 2M, oldest first */
-    for (i = 1; i <= HB39_M; i++)
-        y += HB39[i - 1u] * (p[HB39_M - 1u + i] + p[HB39_M - i]);
-    *y0 = 2.0f * y;                             /* between two inputs */
-    *y1 = p[HB39_M];                            /* on one */
+    const float *p, *q;
+    float yl = 0.0f, yr = 0.0f;
+    uint32_t i, w = f->upw + 1u >= 2u * HB39_M ? 0u : f->upw + 1u;
+    f->upw = w;
+    f->upx[0][w] = f->upx[0][w + 2u * HB39_M] = xl;
+    f->upx[1][w] = f->upx[1][w + 2u * HB39_M] = xr;
+    p = f->upx[0] + w + 1u;                     /* the last 2M, oldest first */
+    q = f->upx[1] + w + 1u;
+    for (i = 1; i <= HB39_M; i++) {
+        float h = HB39[i - 1u];
+        yl += h * (p[HB39_M - 1u + i] + p[HB39_M - i]);
+        yr += h * (q[HB39_M - 1u + i] + q[HB39_M - i]);
+    }
+    *l0 = 2.0f * yl;                            /* between two inputs */
+    *l1 = p[HB39_M];                            /* on one */
+    *r0 = 2.0f * yr;
+    *r1 = q[HB39_M];
 }
 
 /* ------------------------------------------------------------- parameters --- */
@@ -167,16 +177,7 @@ void fx_init(fx_t *f, int16_t *dline, int16_t *rline)
         rline[i] = 0;
     f->dl = dline;
     f->dr = dline + FX_DLEN;
-    for (i = 0; i < 4u; i++)
-        line_at(&f->in[i], &rline, IN_LEN[i]);
-    line_at(&f->apl1, &rline, AP1L + (uint32_t)EXC + 2u);
-    line_at(&f->dl1, &rline, DL1);
-    line_at(&f->apl2, &rline, AP2L);
-    line_at(&f->dl2, &rline, DL2);
-    line_at(&f->apr1, &rline, AP1R + (uint32_t)EXC + 2u);
-    line_at(&f->dr1, &rline, DR1);
-    line_at(&f->apr2, &rline, AP2R);
-    line_at(&f->dr2, &rline, DR2);
+    f->rb = rline;                              /* (the lines' write indices: 0, as the rest) */
     f->lfo.x = 1.0f;
     fx_defaults(f->tgt);
     fx_defaults(f->par);
@@ -201,31 +202,32 @@ static void derive(fx_t *f)                     /* a block's glide of the parame
 static inline void plate(fx_t *f, float x, float *yl, float *yr)
 {
     float d, a, endl, endr, s, c;
-    uint32_t k;
     f->bw += 0.6f * (x - f->bw);                /* the input's band limit */
     d = f->bw;
-    for (k = 0; k < 4u; k++)                    /* the input's diffusion */
-        d = ap(&f->in[k], IN_LEN[k], IN_G[k], d);
-    endl = tap(&f->dl2, DL2);                   /* the halves' ends, each into the other */
-    endr = tap(&f->dr2, DR2);
+    d = ap(f, L_IN0, IN_LEN[0], IN_G[0], d);    /* the input's diffusion */
+    d = ap(f, L_IN1, IN_LEN[1], IN_G[1], d);
+    d = ap(f, L_IN2, IN_LEN[2], IN_G[2], d);
+    d = ap(f, L_IN3, IN_LEN[3], IN_G[3], d);
+    endl = tap(f, L_DL2, DL2);                  /* the halves' ends, each into the other */
+    endr = tap(f, L_DR2, DR2);
     c = f->lfo.x;                               /* the modulation: a slow rotation */
     s = f->lfo.y;
     f->lfo.x = c - LFO_W * s;
     f->lfo.y = s + LFO_W * c;
-    a = ap_mod(&f->apl1, (float)AP1L + EXC * c, -0.7f, d + f->k_decay * endr);   /* the left half */
-    s = tap(&f->dl1, DL1);
-    put(&f->dl1, a);
+    a = ap_mod(f, L_APL1, (float)AP1L + EXC * c, -0.7f, d + f->k_decay * endr);   /* the left half */
+    s = tap(f, L_DL1, DL1);
+    put(f, L_DL1, a);
     f->dampl += (1.0f - f->k_damp) * (s - f->dampl);
-    put(&f->dl2, ap(&f->apl2, AP2L, 0.5f, f->dampl * f->k_decay));
-    a = ap_mod(&f->apr1, (float)AP1R + EXC * f->lfo.y, -0.7f, d + f->k_decay * endl);   /* the right */
-    s = tap(&f->dr1, DR1);
-    put(&f->dr1, a);
+    put(f, L_DL2, ap(f, L_APL2, AP2L, 0.5f, f->dampl * f->k_decay));
+    a = ap_mod(f, L_APR1, (float)AP1R + EXC * f->lfo.y, -0.7f, d + f->k_decay * endl);   /* the right */
+    s = tap(f, L_DR1, DR1);
+    put(f, L_DR1, a);
     f->dampr += (1.0f - f->k_damp) * (s - f->dampr);
-    put(&f->dr2, ap(&f->apr2, AP2R, 0.5f, f->dampr * f->k_decay));
-    *yl = 0.6f * (tap(&f->dr1, 197) + tap(&f->dr1, 2204) - tap(&f->apr2, 1418) + tap(&f->dr2, 1479) -
-                  tap(&f->dl1, 1475) - tap(&f->apl2, 139) - tap(&f->dl2, 790));
-    *yr = 0.6f * (tap(&f->dl1, 262) + tap(&f->dl1, 2688) - tap(&f->apl2, 910) + tap(&f->dl2, 1981) -
-                  tap(&f->dr1, 1565) - tap(&f->apr2, 248) - tap(&f->dr2, 90));
+    put(f, L_DR2, ap(f, L_APR2, AP2R, 0.5f, f->dampr * f->k_decay));
+    *yl = 0.6f * (tap(f, L_DR1, 197) + tap(f, L_DR1, 2204) - tap(f, L_APR2, 1418) + tap(f, L_DR2, 1479) -
+                  tap(f, L_DL1, 1475) - tap(f, L_APL2, 139) - tap(f, L_DL2, 790));
+    *yr = 0.6f * (tap(f, L_DL1, 262) + tap(f, L_DL1, 2688) - tap(f, L_APL2, 910) + tap(f, L_DL2, 1981) -
+                  tap(f, L_DR1, 1565) - tap(f, L_APR2, 248) - tap(f, L_DR2, 90));
 }
 
 void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
@@ -277,8 +279,7 @@ void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
         yl = f->dlev * ho + f->rlev * rl;
         yr = f->dlev * hr + f->rlev * rr;
         peak_out = fm_maxf(peak_out, fm_maxf(fm_fabsf(yl), fm_fabsf(yr)));
-        up2(f->up[0].x, &f->up[0].w, yl, &l0, &l1);   /* back up to the FM-1's rate */
-        up2(f->up[1].x, &f->up[1].w, yr, &r0, &r1);
+        up2(f, yl, yr, &l0, &l1, &r0, &r1);     /* back up to the FM-1's rate */
         l[i] += l0;
         r[i] += r0;
         f->pend_l = l1;

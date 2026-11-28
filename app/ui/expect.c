@@ -26,7 +26,7 @@
  *   (scene S's locks), lkSiIf (its lock I's field f: k kind (macro.h MT_*), v voice, i its index, s slot, x its value x
  *   1000, o its own value x 1000: the scene playing's), pq (the PROJECT entry asked for while playing, decision 40:
  *   0..7 a slot, 8 INIT, 9 DEMO; -1 none), eqN (voice N's EQ: its bands running, bit b band b; decision 41), bview
- *   (BENCH's view: 0 TABLE, 1 PROFILE, 2 CPU). Command "profile NAME": the render's parts (BENCH's PROFILE) printed */
+ *   (BENCH's view: 0 TABLE, 1 PROFILE, 2 CPU), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start). Command "profile NAME": the render's parts (BENCH's PROFILE) printed */
 
 #include <stdio.h>
 
@@ -260,14 +260,15 @@ int app_expect(const char *what, int *got)
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "vpatch", "udirty",
                                         "dsync", "fxran", "solo", "lfmode", "lfsel", "wrote", "scene", "sq",
-                                        "sw", "lock", "lkheld", "pq", "bview"};
+                                        "sw", "lock", "lkheld", "pq", "bview", "cpu396"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood,
                          (int)cores_now(), clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot,
                          set.clock_src, set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
                          learn.on ? (learn.page + 1) * 10 + learn.slot + 1 : 0, sheet.slot, sheet.sel,
                          set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, vp.patch, unit_dirty, prj.dsync,
                          fx_ran, solo, prj.lfo.mode, lfo_sel, saved_mask, scene_play + 1, scene_q + 1, prj.sw,
-                         lock.on ? lock.scene + 1 : 0, lks.scene + 1, pjsw.on ? pjsw.sel : -1, bench.view};
+                         lock.on ? lock.scene + 1 : 0, lks.scene + 1, pjsw.on ? pjsw.sel : -1, bench.view,
+                         set.cpu396};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

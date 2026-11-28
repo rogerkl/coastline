@@ -52,7 +52,8 @@ typedef struct {
     uint8_t proj;                        /* the current project slot, 0..NPROJ-1, PROJ_NONE */
     uint8_t fx_page;                     /* FX: LEVEL, SEND, PAN, DELAY, REVERB */
     uint8_t env_page;                    /* ENV: 0 SLOPE, 1 CONTOUR (decision 39; set.page is EDIT's own) */
-    uint8_t rsv[5];
+    uint8_t cpu396;                      /* GLO CLOCK K4: the CPU at 396 MHz from the next start (app_cpu_396) */
+    uint8_t rsv[4];
 } settings_t;
 static settings_t set;
 static proj_t prj;                       /* the working project */
@@ -243,6 +244,15 @@ static void settings_defaults(void)
                                                   * saved (load_all: slot 1 may hold an example) */
     set.fx_page = 0;
     set.env_page = 0;
+    set.cpu396 = 0;                              /* (the stock 360 MHz: decision 45) */
+}
+
+/* the start, before the rest (plat.h APP_CPU_396): 1 = the CPU at 396 MHz, as the saved settings ask (decision 45;
+ * fm1-base starts at 360 after a start that failed, and in safe mode) */
+int app_cpu_396(void)
+{
+    settings_t s;
+    return plat_store_head(OBJ_SETTINGS, &s, sizeof s) == (int)sizeof s && s.magic == SET_MAGIC && s.cpu396 == 1u;
 }
 
 static int settings_ok(void)
@@ -253,7 +263,7 @@ static int settings_ok(void)
         set.page >= 6u || set.glo_page > 5u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
         set.quality >= QUALITY_N || set.octave < -2 || set.octave > 2 ||
         set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES || set.worst > 2u ||
-        set.env_page > 1u)
+        set.env_page > 1u || set.cpu396 > 1u)
         return 0;
     for (v = 0; v < NVOICES; v++)
         if (set.midi_ch[v] > MIDI_OFF)

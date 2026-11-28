@@ -5,7 +5,8 @@
  * waiting on the last (a chase through 1 KB); loads and stores in a row; a spill (a value stored and read back, then
  * added to: what a register the compiler ran short of costs); a call; and 256 adds in four chains as straight code
  * (as many as the core can overlap) in the flash, run cold (the first time since power-on: the flash's misses) and
- * warm, and the same code in RAM. In cycles at 360 MHz x 10. The host has none of it: all 0. */
+ * warm, and the same code in RAM. In cycles at the clock it runs at (360 or 396 MHz) x 10. The host has none of it:
+ * all 0. */
 #pragma once
 #include <stdint.h>
 

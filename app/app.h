@@ -11,6 +11,7 @@
 #define APP_PALETTE 2                    /* gfx.c's CYAN */
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz (dsp/coast.h VOICE_MAXN) */
 #define APP_LOG                          /* the BENCH table over USB-MIDI: tools/fm1_remote.py log */
+#define APP_CPU_396                      /* app_cpu_396: GLO CLOCK's CPU, 396 MHz from the next start (decision 45) */
 void app_log(void (*line)(const char *t));
 
 /* the store: the unit's settings, the panel calibration (the platform's), Bluetooth's address and pairing, the voice
