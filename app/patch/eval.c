@@ -71,7 +71,7 @@ float row_cables(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, u
     float s = 0.0f;
     uint32_t k;
     for (k = 0; k < 2u; k++)
-        if (r->c[k].on && r->c[k].src != SRC_NONE)
+        if (cable_live(&r->c[k]))
             s += cable_gain(&r->c[k]) * src_at(c, r->c[k].src, off);
     return s;
 }
@@ -113,7 +113,7 @@ int eval_audio(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, flo
         const cable_t *cb = &r->c[k];
         float a;
         int sv;
-        if (!cb->on || cb->src == SRC_NONE)
+        if (!cable_live(cb))
             continue;
         a = cable_gain(cb);
         sv = src_voice(cb->src);
@@ -146,24 +146,23 @@ static uint32_t lane_next(const srcctx_t *c, uint32_t l, uint32_t pos, uint32_t 
     return best;
 }
 
-uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_t pos, uint32_t n)
+void eval_cut_plan(const matrix_t *m, uint32_t v, cutplan_t *p)
 {
     const row_t *r = m->r[v];
-    uint32_t best = n, d, k, i;
+    uint32_t d, k;
     int tick = 0, clk = r[D_CLOCK].n != 0;
-    best = lane_next(c, 2u * v, pos, best);      /* its own lanes (the normals) */
-    best = lane_next(c, 2u * v + 1u, pos, best);
+    p->lanes = 3u << (2u * v);                   /* its own lanes (the normals) */
     for (d = 0; d < NDST; d++) {
         if (dst_kind((int)d) == DK_AUDIO || dst_kind((int)d) == DK_MIX || d == D_CLOCK)
             continue;                            /* (a sample each, RANDOM CLOCK's cables too; the mix's) */
         for (k = 0; k < 2u; k++) {
             const cable_t *cb = &r[d].c[k];
             int l;
-            if (!cb->on || cb->src == SRC_NONE)
+            if (!cable_live(cb))
                 continue;
             l = src_lane(cb->src);
             if (l >= 0) {
-                best = lane_next(c, (uint32_t)l, pos, best);
+                p->lanes |= 1u << l;
                 if ((cb->src - SRC_L(0, 0)) % NLO == LO_WRP)
                     tick = 1;                    /* (its pulse's end too) */
             } else if (cb->src == SRC_CLK) {
@@ -173,14 +172,31 @@ uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_
             }
         }
     }
-    if (clk)
+    p->clk = (uint8_t)clk;
+    p->tick = (uint8_t)tick;
+}
+
+uint32_t eval_next_cut_p(const cutplan_t *p, const srcctx_t *c, uint32_t pos, uint32_t n)
+{
+    uint32_t best = n, i, l;
+    for (l = 0; l < MX_LANES; l++)
+        if (p->lanes >> l & 1u)
+            best = lane_next(c, l, pos, best);
+    if (p->clk)
         for (i = 0; i < c->ncl; i++)
             if (c->cl_off[i] > pos) {
                 if (c->cl_off[i] < best)
                     best = c->cl_off[i];
                 break;
             }
-    if (tick && (pos / TICK + 1u) * TICK < best)
+    if (p->tick && (pos / TICK + 1u) * TICK < best)
         best = (pos / TICK + 1u) * TICK;
     return best;
+}
+
+uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_t pos, uint32_t n)
+{
+    cutplan_t p;
+    eval_cut_plan(m, v, &p);
+    return eval_next_cut_p(&p, c, pos, n);
 }

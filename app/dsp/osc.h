@@ -50,7 +50,7 @@ static inline float bltri_tick(float *prev, float ph0, float inc)
 }
 
 /* one sample of the band-limited Triangle and Square (one sample late); the phase moves by inc (0..0.5) */
-static inline void osc_tick_bl(osc_t *o, float inc, float *tri, float *sq)
+static inline __attribute__((always_inline)) void osc_tick_bl(osc_t *o, float inc, float *tri, float *sq)
 {
     float ph0 = o->ph, end = ph0 + inc, cur_s, cs = 0.0f, ps = 0.0f;
     *tri = bltri_tick(&o->tri_p, ph0, inc);
@@ -87,7 +87,7 @@ static inline float linfm_ac(osc_t *o, float x)
     return o->hp_y;
 }
 /* the bus: the relative change of frequency for input x (V, AC-coupled) at level 0..1 */
-static inline float linfm_bus(float x, float level, int overdrive)
+static inline __attribute__((always_inline)) float linfm_bus(float x, float level, int overdrive)
 {
     float u = level * x * (1.0f / OSC_V);
     if (overdrive && level > LINFM_DRIVE_AT) {

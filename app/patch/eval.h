@@ -44,3 +44,10 @@ void eval_inputs(const matrix_t *m, uint32_t v, const lane_t *lb, const srcctx_t
 int eval_audio(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, float *buf, uint32_t n);
 /* where voice v's block must be cut: the next sample after pos (at most n) where one of its inputs may change */
 uint32_t eval_next_cut(const matrix_t *m, uint32_t v, const srcctx_t *c, uint32_t pos, uint32_t n);
+/* the same in two steps, the first once a block: what can cut it (the lanes to watch, the clock, every TICK) */
+typedef struct {
+    uint32_t lanes;                             /* bit l: lane l's changes */
+    uint8_t clk, tick;
+} cutplan_t;
+void eval_cut_plan(const matrix_t *m, uint32_t v, cutplan_t *p);
+uint32_t eval_next_cut_p(const cutplan_t *p, const srcctx_t *c, uint32_t pos, uint32_t n);

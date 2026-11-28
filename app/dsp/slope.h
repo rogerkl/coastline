@@ -61,7 +61,7 @@ static inline float slope_rate(const slope_t *s)       /* V per sample now */
 }
 
 /* one sample: returns the previous one (V, band-limited), *eoc its EOC (0 / 8 V) */
-static inline float slope_tick(slope_t *s, float *eoc)
+static inline __attribute__((always_inline)) float slope_tick(slope_t *s, float *eoc)
 {
     float rem = 1.0f, cp = 0.0f, cc = 0.0f, out;
     int corners = 4;                              /* at most this many stage ends a sample (beyond: ultrasonic) */

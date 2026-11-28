@@ -80,5 +80,12 @@ int matrix_ok(const matrix_t *m);               /* (a loaded one makes sense) */
 void matrix_set_src(matrix_t *m, int v, int d, int slot, uint32_t src);
 int matrix_loop(const matrix_t *m, int v, int d);   /* the row's cables (on) close a loop through the voices */
 int matrix_row_on(const matrix_t *m, int v, int d); /* the row has a cable on (with a source) */
+/* a cable that changes something: on, with a source, its amount not 0 (one at 0, a macro's or a scene's to raise, is
+ * left out of the sums and the cuts until it is raised) */
+static inline int cable_live(const cable_t *c) { return c->on && c->src != SRC_NONE && (c->amt != 0 || c->fine != 0); }
+static inline int matrix_row_live(const matrix_t *m, int v, int d)
+{
+    return cable_live(&m->r[v][d].c[0]) || cable_live(&m->r[v][d].c[1]);
+}
 /* every cable with a source, by voice, row and slot: v << 8 | d << 1 | slot; their count (at most max) */
 int matrix_list(const matrix_t *m, uint16_t *out, int max);

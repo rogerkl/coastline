@@ -93,6 +93,8 @@ typedef struct {
     hb_t hb1, hb2;                /* 4x's first stage; the last stage */
     float s_hx, s_hy;             /* Slope into Overtone: its DC taken out */
     ovt_t ovt;                    /* the Overtone path's state */
+    ovt_rate_t orate;             /* its filters at the rate it runs at, */
+    float orate_fs;               /* worked out for this rate (0: not yet) */
     float s_last, g_last, gn_last;   /* the last sample's Slope (no DC), Multiply's gain and scale: the oversampled path
                                         ramps */
     float t_last;                 /* quality 1: the last Fundamental (it waits as long as ADAA's folder) */

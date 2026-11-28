@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* One voice (voice.h): the per-call set-up, then a loop specialised for each quality, or the light one of a silent
- * voice. */
+/* One voice (voice.h): the per-call set-up, then three passes over the call's samples (the second specialised for
+ * each quality), or the light loop of a silent voice. */
 #include "voice.h"
 
 #define GLIDE_S 0.008f                /* the panel's glide: time constant (s) */
@@ -55,7 +55,6 @@ void voice_init(voice_t *v, const voice_panel_t *p, uint32_t seed)
 typedef struct {
     float inc0, inc1;             /* the phase increment at the call's start and end (pitch, glide, drift) */
     float wood_rise, wood_fall;   /* woodiness: the gate's control per LPG_STEP, opening and closing (0: off) */
-    ovt_rate_t orate;             /* the Overtone path's filters at the rate it runs at */
 } ctl_t;
 
 /* the Fundamental (Balance's FUND side, normalled to the Triangle): rounder than the Triangle output, as measured
@@ -65,8 +64,8 @@ static inline float fund_wave(float tri)
     return tri * (1.0f - FUND_SINE) + (FUND_SINE * 0.810569469f) * sin_half_pi(clampf(tri, -1.0f, 1.0f));
 }
 
-/* the gate's next target, reached in LPG_STEP samples (woodiness on the way) */
-static inline void gate_step(voice_t *v, const ctl_t *k, float c)
+/* the gate's next target, reached in LPG_STEP samples (woodiness on the way), into l (the pass's copy of v->lpg) */
+static inline void gate_step(voice_t *v, const ctl_t *k, lpg_t *l, float c)
 {
     c = clampf(c, 0.0f, LPG_C_MAX);
     if (k->wood_fall > 0.0f) {
@@ -75,30 +74,79 @@ static inline void gate_step(voice_t *v, const ctl_t *k, float c)
     } else {
         v->wood_c = c;
     }
-    lpg_target(&v->lpg, c, LPG_STEP);
-    v->lpg_left = LPG_STEP;
+    lpg_target(l, c, LPG_STEP);
 }
 
-/* the loop, one copy for each quality (q is a constant in each) */
-static inline __attribute__((always_inline)) void render(voice_t *v, const voice_panel_t *a, const voice_in_t *in,
-                                                         const voice_out_t *out, uint32_t off, uint32_t n,
-                                                         const ctl_t *k_, const int q)
+/* A call's samples in three passes over its buffers, each on copies of its state (registers, and no output's store can
+ * reach them): the FM-1's core has 16 registers for everything, and one loop doing all of it kept most of its values in
+ * memory, where a load costs two float operations and a store three (BENCH's CPU view). Each value is worked out as the
+ * one loop did, in the same order, so the samples are the same to the bit.
+ *   1  render_ctl: Slope, Contour, the phase step (pitch, glide, Lin FM) and Multiply's gain and scale; Slope's,
+ *      Contour's and their gates' outputs are final; the steps, gains and scales wait in the Triangle's, the Square's
+ *      and Dynamics' buffers.
+ *   2  render_audio, one copy for each quality (q a constant in each): the oscillator, Overtone, Multiply and Balance,
+ *      from those; the Triangle and the Square final, the mix in Dynamics' buffer.
+ *   3  render_gate: the low-pass gate on it, in place. */
+static void render_ctl(voice_t *v, const voice_panel_t *a, const voice_in_t *in, const voice_out_t *out, uint32_t off,
+                       uint32_t n, const ctl_t *k_)
+{
+    const voice_panel_t *b = &v->sm;
+    const float rn = 1.0f / (float)n;
+    const float *lin_a = in->linfm_audio, lin_c = in->linfm, mcv = in->multiply_cv;
+    const int mult_cv = (in->patched & IN_MULT_CV) != 0, od = v->overdrive;
+    float inc = k_->inc0, dinc = (k_->inc1 - inc) * rn;
+    float lfm = a->f[VP_LINFM], dlfm = (b->f[VP_LINFM] - lfm) * rn;
+    float mul = a->f[VP_MULTIPLY], dmul = (b->f[VP_MULTIPLY] - mul) * rn;
+    float mula = a->f[VP_MULT_ATT], dmula = (b->f[VP_MULT_ATT] - mula) * rn;
+    float *restrict o_s = out->slope + off, *restrict o_eoc = out->eoc + off, *restrict o_c = out->contour + off;
+    float *restrict o_eon = out->eon + off, *restrict o_inc = out->tri + off, *restrict o_g = out->sq + off;
+    float *restrict o_gn = out->dyn + off;
+    slope_t sl = v->slope;
+    contour_t con = v->con;
+    osc_t ac = v->osc;                            /* (Lin FM's AC coupling: its two fields) */
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        float eoc, eon, s = slope_tick(&sl, &eoc), c = contour_tick(&con, &eon);
+        float fmx = lin_a ? lin_a[i] : lin_c, m, g;
+        o_inc[i] = clampf(inc * (1.0f + linfm_bus(linfm_ac(&ac, fmx), lfm, od)), 0.0f, 0.5f);
+        m = clampf(mul + mula * ((mult_cv ? 0.0f : s) + mcv) * (1.0f / CV_FULL), 0.0f, 1.0f);
+        g = mult_gain(m);
+        o_g[i] = g;
+        o_gn[i] = mult_norm(g);
+        o_s[i] = s;
+        o_eoc[i] = eoc;
+        o_c[i] = c;
+        o_eon[i] = eon;
+        inc += dinc;
+        lfm += dlfm;
+        mul += dmul;
+        mula += dmula;
+    }
+    v->slope = sl;
+    v->con = con;
+    v->osc.hp_x = ac.hp_x;
+    v->osc.hp_y = ac.hp_y;
+}
+
+static inline __attribute__((always_inline)) void render_audio(voice_t *v, const voice_panel_t *a,
+                                                               const voice_in_t *in, const voice_out_t *out,
+                                                               uint32_t off, uint32_t n, const int q)
 {
     const voice_panel_t *b = &v->sm;
     const float rn = 1.0f / (float)n;
     const float *ext = in->balance_audio;        /* the Balance input's cables (0: none) */
     const int fund_n = !(in->patched & IN_BAL_IN);   /* the Triangle into it: its normal */
     const float b_cv = (((in->patched & IN_BAL_CV) ? 0.0f : CV_FULL) + in->balance_cv) * (1.0f / CV_FULL);
-    const int mult_cv = (in->patched & IN_MULT_CV) != 0, dyn_cv = (in->patched & IN_DYN_CV) != 0;
-    const ovt_rate_t *orate = &k_->orate;
+    const ovt_rate_t orate = v->orate;
     const float mofs = mult_ofs();
     const float ovt_cv = in->overtone_cv * (1.0f / CV_FULL);
-    const int od = v->overdrive;
-    float inc = k_->inc0, dinc = (k_->inc1 - inc) * rn;
-    float lfm = a->f[VP_LINFM], dlfm = (b->f[VP_LINFM] - lfm) * rn;
-    float mul = a->f[VP_MULTIPLY], dmul = (b->f[VP_MULTIPLY] - mul) * rn;
-    float mula = a->f[VP_MULT_ATT], dmula = (b->f[VP_MULT_ATT] - mula) * rn;
-    float dyn = a->f[VP_DYNAMICS], ddyn = (b->f[VP_DYNAMICS] - dyn) * rn;
+    float *restrict o_tri = out->tri + off, *restrict o_sq = out->sq + off, *restrict o_dyn = out->dyn + off;
+    const float *restrict o_s = out->slope + off;
+    osc_t osc = v->osc;
+    ovt_t ovt = v->ovt;
+    adaa_t adaa = v->adaa;
+    float s_hx = v->s_hx, s_hy = v->s_hy, s_last = v->s_last, g_last = v->g_last, gn_last = v->gn_last;
+    float t_last = v->t_last;
     /* Overtone's levels and Balance's weights at the call's ends, ramped between (their knobs ramp, their CVs hold) */
     ovt_lev_t lv, l1;
     float wf, wo, wf1, wo1, dwf, dwo;
@@ -114,45 +162,40 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
     dwf = (wf1 - wf) * rn;
     dwo = (wo1 - wo) * rn;
     for (i = 0; i < n; i++) {
-        float eoc, eon, s = slope_tick(&v->slope, &eoc), c = contour_tick(&v->con, &eon);
-        float fmx = in->linfm_audio ? in->linfm_audio[i] : in->linfm;
-        float inc_i = clampf(inc * (1.0f + linfm_bus(linfm_ac(&v->osc, fmx), lfm, od)), 0.0f, 0.5f);
-        float sac, m, g, gn, iv, tri, sq, mix;
-        v->s_hy = SLOPE_HP_A * (v->s_hy + s - v->s_hx);      /* Slope into Overtone, no DC: about +-1 */
-        v->s_hx = s;
-        sac = v->s_hy * (2.0f / SLOPE_V);
-        m = clampf(mul + mula * ((mult_cv ? 0.0f : s) + in->multiply_cv) * (1.0f / CV_FULL), 0.0f, 1.0f);
-        g = mult_gain(m);
-        gn = mult_norm(g);
+        float inc_i = o_tri[i], g = o_sq[i], gn = o_dyn[i], s = o_s[i];   /* (pass 1's) */
+        float sac, iv, tri, sq, mix;
+        s_hy = SLOPE_HP_A * (s_hy + s - s_hx);   /* Slope into Overtone, no DC: about +-1 */
+        s_hx = s;
+        sac = s_hy * (2.0f / SLOPE_V);
         if (q == QUALITY_NONE) {
-            float ph = osc_step(&v->osc, inc_i), ovr;
+            float ph = osc_step(&osc, inc_i), ovr;
             tri = osc_tri(ph);
             sq = osc_sq(ph);
-            ovr = (folder(g * (1.0f / MULT_FS) * ovt_tick(&v->ovt, orate, &lv, tri, ovt_inv(inc_i), sac) + MULT_BIAS) -
+            ovr = (folder(g * (1.0f / MULT_FS) * ovt_tick(&ovt, &orate, &lv, tri, ovt_inv(inc_i), sac) + MULT_BIAS) -
                    mofs) * gn;
             mix = balance_mix((fund_n ? fund_wave(tri) : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f), ovr, wf, wo);
         } else if (q == QUALITY_ADAA) {
             float ovr, fund;
-            osc_tick_bl(&v->osc, inc_i, &tri, &sq);
-            ovr = (folder_adaa(&v->adaa, g * (1.0f / MULT_FS) * ovt_tick(&v->ovt, orate, &lv, tri, ovt_inv(inc_i), sac) +
+            osc_tick_bl(&osc, inc_i, &tri, &sq);
+            ovr = (folder_adaa(&adaa, g * (1.0f / MULT_FS) * ovt_tick(&ovt, &orate, &lv, tri, ovt_inv(inc_i), sac) +
                                MULT_BIAS) - mofs) * gn;
             fund = fund_wave(tri);
-            mix = balance_mix((fund_n ? 0.5f * (fund + v->t_last) : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f), ovr,
+            mix = balance_mix((fund_n ? 0.5f * (fund + t_last) : 0.0f) + (ext ? ext[i] * (1.0f / OSC_V) : 0.0f), ovr,
                               wf, wo);
-            v->t_last = fund;
+            t_last = fund;
         } else {                                  /* 2x or 4x: from the last sample to this one in os steps */
             const int os = q == QUALITY_2X ? 2 : 4;
             const float ros = 1.0f / (float)os;
-            float ph0 = v->osc.ph, sub = inc_i * ros, y[4];
+            float ph0 = osc.ph, sub = inc_i * ros, y[4];
             int j;
             iv = ovt_inv(sub);
-            osc_tick_bl(&v->osc, inc_i, &tri, &sq);   /* the outputs, band-limited at the base rate */
+            osc_tick_bl(&osc, inc_i, &tri, &sq);   /* the outputs, band-limited at the base rate */
             for (j = 0; j < os; j++) {               /* band-limited at the high rate too: the corners alias there */
                 float fr = (float)(j + 1) * ros, ph = fracf(ph0 + sub * (float)j);
-                float t = bltri_tick(&v->osc.os_t_p, ph, sub), ovr;
-                float o = ovt_tick(&v->ovt, orate, &lv, t, iv, lerpf(v->s_last, sac, fr));
-                ovr = (folder_adaa(&v->adaa, lerpf(v->g_last, g, fr) * (1.0f / MULT_FS) * o + MULT_BIAS) - mofs) *
-                      lerpf(v->gn_last, gn, fr);
+                float t = bltri_tick(&osc.os_t_p, ph, sub), ovr;
+                float o = ovt_tick(&ovt, &orate, &lv, t, iv, lerpf(s_last, sac, fr));
+                ovr = (folder_adaa(&adaa, lerpf(g_last, g, fr) * (1.0f / MULT_FS) * o + MULT_BIAS) - mofs) *
+                      lerpf(gn_last, gn, fr);
                 y[j] = fund_n ? balance_mix(fund_wave(t), ovr, wf, wo) : ovr * wo;
             }
             if (os == 2) {
@@ -163,31 +206,53 @@ static inline __attribute__((always_inline)) void render(voice_t *v, const voice
             }
             if (ext)
                 mix += ext[i] * (1.0f / OSC_V) * wf;
-            v->g_last = g;
-            v->gn_last = gn;
-            v->s_last = sac;
+            g_last = g;
+            gn_last = gn;
+            s_last = sac;
         }
-        if (v->lpg_left == 0)
-            gate_step(v, k_, dyn * ((dyn_cv ? 0.0f : c) + in->dynamics_cv) * (1.0f / CV_FULL));
-        v->lpg_left--;
-        out->dyn[off + i] = lpg_tick(&v->lpg, mix * OSC_V);
-        out->tri[off + i] = tri * OSC_V;
-        out->sq[off + i] = sq * OSC_V;
-        out->slope[off + i] = s;
-        out->eoc[off + i] = eoc;
-        out->contour[off + i] = c;
-        out->eon[off + i] = eon;
-        inc += dinc;
-        lfm += dlfm;
-        mul += dmul;
-        mula += dmula;
-        dyn += ddyn;
+        o_tri[i] = tri * OSC_V;
+        o_sq[i] = sq * OSC_V;
+        o_dyn[i] = mix;
         lv.tri += dl.tri;
         lv.spike += dl.spike;
         lv.slope += dl.slope;
         wf += dwf;
         wo += dwo;
     }
+    v->osc = osc;
+    v->ovt = ovt;
+    v->adaa = adaa;
+    v->s_hx = s_hx;
+    v->s_hy = s_hy;
+    v->s_last = s_last;
+    v->g_last = g_last;
+    v->gn_last = gn_last;
+    v->t_last = t_last;
+}
+
+static void render_gate(voice_t *v, const voice_panel_t *a, const voice_in_t *in, const voice_out_t *out, uint32_t off,
+                        uint32_t n, const ctl_t *k_)
+{
+    const voice_panel_t *b = &v->sm;
+    const float rn = 1.0f / (float)n;
+    const int dyn_cv = (in->patched & IN_DYN_CV) != 0;
+    const float dcv = in->dynamics_cv;
+    float dyn = a->f[VP_DYNAMICS], ddyn = (b->f[VP_DYNAMICS] - dyn) * rn;
+    float *restrict o_dyn = out->dyn + off;
+    const float *restrict o_c = out->contour + off;
+    lpg_t lpg = v->lpg;
+    uint32_t left = v->lpg_left, i;
+    for (i = 0; i < n; i++) {
+        if (left == 0) {
+            gate_step(v, k_, &lpg, dyn * ((dyn_cv ? 0.0f : o_c[i]) + dcv) * (1.0f / CV_FULL));
+            left = LPG_STEP;
+        }
+        left--;
+        o_dyn[i] = lpg_tick(&lpg, o_dyn[i] * OSC_V);
+        dyn += ddyn;
+    }
+    v->lpg = lpg;
+    v->lpg_left = left;
 }
 
 /* a silent voice: the oscillator (its outputs), Slope and Contour as above; nothing through Overtone to the gate */
@@ -281,7 +346,7 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     if (n == 0)
         return;
     g = 1.0f - fm_expf(-(float)n * (1.0f / (GLIDE_S * COAST_FS)));
-    for (i = 0; i < VP_N; i++)
+    for (i = 0; i < VP_EQ_G1; i++)                /* (the EQ's values: the EQ glides them itself, eq.h) */
         v->sm.f[i] += (target->f[i] - v->sm.f[i]) * g;
     v->sm.cycle = target->cycle;
     v->sm.track = target->track;
@@ -321,8 +386,14 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
         k.wood_fall = 1.0f - fm_expf(-(float)LPG_STEP / (v->wood_amt * WOOD_T_MAX * COAST_FS));
     }
 
-    /* the Overtone path's filters at the rate it runs at */
-    ovt_rate(&k.orate, COAST_FS * (v->quality == QUALITY_2X ? 2.0f : v->quality == QUALITY_4X ? 4.0f : 1.0f));
+    /* the Overtone path's filters at the rate it runs at (worked out again when the quality changes it) */
+    {
+        float fs = COAST_FS * (v->quality == QUALITY_2X ? 2.0f : v->quality == QUALITY_4X ? 4.0f : 1.0f);
+        if (fs != v->orate_fs) {
+            ovt_rate(&v->orate, fs);
+            v->orate_fs = fs;
+        }
+    }
 
     slope_control(&v->slope, b->f[VP_RISE], b->f[VP_FALL], b->f[VP_SLOPE_RESP], b->track, in->slope_time);
     if (in->sync >= GATE_ON && !v->sync_hi)
@@ -349,20 +420,22 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
         wake(v);
     }
 
+    render_ctl(v, &a, in, out, off, n, &k);
     switch (v->quality) {
     case QUALITY_NONE:
-        render(v, &a, in, out, off, n, &k, QUALITY_NONE);
+        render_audio(v, &a, in, out, off, n, QUALITY_NONE);
         break;
     case QUALITY_ADAA:
-        render(v, &a, in, out, off, n, &k, QUALITY_ADAA);
+        render_audio(v, &a, in, out, off, n, QUALITY_ADAA);
         break;
     case QUALITY_2X:
-        render(v, &a, in, out, off, n, &k, QUALITY_2X);
+        render_audio(v, &a, in, out, off, n, QUALITY_2X);
         break;
     default:
-        render(v, &a, in, out, off, n, &k, QUALITY_4X);
+        render_audio(v, &a, in, out, off, n, QUALITY_4X);
         break;
     }
+    render_gate(v, &a, in, out, off, n, &k);
     lpg_flush(&v->lpg);
     v->osc.hp_y = fm_flush(v->osc.hp_y);
     v->s_hy = fm_flush(v->s_hy);

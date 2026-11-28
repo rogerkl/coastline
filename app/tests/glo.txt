@@ -167,9 +167,20 @@ turn K3 2
 expect worst 2
 turn K3 -1
 expect worst 1
-# the cores: two from the start (decision 42), no knob
-turn K4 -1
+# the cores: two from the start (decision 42); K4 the view: PROFILE (each part's mean us a block: the worst case holds
+# every gate open, so the four voices sound), CPU (the probe: 0 on the host), back to TABLE
 expect cores 2
+turn K4 1
+expect bview 1
+wait 1200
+shot bench-profile.png
+turn K4 1
+expect bview 2
+turn K4 5
+expect bview 2
+shot bench-cpu.png
+turn K4 -2
+expect bview 0
 shot bench.png
 # AUTO: 20 measurements of 2.4 s (1..4 voices, then 4 + FX, each quality), then the settings as they were
 tap OCT+

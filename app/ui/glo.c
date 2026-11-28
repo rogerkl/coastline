@@ -8,9 +8,12 @@
  *   LFO, LFO SET: the four global LFOs (ui/lfo.c).
  *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
- *          delay's and the plate's longest); the cores (always two, decision 42: one only after the second failed, and
- *          why). OCT+ runs AUTO: every quality with 1..4 voices, worst case on, then 4 with the FX, 2 s each, into a
- *          table (also over USB: tools/fm1_remote.py log).
+ *          delay's and the plate's longest; each voice's gate held open), K4 the view below: TABLE (AUTO's), PROFILE
+ *          (where the render's time goes: the mean us a block of each part over the last second), CPU (what an
+ *          operation costs on this core: bench/probe.h, run as the view opens); the cores (always two, decision 42:
+ *          one only after the second failed, and why). OCT+ runs AUTO: every quality with 1..4 voices, worst case on,
+ *          then 4 with the FX, 2 s each, into the table (also over USB: tools/fm1_remote.py log, with the profile and
+ *          the probe).
  * Part of app.c (the unity build). */
 
 #define GLO_PAGES 6u
@@ -25,7 +28,11 @@ static struct {
     uint32_t t;
     uint16_t peak10[QUALITY_N][NBC], avg10[QUALITY_N][NBC];
     uint8_t keep_quality, keep_voices, keep_worst, keep_running;
+    uint8_t view;                                /* K4: BV_* (not kept) */
+    uint16_t probe[PR_N];                        /* the CPU view's (cycles x 10) */
 } bench;
+enum { BV_TABLE, BV_PROFILE, BV_CPU, BV_N };
+static const char *const BV_NAME[BV_N] = {"TABLE", "PROFILE", "CPU"};
 
 static void bench_apply(void)
 {
@@ -108,7 +115,7 @@ void app_log(void (*line)(const char *t))       /* the table over USB-MIDI (tool
     for (q = 0; q < QUALITY_N; q++)
         for (c = 0; c < NBC; c++) {
             if (q * NBC + c >= bench.have)
-                return;
+                goto rest;
             t[0] = 0;
             text_cat(t, QUALITY_NAME[q]);
             text_cat(t, " x");
@@ -124,6 +131,31 @@ void app_log(void (*line)(const char *t))       /* the table over USB-MIDI (tool
             text_cat(t, u);
             line(t);
         }
+rest:
+    {                                            /* the profile (us a block; log lines are short) and the probe */
+        static const char *const W[4] = {"core: ", "matrix: ", "voice: ", "eq: "};
+        line("profile, us a block: core = seq wait mix fx out mix2; then each voice's");
+        for (c = 0; c < 4u; c++) {
+            uint32_t a = c ? PF_MX + (c - 1u) * NVOICES : 0u, b = c ? a + NVOICES : PF_MX;
+            t[0] = 0;
+            text_cat(t, W[c]);
+            for (q = a; q < b; q++) {
+                fixed_text(pf_us[q], 0, 0, u);
+                text_cat(t, u);
+                text_cat(t, " ");
+            }
+            line(t);
+        }
+        line("probe, cycles an operation x 10:");
+        for (q = 0; q < PR_N; q++) {
+            t[0] = 0;
+            text_cat(t, PROBE_NAME[q]);
+            text_cat(t, " ");
+            fixed_text(bench.probe[q], 0, 0, u);
+            text_cat(t, u);
+            line(t);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------- input --- */
@@ -198,8 +230,13 @@ static void glo_turn(uint32_t enc, int32_t e)
             set.bench_voices = (uint8_t)clamp((int32_t)set.bench_voices + e, 1, NVOICES);
         else if (enc == EN_K3)
             set.worst = (uint8_t)clamp((int32_t)set.worst + e, 0, 2);
-        else
+        else {                                   /* the view (not a setting) */
+            bench.view = (uint8_t)clamp((int32_t)bench.view + e, 0, BV_N - 1);
+            if (bench.view == BV_CPU)
+                probe_run(bench.probe);
+            ui.redraw = 1;
             return;
+        }
         break;
     }
     if (unit)
@@ -246,6 +283,45 @@ static void debug_line(int32_t y)                /* CPU, the last second's peak,
     fixed_text((int32_t)cores_now(), 0, 0, u);
     text_cat(t, u);
     cv_text(6, y + 16, &FONT_T, t, C_GRAY);
+}
+
+static void num_at(int32_t x, int32_t y, int32_t v, int dec, uint32_t col)   /* right-aligned at x */
+{
+    char t[16];
+    fixed_text(v, dec, 0, t);
+    cv_text(x - text_w(&FONT_T, t), y, &FONT_T, t, col);
+}
+
+static void draw_profile(void)                   /* the voices' parts down the left, core 1's own on the right */
+{
+    static const char *const RN[4] = {"SEQ", "MIX", "FX", "OUT"};
+    static const uint8_t RI[4] = {PF_SEQ, PF_MIX, PF_FX, PF_OUT};
+    static const char *const VN[NVOICES] = {"V1", "V2", "V3", "V4"};
+    uint32_t v;
+    cv_text(36, 4, &FONT_T, "MATRIX", C_GRAY);
+    cv_text(90, 4, &FONT_T, "VOICE", C_GRAY);
+    cv_text(128, 4, &FONT_T, "EQ", C_GRAY);
+    cv_text(160, 4, &FONT_T, "WAIT", C_GRAY);
+    num_at(234, 4, pf_us[PF_WAIT], 0, C_HI);
+    for (v = 0; v < NVOICES; v++) {
+        int32_t y = 18 + (int32_t)v * 13;
+        cv_text(6, y, &FONT_T, VN[v], VOICE_RGB[v]);
+        num_at(72, y, pf_us[PF_MX + v], 0, C_HI);
+        num_at(114, y, pf_us[PF_VO + v], 0, C_HI);
+        num_at(146, y, pf_us[PF_EQ + v], 0, C_HI);
+        cv_text(160, y, &FONT_T, RN[v], C_GRAY);
+        num_at(234, y, pf_us[RI[v]] + (RI[v] == PF_MIX ? pf_us[PF_MIX2] : 0u), 0, C_HI);   /* (MIX: both cores') */
+    }
+}
+
+static void draw_probe(void)                     /* two columns of six */
+{
+    uint32_t k;
+    for (k = 0; k < PR_N; k++) {
+        int32_t x = k < 6u ? 6 : 124, y = 3 + (int32_t)(k % 6u) * 11;
+        cv_text(x, y, &FONT_T, PROBE_NAME[k], C_GRAY);
+        num_at(x + 108, y, bench.probe[k], 1, C_HI);
+    }
 }
 
 static void ch_text(uint32_t v, char *t)
@@ -318,10 +394,10 @@ static void draw_glo(void)
     cv_begin(240, 144, C_BLACK);
     debug_line(4);
     {
-        static const char *const KN[4] = {"K1 QUALITY", "K2 VOICES", "K3 WORST CASE", "CORES"};
+        static const char *const KN[5] = {"K1 QUALITY", "K2 VOICES", "K3 WORST CASE", "K4 VIEW", "CORES"};
         static const char *const WHY[6] = {"", "MISREAD", "LATE", "BARRED", "FAULT", "NO ANSWER"};
-        for (q = 0; q < 4u; q++) {
-            int32_t y = 40 + (int32_t)q * 17;
+        for (q = 0; q < 5u; q++) {
+            int32_t y = 38 + (int32_t)q * 15;
             t[0] = 0;
             if (q == 0)
                 text_cat(t, QUALITY_NAME[set.quality]);
@@ -329,6 +405,8 @@ static void draw_glo(void)
                 fixed_text(set.bench_voices, 0, 0, t);
             else if (q == 2)
                 text_cat(t, set.worst == 2u ? "ON + FX" : set.worst ? "ON" : "OFF");
+            else if (q == 3)
+                text_cat(t, BV_NAME[bench.view]);
             else {                               /* (no knob: two, or one after the second core failed, and why) */
                 int32_t why = plat_cpu2_gave_up();
                 fixed_text((int32_t)cores_now(), 0, 0, t);
@@ -346,15 +424,28 @@ static void draw_glo(void)
     if (bench.on) {
         text_cat(t, QUALITY_NAME[bench.q]);
         text_cat(t, " X");
-        fixed_text(bench.c < NVOICES ? bench.c + 1 : NVOICES, 0, 0, u);
+        fixed_text((int32_t)(bench.c < NVOICES ? bench.c + 1u : NVOICES), 0, 0, u);
         text_cat(t, u);
         if (bench.c == NVOICES)
             text_cat(t, " + FX");
     }
-    cv_text(6, 112, &FONT_XS, t, bench.on ? C_WHITE : C_GRAY);
-    cv_text(6, 130, &FONT_T, "PEAK / MEAN % OF A BLOCK, WORST CASE", C_DIM);
+    cv_text(6, 114, &FONT_XS, t, bench.on ? C_WHITE : C_GRAY);
+    cv_text(6, 130, &FONT_T, bench.view == BV_PROFILE ? "MEAN US A BLOCK, THE LAST SECOND" :
+                             bench.view == BV_CPU ? "CYCLES AN OPERATION AT 360 MHZ" :
+                                                    "PEAK / MEAN % OF A BLOCK, WORST CASE", C_DIM);
     cv_blit(0, 22);
-    cv_begin(240, 74, C_BLACK);                  /* the table: quality down, voices across */
+    cv_begin(240, 74, C_BLACK);
+    if (bench.view == BV_PROFILE) {
+        draw_profile();
+        cv_blit(0, 166);
+        return;
+    }
+    if (bench.view == BV_CPU) {
+        draw_probe();
+        cv_blit(0, 166);
+        return;
+    }
+    /* the table: quality down, voices across */
     for (c = 0; c < NBC; c++) {
         if (c < NVOICES)
             fixed_text((int32_t)c + 1, 0, 0, u);

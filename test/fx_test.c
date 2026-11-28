@@ -3,7 +3,8 @@
 /* The send effect (app/fx; DESIGN.md section 9's FX): the delay comes back at its time (FREE and SYNC) at unity gain,
  * ping-pong (L, then R x FB); FB at its top stays bounded with either TONE; a time change glides (no step bigger than
  * the sound's own, the pitch at most 1.5 x); the plate is stereo (L and R little correlated), its RT60 rises with DECAY
- * and matches fx_rt60, DECAY at its top stays bounded, TONE damps the highs; idle once quiet; the host's cost.
+ * and matches fx_rt60, DECAY at its top stays bounded, TONE damps the highs; idle once quiet; a block behind (fx_late)
+ * the repeats exactly a block sooner and the plate as it was; the host's cost.
  * Built by test/run.sh */
 #include "test.h"
 #include "fx.h"
@@ -264,6 +265,34 @@ int main(void)
                (double)fx_rt60(p[FXP_RDECAY]));
         CHECK(fx_idle(&fx) && i < n, "idle within %.0f s", (double)n / COAST_FS);
         CHECK(!fx_idle(&fx) || peak(ol, i - 44118u, i) < 5e-5f, "and quiet before it");
+    }
+
+    /* a block behind (fx_late, decision 43: the caller adds the returns 256 samples after their send): the delay's
+     * repeats come 256 samples sooner, every one of them (FB 0.6: the third too), exactly, so they are on time once
+     * added; the plate is the same as before, so a block late once added */
+    {
+        static float al[2u * 44118u], ar[2u * 44118u];
+        uint32_t m = 2u * 44118u, bad = 0, j;
+        int pass;
+        for (pass = 0; pass < 2; pass++) {       /* the delay alone, then the plate alone (FROM DELAY on) */
+            setup(t250, 0, 120.0f, 0.6f, 0.5f, pass ? 0.0f : 1.0f, 0.6f, 0.5f, 0.5f, pass ? 1.0f : 0.0f);
+            for (i = 0; i < m; i++)
+                snd[i] = i >= 1000u && i < 1882u ? 3.0f * noise() : 0.0f;
+            run(m);
+            memcpy(al, ol, m * sizeof al[0]);
+            memcpy(ar, or_, m * sizeof ar[0]);
+            setup(t250, 0, 120.0f, 0.6f, 0.5f, pass ? 0.0f : 1.0f, 0.6f, 0.5f, 0.5f, pass ? 1.0f : 0.0f);
+            fx_late(&fx, 256u);
+            run(m);
+            for (j = 0; j + 256u < m; j++) {
+                uint32_t t = pass ? j : j + 256u;   /* (the delay: 256 sooner; the plate: as it was) */
+                if (ol[j] != al[t] || or_[j] != ar[t])
+                    bad++;
+            }
+            CHECK(bad == 0 && peak(al, 0, m) > 0.1f, "a block behind: %s exactly (%u samples differ)",
+                  pass ? "the plate as it was" : "the delay's repeats 256 samples sooner", bad);
+            bad = 0;
+        }
     }
 
     /* the host's cost: everything on, a loud send */

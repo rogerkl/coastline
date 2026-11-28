@@ -7,7 +7,7 @@ with a patch matrix and live Perform and Macro pages. Each voice is inspired by 
 SEQ, LANES and LANE pages, keyboard mode and recording, MIDI clock in and MIDI notes, the patch matrix with the PATCH and
 CABLES pages, the Perform page and eight Macro pages with learn, four scenes a project (with scene locks), projects and
 voice presets (with names, voice and lane copy, and a backup over USB), the FX mixer with a shared delay and plate reverb, and GLO with a BENCH page that measures
-what it all costs. It runs on the FM-1 on both its cores; at QUALITY 2X, the default, the DEMO peaks at about 90 % of a block
+what it all costs. It runs on the FM-1 on both its cores; at QUALITY 2X, the default, the DEMO peaks at about 77 % of a block
 (section 9).
 
 ![The OSC page of voice 1: the tabs, two periods of the Triangle at C2, and the PITCH, FINE and LIN FM knobs](img/screen-osc.png "OSC")
@@ -501,24 +501,38 @@ BENCH settings to the unit (section 10).
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
 | CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene, or a project loaded while playing, starts: BAR, STEP or 1A END (section 8) | – |
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
-| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate) | – |
+| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate); each voice's gate held open | VIEW: TABLE, PROFILE, CPU |
 
 ![GLO's CLOCK page: playing at 120 BPM on the internal clock](img/screen-clock.png "CLOCK")
 
-**QUALITY on the FM-1**: 2X fits the DEMO; 4X fits lighter projects. With the worst case on four voices, AUTO
-measured these peaks, in % of a block (over 100 % the sound breaks up):
+**QUALITY on the FM-1**: 2X fits the DEMO with room to spare; 4X is at the edge with all four voices sounding, and
+fits lighter projects. A voice costs most while it sounds; with its gate shut it runs a light path. AUTO measured
+these peaks with the DEMO, in % of a block (over 100 % the sound breaks up), its worst case holding every voice's gate
+open:
 
-| QUALITY | The DEMO | A project made from INIT |
-| --- | --- | --- |
-| NONE | 68 | 56 |
-| ADAA | 74 | 62 |
-| 2X | 90 | 70 |
-| 4X | 116 | 82 |
+| QUALITY | 1 voice | 2 voices | 4 voices |
+| --- | --- | --- | --- |
+| NONE | 31 | 47 | 55 |
+| ADAA | 33 | 52 | 59 |
+| 2X | 43 | 71 | 77 |
+| 4X | 55 | 94 | 99 |
 
 At 4X, watch PEAK and XRUN on the debug line: if XRUN climbs while playing, go back to 2X.
 
 On BENCH, **OCT+** runs **AUTO**: every quality with 1 to 4 voices, worst case on, then 4 voices with the FX, 2 seconds
-each (about 50 seconds). Voices 3 and 4 run on the second core, beside 1 and 2, so the columns for 2, 3 and 4 voices
+each (about 50 seconds), into the **TABLE** view.
+
+**K4** picks what the bottom of BENCH shows:
+- **TABLE**: AUTO's results, peak / mean % of a block.
+- **PROFILE**: where the render's time goes, in µs a block (of 5,802), the mean over the last second. Each voice's
+  MATRIX (its inputs from the cables), VOICE (the voice itself) and EQ, then SEQ (the lanes, the clock, the LFOs),
+  MIX (both cores' share: each mixes its own two voices), OUT, and on the second core FX (the delay and the plate,
+  after voices 3 and 4); WAIT is core 1 waiting for the second core to finish.
+- **CPU**: what one operation costs on the FM-1's core, in cycles, measured as the view opens: a float add, multiply
+  and divide, a load, loads and stores in a row, a spill (a value stored and read back), a call, and a run of adds from
+  the flash the first time (FLASH COLD), from the flash again (FLASH) and from RAM. It shows 0 in the emulator.
+
+The table, the profile and the probe also come over USB with `tools/fm1_remote.py log`. Voices 3 and 4 run on the second core, beside 1 and 2, so the columns for 2, 3 and 4 voices
 come out alike. BENCH's **CORES** line shows the cores in use: always 2, or 1 when the second core failed since
 power-on, with why (MISREAD, LATE, BARRED, FAULT, NO ANSWER). The FM-1 then carries on with one core until it is
 switched off.
@@ -669,7 +683,8 @@ example project that was never saved is not in a backup; a slot the restore leav
 Press **FX**; FX again (or SELECT) for the next page. The send is mono and comes after the voice's level and mute (a
 muted voice sends nothing). Its effect is a stereo **ping-pong delay** that feeds a **plate reverb**. Both run at half
 the FM-1's rate, so the repeats are a little dark, like tape. While nothing is sent and the tails have died away they
-cost nothing. The FX settings are the project's; the sends are the voices' (voice presets keep them). Every FX knob can
+cost nothing. The effect runs on the FM-1's second core, one block (5.8 ms) behind the voices: the delay's repeats still
+come exactly on time, and the plate starts 5.8 ms after the sound, like a short pre-delay. The FX settings are the project's; the sends are the voices' (voice presets keep them). Every FX knob can
 be learned into a macro.
 
 | Page | K1 | K2 | K3 | K4 |
@@ -702,8 +717,7 @@ The graph shows the repeats: left above the line, right below, each FEEDBACK tim
 
 ![FX REVERB: DECAY, TONE, FROM DELAY and LEVEL](img/screen-reverb.png "FX REVERB")
 
-On the host the delay and the plate together cost about half of a voice at 2X. On the FM-1, BENCH's "4+FX" column came
-out within a point of the "4" column.
+On the FM-1 the delay and the plate together cost about half of a voice at 2X (790 µs a block), on the second core.
 
 ## 12. What is not there yet
 

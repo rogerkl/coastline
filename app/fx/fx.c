@@ -153,6 +153,8 @@ void fx_set(fx_t *f, const float *par, float delay_s)
                                                                             * halfbands make every one 0.9 ms late) */
 }
 
+void fx_late(fx_t *f, uint32_t n) { f->late = (float)(n / 2u); }
+
 void fx_init(fx_t *f, int16_t *dline, int16_t *rline)
 {
     uint8_t *b = (uint8_t *)f;
@@ -235,7 +237,7 @@ void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
     dstep = (f->tgt[FXP_DLEVEL] - f->dlev) * (2.0f / (float)(n + 1u));
     rstep = (f->tgt[FXP_RLEVEL] - f->rlev) * (2.0f / (float)(n + 1u));
     for (i = 0; i < n; i++) {
-        float x = send[i], lo, ro, a, b, rl, rr, yl, yr, l0, l1, r0, r1;
+        float x = send[i], lo, ro, ho, hr, a, b, rl, rr, yl, yr, l0, l1, r0, r1;
         peak_in = fm_maxf(peak_in, fm_fabsf(x));
         if (!f->half) {                         /* the even half of a pair: an output made last time */
             f->xe = x;
@@ -249,8 +251,17 @@ void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
         f->dlen += clampf_((f->dlen_tgt - f->dlen) * GLIDE, -0.5f, 0.5f);   /* the delay (its time glides, the pitch
                                                                              * 0.5 .. 1.5 x meanwhile): ping-pong,
                                                                              * TONE, the high-pass, saturation */
-        lo = dtap(f->dl, f->dw, f->dlen);
+        lo = dtap(f->dl, f->dw, f->dlen);       /* the repeats, round the loop and into the plate */
         ro = dtap(f->dr, f->dw, f->dlen);
+        if (f->late > 0.0f) {                   /* and as heard: fx_late's nearer (10 ms at the least: never < 1) */
+            float d = f->dlen - f->late;
+            d = d < 1.0f ? 1.0f : d;
+            ho = dtap(f->dl, f->dw, d);
+            hr = dtap(f->dr, f->dw, d);
+        } else {
+            ho = lo;
+            hr = ro;
+        }
         a = x + fb * ro;
         b = fb * lo;
         f->tone_l += f->k_tone * (a - f->tone_l);
@@ -263,8 +274,8 @@ void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
         plate(f, (x + f->par[FXP_RFROMD] * 0.5f * (lo + ro)) * 0.6f, &rl, &rr);   /* the plate */
         f->dlev += dstep;
         f->rlev += rstep;
-        yl = f->dlev * lo + f->rlev * rl;
-        yr = f->dlev * ro + f->rlev * rr;
+        yl = f->dlev * ho + f->rlev * rl;
+        yr = f->dlev * hr + f->rlev * rr;
         peak_out = fm_maxf(peak_out, fm_maxf(fm_fabsf(yl), fm_fabsf(yr)));
         up2(f->up[0].x, &f->up[0].w, yl, &l0, &l1);   /* back up to the FM-1's rate */
         up2(f->up[1].x, &f->up[1].w, yr, &r0, &r1);

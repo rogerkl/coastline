@@ -55,6 +55,7 @@ typedef struct {
     uint32_t half;
     uint32_t quiet;                             /* blocks with no send and nothing out */
     float k_tone, k_damp, k_decay;              /* derived a block at a time */
+    float late;                                 /* fx_late's, in low-rate samples */
 } fx_t;
 
 void fx_init(fx_t *f, int16_t *dline, int16_t *rline);   /* dline: 2 x FX_DLEN, rline: FX_RLEN; cleared */
@@ -63,5 +64,9 @@ const char *fx_div_name(uint32_t div);          /* "1/8D" */
 float fx_delay_s(float dtime, int sync, float bpm, int *maxed);   /* the delay's time, s (clamped to FX_DMAX: *maxed) */
 float fx_rt60(float decay);                     /* the plate's RT60 for DECAY, s */
 void fx_set(fx_t *f, const float *par, float delay_s);   /* the parameters and the delay's time for the next blocks */
+/* the caller adds the returns n samples (the FM-1's rate, even) after the send they come from (the effect runs a block
+ * behind, on the second core: decision 43): the delay's repeats are heard from that much nearer, so they still come
+ * exactly its time apart from the send (its feedback goes round the whole time), and the plate starts that much later */
+void fx_late(fx_t *f, uint32_t n);
 void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n);   /* send: mono, V; adds the returns */
 int fx_idle(const fx_t *f);                     /* nothing sent and nothing left to hear: fx_render may be skipped */

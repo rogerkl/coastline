@@ -51,7 +51,7 @@ static inline float contour_value(const contour_t *c)
 }
 
 /* one sample: the Contour (V), *eon (0 / 8 V) */
-static inline float contour_tick(contour_t *c, float *eon)
+static inline __attribute__((always_inline)) float contour_tick(contour_t *c, float *eon)
 {
     if (c->stage == CON_ONSET) {
         c->p += c->dpo;
