@@ -429,7 +429,7 @@ static volatile float mix_now[NVOICES][3];        /* each voice's LEVEL, PAN and
 /* the send effect (fx/fx.h): its lines in the pool; the mix and the send a block */
 static fx_t fxs;
 static int16_t fx_dline[2u * FX_DLEN] PLAT_POOL, fx_rline[FX_RLEN] PLAT_POOL;
-static float mix_l[APP_BLOCK] PLAT_POOL, mix_r[APP_BLOCK] PLAT_POOL, mix_s[APP_BLOCK] PLAT_POOL;
+static float mix_l[APP_BLOCK], mix_r[APP_BLOCK], mix_s[APP_BLOCK];   /* (not the pool: its 8 KB of headroom) */
 static volatile float vmeter[NVOICES];           /* each voice's peak after its level (V), the mixer's meters: the UI
                                                   * takes it and lets it fall */
 static volatile uint8_t fx_ran;                  /* the effect ran in the last block */

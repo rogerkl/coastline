@@ -30,10 +30,14 @@ static inline float folder_F(float v) { return -0.63661977f * sin_half_pi(fold4(
 
 static inline float mult_gain(float m) { return fm_maxf(law_lin(MULT_G, 11u, m), 0.01f); }
 static inline float mult_ofs(void) { return folder(MULT_BIAS); }   /* the bias's own output, taken off */
-/* the output's scale for gain g: below 1 brought back so a full-scale input comes out full scale (as at g 1 above) */
+/* the output's scale for gain g: below 1 brought back so a full-scale input comes out full scale (as at g 1 above).
+ * From g 1 up it is a constant, worked out by the compiler: a branch, so a sample there costs no fold, sine or divide
+ * (the same value as working it out) */
 static inline float mult_norm(float g)
 {
-    return MULT_FS / ((g < 1.0f ? folder(g + MULT_BIAS) : folder(1.0f + MULT_BIAS)) - mult_ofs());
+    if (g >= 1.0f)
+        return MULT_FS / (folder(1.0f + MULT_BIAS) - mult_ofs());
+    return MULT_FS / (folder(g + MULT_BIAS) - mult_ofs());
 }
 
 typedef struct {

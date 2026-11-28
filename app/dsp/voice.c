@@ -83,9 +83,9 @@ static inline void gate_step(voice_t *v, const ctl_t *k, lpg_t *l, float c)
  * reach them): the FM-1's core has 16 registers for everything, and one loop doing all of it kept most of its values in
  * memory, where a load costs two float operations and a store three (BENCH's CPU view). Each value is worked out as the
  * one loop did, in the same order, so the samples are the same to the bit.
- *   1  render_ctl: Slope, Contour, the phase step (pitch, glide, Lin FM) and Multiply's gain and scale; Slope's,
- *      Contour's and their gates' outputs are final; the steps, gains and scales wait in the Triangle's, the Square's
- *      and Dynamics' buffers.
+ *   1  render_ctl, in two loops of its own: Slope and Contour, then the phase step (pitch, glide, Lin FM) and
+ *      Multiply's gain and scale; Slope's, Contour's and their gates' outputs are final; the steps, gains and scales
+ *      wait in the Triangle's, the Square's and Dynamics' buffers.
  *   2  render_audio, one copy for each quality (q a constant in each): the oscillator, Overtone, Multiply and Balance,
  *      from those; the Triangle and the Square final, the mix in Dynamics' buffer.
  *   3  render_gate: the low-pass gate on it, in place. */
@@ -94,40 +94,47 @@ static void render_ctl(voice_t *v, const voice_panel_t *a, const voice_in_t *in,
 {
     const voice_panel_t *b = &v->sm;
     const float rn = 1.0f / (float)n;
-    const float *lin_a = in->linfm_audio, lin_c = in->linfm, mcv = in->multiply_cv;
-    const int mult_cv = (in->patched & IN_MULT_CV) != 0, od = v->overdrive;
-    float inc = k_->inc0, dinc = (k_->inc1 - inc) * rn;
-    float lfm = a->f[VP_LINFM], dlfm = (b->f[VP_LINFM] - lfm) * rn;
-    float mul = a->f[VP_MULTIPLY], dmul = (b->f[VP_MULTIPLY] - mul) * rn;
-    float mula = a->f[VP_MULT_ATT], dmula = (b->f[VP_MULT_ATT] - mula) * rn;
-    float *restrict o_s = out->slope + off, *restrict o_eoc = out->eoc + off, *restrict o_c = out->contour + off;
-    float *restrict o_eon = out->eon + off, *restrict o_inc = out->tri + off, *restrict o_g = out->sq + off;
-    float *restrict o_gn = out->dyn + off;
-    slope_t sl = v->slope;
-    contour_t con = v->con;
-    osc_t ac = v->osc;                            /* (Lin FM's AC coupling: its two fields) */
     uint32_t i;
-    for (i = 0; i < n; i++) {
-        float eoc, eon, s = slope_tick(&sl, &eoc), c = contour_tick(&con, &eon);
-        float fmx = lin_a ? lin_a[i] : lin_c, m, g;
-        o_inc[i] = clampf(inc * (1.0f + linfm_bus(linfm_ac(&ac, fmx), lfm, od)), 0.0f, 0.5f);
-        m = clampf(mul + mula * ((mult_cv ? 0.0f : s) + mcv) * (1.0f / CV_FULL), 0.0f, 1.0f);
-        g = mult_gain(m);
-        o_g[i] = g;
-        o_gn[i] = mult_norm(g);
-        o_s[i] = s;
-        o_eoc[i] = eoc;
-        o_c[i] = c;
-        o_eon[i] = eon;
-        inc += dinc;
-        lfm += dlfm;
-        mul += dmul;
-        mula += dmula;
+    {                                            /* 1a: Slope and Contour (their states alone in the registers) */
+        float *restrict o_s = out->slope + off, *restrict o_eoc = out->eoc + off, *restrict o_c = out->contour + off;
+        float *restrict o_eon = out->eon + off;
+        slope_t sl = v->slope;
+        contour_t con = v->con;
+        for (i = 0; i < n; i++) {
+            float eoc, eon, s = slope_tick(&sl, &eoc), c = contour_tick(&con, &eon);
+            o_s[i] = s;
+            o_eoc[i] = eoc;
+            o_c[i] = c;
+            o_eon[i] = eon;
+        }
+        v->slope = sl;
+        v->con = con;
     }
-    v->slope = sl;
-    v->con = con;
-    v->osc.hp_x = ac.hp_x;
-    v->osc.hp_y = ac.hp_y;
+    {                                            /* 1b: the phase step and Multiply's gain, from 1a's Slope */
+        const float *lin_a = in->linfm_audio, lin_c = in->linfm, mcv = in->multiply_cv;
+        const int mult_cv = (in->patched & IN_MULT_CV) != 0, od = v->overdrive;
+        float inc = k_->inc0, dinc = (k_->inc1 - inc) * rn;
+        float lfm = a->f[VP_LINFM], dlfm = (b->f[VP_LINFM] - lfm) * rn;
+        float mul = a->f[VP_MULTIPLY], dmul = (b->f[VP_MULTIPLY] - mul) * rn;
+        float mula = a->f[VP_MULT_ATT], dmula = (b->f[VP_MULT_ATT] - mula) * rn;
+        const float *restrict o_s = out->slope + off;
+        float *restrict o_inc = out->tri + off, *restrict o_g = out->sq + off, *restrict o_gn = out->dyn + off;
+        osc_t ac = v->osc;                       /* (Lin FM's AC coupling: its two fields) */
+        for (i = 0; i < n; i++) {
+            float fmx = lin_a ? lin_a[i] : lin_c, s = o_s[i], m, g;
+            o_inc[i] = clampf(inc * (1.0f + linfm_bus(linfm_ac(&ac, fmx), lfm, od)), 0.0f, 0.5f);
+            m = clampf(mul + mula * ((mult_cv ? 0.0f : s) + mcv) * (1.0f / CV_FULL), 0.0f, 1.0f);
+            g = mult_gain(m);
+            o_g[i] = g;
+            o_gn[i] = mult_norm(g);
+            inc += dinc;
+            lfm += dlfm;
+            mul += dmul;
+            mula += dmula;
+        }
+        v->osc.hp_x = ac.hp_x;
+        v->osc.hp_y = ac.hp_y;
+    }
 }
 
 static inline __attribute__((always_inline)) void render_audio(voice_t *v, const voice_panel_t *a,
@@ -398,12 +405,33 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
         }
     }
 
-    slope_control(&v->slope, b->f[VP_RISE], b->f[VP_FALL], b->f[VP_SLOPE_RESP], b->track, in->slope_time);
+    /* Slope's and Contour's set-ups depend on these alone (Contour's once its first has set top): the same again, as
+     * they are */
+    if (!v->slope_ok || v->slope_in[0] != b->f[VP_RISE] || v->slope_in[1] != b->f[VP_FALL] ||
+        v->slope_in[2] != b->f[VP_SLOPE_RESP] || v->slope_in[3] != in->slope_time || v->slope_track != b->track) {
+        slope_control(&v->slope, b->f[VP_RISE], b->f[VP_FALL], b->f[VP_SLOPE_RESP], b->track, in->slope_time);
+        v->slope_in[0] = b->f[VP_RISE];
+        v->slope_in[1] = b->f[VP_FALL];
+        v->slope_in[2] = b->f[VP_SLOPE_RESP];
+        v->slope_in[3] = in->slope_time;
+        v->slope_track = b->track;
+        v->slope_ok = 1;
+    }
     if (in->sync >= GATE_ON && !v->sync_hi)
         slope_sync(&v->slope);
     v->sync_hi = in->sync >= GATE_ON;
     slope_gate(&v->slope, in->trig, b->cycle || in->cycle >= GATE_ON || b->track != TRACK_OFF);
-    contour_control(&v->con, b->f[VP_ONSET], b->f[VP_SUSTAIN], b->f[VP_DECAY], b->f[VP_CONTOUR_RESP], in->decay_cv);
+    if (!v->con_ok || v->con_in[0] != b->f[VP_ONSET] || v->con_in[1] != b->f[VP_SUSTAIN] ||
+        v->con_in[2] != b->f[VP_DECAY] || v->con_in[3] != b->f[VP_CONTOUR_RESP] || v->con_in[4] != in->decay_cv) {
+        contour_control(&v->con, b->f[VP_ONSET], b->f[VP_SUSTAIN], b->f[VP_DECAY], b->f[VP_CONTOUR_RESP],
+                        in->decay_cv);
+        v->con_in[0] = b->f[VP_ONSET];
+        v->con_in[1] = b->f[VP_SUSTAIN];
+        v->con_in[2] = b->f[VP_DECAY];
+        v->con_in[3] = b->f[VP_CONTOUR_RESP];
+        v->con_in[4] = in->decay_cv;
+        v->con_ok = 1;
+    }
     contour_gate(&v->con, in->gate);
     random_run(v, in, out->rnd ? out->rnd + off : 0, n);
     v->math = vmath(in->math1, in->math2, (in->patched & IN_MATH2) != 0, b->f[VP_MATH_ATT]);

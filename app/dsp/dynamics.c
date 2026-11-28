@@ -21,7 +21,16 @@ static void coefs(float c, float *a, float *gain)
 void lpg_target(lpg_t *l, float c, uint32_t steps)
 {
     float a, gain, k = 1.0f / (float)(steps ? steps : 1u);
-    coefs(c, &a, &gain);
+    if (l->c_ok && c == l->c_last) {              /* (the same control: the same coefficients, a tangent saved) */
+        a = l->a_last;
+        gain = l->g_last;
+    } else {
+        coefs(c, &a, &gain);
+        l->c_last = c;
+        l->a_last = a;
+        l->g_last = gain;
+        l->c_ok = 1;
+    }
     l->da = (a - l->a) * k;
     l->dg = (gain - l->gain) * k;
     l->left = steps;

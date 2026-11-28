@@ -28,6 +28,9 @@ typedef struct {
     float a, gain;                /* now (a: the one-pole's g / (1 + g)), and their steps a sample to the next target */
     float da, dg;
     uint32_t left;                /* samples until the next target */
+    float c_last, a_last, g_last; /* the last control lpg_target worked out, and what it gave (a held gate's next target
+                                     the same: not worked out again) */
+    uint8_t c_ok;
 } lpg_t;
 
 /* the control c (0..LPG_C_MAX) to reach in `steps` samples */

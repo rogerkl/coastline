@@ -120,6 +120,10 @@ typedef struct {
     uint8_t no_skip;              /* (tests: never skip) */
     uint8_t sync_hi;              /* the sync input was high */
     uint32_t pt[VT_N];            /* where its time goes (voice_clock's ticks, summed: the caller reads and clears) */
+    float slope_in[5], con_in[5]; /* what slope_control and contour_control were last given (the same again: their
+                                     outputs as they are, not worked out again) */
+    int32_t slope_track;
+    uint8_t slope_ok, con_ok;
 } voice_t;
 
 

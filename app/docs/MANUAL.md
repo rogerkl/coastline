@@ -520,8 +520,8 @@ open:
 At 4X, watch PEAK and XRUN on the debug line: if XRUN climbs while playing, go back to 2X.
 
 **CPU** (CLOCK, K4) runs the FM-1's processor at 396 MHz instead of 360: everything takes about 9 % less time. With
-the DEMO and four voices sounding, AUTO's peaks become NONE 46, ADAA 49, 2X 67 and 4X 89 % (the table above was taken
-at 360 MHz before the effect's work was shared between the cores, worth another 3 or 4 points). It is past the chip maker's rating for mass production, so it is off unless you choose it.
+the DEMO and four voices sounding, AUTO's peaks become NONE 42, ADAA 46, 2X 63 and 4X 84 % (the table above was taken
+at 360 MHz before later work on the effect and the voices, worth another 7 or 8 points). It is past the chip maker's rating for mass production, so it is off unless you choose it.
 It takes effect when the FM-1 starts: turn it, save (any project save keeps the unit's settings), then switch the FM-1
 off and on; until then the page says so, and BENCH's CORES line shows the clock running. If a start fails, the next
 one is at 360 MHz again.
