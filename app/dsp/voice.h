@@ -82,6 +82,12 @@ typedef struct {
 
 enum { QUALITY_NONE, QUALITY_ADAA, QUALITY_2X, QUALITY_4X, QUALITY_N };
 
+/* BENCH's profile of the voice's own parts (VT_*: the per-call set-up, the three passes, a silent call's loop): with a
+ * clock set (the app's plat_ticks24), voice_render adds each part's ticks to the voice's pt[] (each voice is rendered
+ * by one core a block, so no two write one) */
+enum { VT_SETUP, VT_CTL, VT_AUDIO, VT_GATE, VT_SILENT, VT_N };
+extern uint32_t (*voice_clock)(void);
+
 typedef struct {
     voice_panel_t sm;             /* the panel as the voice has it now (gliding to the target) */
     osc_t osc;
@@ -113,7 +119,9 @@ typedef struct {
     uint8_t skipping;             /* silent last call: the audio path was skipped */
     uint8_t no_skip;              /* (tests: never skip) */
     uint8_t sync_hi;              /* the sync input was high */
+    uint32_t pt[VT_N];            /* where its time goes (voice_clock's ticks, summed: the caller reads and clears) */
 } voice_t;
+
 
 void voice_panel_default(voice_panel_t *p);
 float voice_glide_time(float knob);           /* s; 0 at 0 (off) */

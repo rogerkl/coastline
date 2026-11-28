@@ -8,6 +8,8 @@
 #define SLOPE_HP_A (1.0f / (1.0f + FM_TWO_PI * OVT_SLOPE_HP_HZ * INV_FS))
 #define SILENT 1e-6f                  /* a gate gain below this is silence */
 
+uint32_t (*voice_clock)(void);                /* (BENCH's profile; 0: none) */
+
 void voice_panel_default(voice_panel_t *p)
 {
     static const float DEF[VP_N] = {
@@ -341,10 +343,11 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     const voice_panel_t *b = &v->sm;
     float g, g0, d0;
     ctl_t k;
-    uint32_t i;
+    uint32_t i, t0, t1;
     int silent;
     if (n == 0)
         return;
+    t0 = voice_clock ? voice_clock() : 0u;
     g = 1.0f - fm_expf(-(float)n * (1.0f / (GLIDE_S * COAST_FS)));
     for (i = 0; i < VP_EQ_G1; i++)                /* (the EQ's values: the EQ glides them itself, eq.h) */
         v->sm.f[i] += (target->f[i] - v->sm.f[i]) * g;
@@ -409,10 +412,14 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
      * edges are at a call's start), and the gate shut */
     silent = !v->no_skip && fm_fabsf(in->dynamics_cv) < SILENT && ((in->patched & IN_DYN_CV) || v->con.stage == CON_IDLE) &&
              fm_fabsf(v->lpg.gain) < SILENT && fm_fabsf(v->lpg.dg) < SILENT;
+    t1 = voice_clock ? voice_clock() : 0u;
+    v->pt[VT_SETUP] += t1 - t0;
     if (silent) {
         v->skipping = 1;
         v->wood_c = 0.0f;
         render_silent(v, &a, in, out, off, n, &k);
+        if (voice_clock)
+            v->pt[VT_SILENT] += voice_clock() - t1;
         return;
     }
     if (v->skipping) {
@@ -421,6 +428,8 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
     }
 
     render_ctl(v, &a, in, out, off, n, &k);
+    t0 = voice_clock ? voice_clock() : 0u;
+    v->pt[VT_CTL] += t0 - t1;
     switch (v->quality) {
     case QUALITY_NONE:
         render_audio(v, &a, in, out, off, n, QUALITY_NONE);
@@ -435,7 +444,11 @@ void voice_render(voice_t *v, const voice_panel_t *target, const voice_in_t *in,
         render_audio(v, &a, in, out, off, n, QUALITY_4X);
         break;
     }
+    t1 = voice_clock ? voice_clock() : 0u;
+    v->pt[VT_AUDIO] += t1 - t0;
     render_gate(v, &a, in, out, off, n, &k);
+    if (voice_clock)
+        v->pt[VT_GATE] += voice_clock() - t1;
     lpg_flush(&v->lpg);
     v->osc.hp_y = fm_flush(v->osc.hp_y);
     v->s_hy = fm_flush(v->s_hy);

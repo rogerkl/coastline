@@ -23,6 +23,7 @@
 #include "proj/examples.h"
 #include "fx/fx.h"
 #include "bench/probe.h"
+#include "bench/vprobe.h"
 
 #define NVOICES 4u
 #define NOUT 8u                          /* a voice's output buffers (voice_out_t, Random's the last) */
@@ -519,6 +520,7 @@ static volatile uint32_t fxd_ticks, c2_ticks;    /* last block: the delay pass, 
 static uint32_t c1_ticks;                        /* and the first core's work before its wait */
 static uint32_t fxd1_n;                          /* blocks with it on the first, this second (the profile's) */
 static volatile uint32_t fxd1_shown;             /* and the last second's */
+static volatile uint16_t vt_us[VT_N];            /* the voices' own parts (voice.h VT_*), us a block, the four summed */
 
 static void fx_delay_job(void)                   /* the delay pass, then the flag (either core) */
 {
@@ -975,6 +977,14 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
         fxd1_shown = fxd1_n * 100u / win_n;     /* (% of the blocks) */
         fxd1_n = 0;
+        for (i = 0; i < VT_N; i++) {            /* (each voice's own sums: the second core is done by now) */
+            uint32_t s = 0, w;
+            for (w = 0; w < NVOICES; w++) {
+                s += voices[w].pt[i];
+                voices[w].pt[i] = 0;
+            }
+            vt_us[i] = (uint16_t)(s / (win_n * PLAT_TICKS_PER_US));
+        }
         win_n = win_peak = win_sum = 0;
     }
     if (meas_reset) {
@@ -1245,6 +1255,7 @@ void app_init(void)
     }
     fx_init(&fxs, fx_dline, fx_rline);
     fx_late(&fxs, APP_BLOCK);                    /* (its returns a block behind: decision 43) */
+    voice_clock = plat_ticks24;                  /* (BENCH's profile of the voices' own parts) */
     lfo_init(&lfos);
     src_lfo_shapes(prj.lfo.shape);               /* (the LFOs' assignable waves named by their shapes) */
     clk_init(&clk, prj.bpm);

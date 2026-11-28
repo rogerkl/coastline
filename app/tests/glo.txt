@@ -184,7 +184,13 @@ wait 1200
 shot bench-profile.png
 turn K4 1
 expect bview 2
+turn K4 1
+expect bview 3
+wait 1200
+shot bench-voice.png
 turn K4 5
+expect bview 3
+turn K4 -1
 expect bview 2
 shot bench-cpu.png
 turn K4 -2

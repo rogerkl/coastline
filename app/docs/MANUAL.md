@@ -501,7 +501,7 @@ channels and the BENCH settings to the unit (section 10).
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
 | CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene, or a project loaded while playing, starts: BAR, STEP or 1A END (section 8) | CPU: 360 MHZ (default) or 396 MHZ, from the next start once saved |
 | MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
-| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate); each voice's gate held open | VIEW: TABLE, PROFILE, CPU |
+| BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate); each voice's gate held open | VIEW: TABLE, PROFILE, CPU, VOICE |
 
 ![GLO's CLOCK page: playing at 120 BPM on the internal clock](img/screen-clock.png "CLOCK")
 
@@ -539,8 +539,14 @@ each (about 50 seconds), into the **TABLE** view.
 - **CPU**: what one operation costs on the FM-1's core, in cycles, measured as the view opens: a float add, multiply
   and divide, a load, loads and stores in a row, a spill (a value stored and read back), a call, and a run of adds from
   the flash the first time (FLASH COLD), from the flash again (FLASH) and from RAM. It shows 0 in the emulator.
+- **VOICE**: the top line splits the voices' own time (the four together, µs a block): SET (each call's set-up), CTL
+  (Slope, Contour, the pitch and Multiply's gain), AUD (the oscillator, Overtone, Multiply and Balance, at the
+  quality's rate), LPG (the low-pass gate) and SIL (silent voices). Below, each piece of the voice's loop timed on its
+  own as the view opens, in cycles a call: SLOPE, CONTOUR, LIN FM, MULT (Multiply's gain), OSC BL (the band-limited
+  oscillator), BLTRI, OVT, FOLD and SINE (each once per 2X step), HB39 (2X's halfband), LPG, EQ 4 (all four bands, a
+  sample) and VOICE 2X (a whole voice, gate open, a sample). Zeros in the emulator.
 
-The table, the profile and the probe also come over USB with `tools/fm1_remote.py log`. Voices 3 and 4 run on the second core, beside 1 and 2, so the columns for 2, 3 and 4 voices
+The table, the profile and both probes also come over USB with `tools/fm1_remote.py log`. Voices 3 and 4 run on the second core, beside 1 and 2, so the columns for 2, 3 and 4 voices
 come out alike. BENCH's **CORES** line shows the cores in use: always 2, or 1 when the second core failed since
 power-on, with why (MISREAD, LATE, BARRED, FAULT, NO ANSWER). The FM-1 then carries on with one core until it is
 switched off.

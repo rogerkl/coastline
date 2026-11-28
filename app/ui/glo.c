@@ -11,7 +11,8 @@
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
  *          delay's and the plate's longest; each voice's gate held open), K4 the view below: TABLE (AUTO's), PROFILE
  *          (where the render's time goes: the mean us a block of each part over the last second), CPU (what an
- *          operation costs on this core: bench/probe.h, run as the view opens); the cores (always two, decision 42:
+ *          operation costs on this core: bench/probe.h, run as the view opens), VOICE (the voices' own parts in us a
+ *          block, voice.h VT_*, and each piece of the voice's loop in cycles a call: bench/vprobe.h, as it opens); the cores (always two, decision 42:
  *          one only after the second failed, and why). OCT+ runs AUTO: every quality with 1..4 voices, worst case on,
  *          then 4 with the FX, 2 s each, into the table (also over USB: tools/fm1_remote.py log, with the profile and
  *          the probe).
@@ -31,9 +32,10 @@ static struct {
     uint8_t keep_quality, keep_voices, keep_worst, keep_running;
     uint8_t view;                                /* K4: BV_* (not kept) */
     uint16_t probe[PR_N];                        /* the CPU view's (cycles x 10) */
+    uint16_t vprobe[VPR_N];                      /* the VOICE view's (cycles x 10) */
 } bench;
-enum { BV_TABLE, BV_PROFILE, BV_CPU, BV_N };
-static const char *const BV_NAME[BV_N] = {"TABLE", "PROFILE", "CPU"};
+enum { BV_TABLE, BV_PROFILE, BV_CPU, BV_VOICE, BV_N };
+static const char *const BV_NAME[BV_N] = {"TABLE", "PROFILE", "CPU", "VOICE"};
 
 static void bench_apply(void)
 {
@@ -154,6 +156,25 @@ rest:
         text_cat(t, u);
         text_cat(t, " % of blocks");
         line(t);
+        t[0] = 0;                                /* the voices' own parts, then the voice probe */
+        text_cat(t, "voices us: set ctl aud lpg sil: ");
+        line(t);
+        t[0] = 0;
+        for (q = 0; q < VT_N; q++) {
+            fixed_text(vt_us[q], 0, 0, u);
+            text_cat(t, u);
+            text_cat(t, " ");
+        }
+        line(t);
+        line("voice probe, cycles a call x 10:");
+        for (q = 0; q < VPR_N; q++) {
+            t[0] = 0;
+            text_cat(t, VPROBE_NAME[q]);
+            text_cat(t, " ");
+            fixed_text(bench.vprobe[q], 0, 0, u);
+            text_cat(t, u);
+            line(t);
+        }
         line("probe, cycles an operation x 10:");
         for (q = 0; q < PR_N; q++) {
             t[0] = 0;
@@ -242,6 +263,8 @@ static void glo_turn(uint32_t enc, int32_t e)
             bench.view = (uint8_t)clamp((int32_t)bench.view + e, 0, BV_N - 1);
             if (bench.view == BV_CPU)
                 probe_run(bench.probe);
+            else if (bench.view == BV_VOICE)
+                vprobe_run(bench.vprobe);
             ui.redraw = 1;
             return;
         }
@@ -330,6 +353,21 @@ static void draw_probe(void)                     /* two columns of six */
         int32_t x = k < 6u ? 6 : 124, y = 3 + (int32_t)(k % 6u) * 11;
         cv_text(x, y, &FONT_T, PROBE_NAME[k], C_GRAY);
         num_at(x + 108, y, bench.probe[k], 1, C_HI);
+    }
+}
+
+static void draw_vprobe(void)                    /* the voices' own split (us a block, the four), then the pieces */
+{
+    static const char *const VT[VT_N] = {"SET", "CTL", "AUD", "LPG", "SIL"};
+    uint32_t k;
+    for (k = 0; k < VT_N; k++) {
+        cv_text(6 + (int32_t)k * 46, 3, &FONT_T, VT[k], C_GRAY);
+        num_at(46 + (int32_t)k * 46, 3, vt_us[k], 0, C_HI);
+    }
+    for (k = 0; k < VPR_N; k++) {
+        int32_t x = 6 + (int32_t)(k / 5u) * 78, y = 16 + (int32_t)(k % 5u) * 11;
+        cv_text(x, y, &FONT_T, VPROBE_NAME[k], C_GRAY);
+        num_at(x + 72, y, bench.vprobe[k], 1, C_HI);
     }
 }
 
@@ -444,7 +482,8 @@ static void draw_glo(void)
             text_cat(t, " + FX");
     }
     cv_text(6, 114, &FONT_XS, t, bench.on ? C_WHITE : C_GRAY);
-    cv_text(6, 130, &FONT_T, bench.view == BV_PROFILE ? "MEAN US A BLOCK, THE LAST SECOND" :
+    cv_text(6, 130, &FONT_T, bench.view == BV_VOICE ? "VOICES: US A BLOCK; PIECES: CYCLES A CALL" :
+                             bench.view == BV_PROFILE ? "MEAN US A BLOCK, THE LAST SECOND" :
                              bench.view == BV_CPU ? (plat_cpu_396() ? "CYCLES AN OPERATION AT 396 MHZ" :
                                                                       "CYCLES AN OPERATION AT 360 MHZ") :
                                                     "PEAK / MEAN % OF A BLOCK, WORST CASE", C_DIM);
@@ -457,6 +496,11 @@ static void draw_glo(void)
     }
     if (bench.view == BV_CPU) {
         draw_probe();
+        cv_blit(0, 166);
+        return;
+    }
+    if (bench.view == BV_VOICE) {
+        draw_vprobe();
         cv_blit(0, 166);
         return;
     }

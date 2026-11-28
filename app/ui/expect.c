@@ -26,7 +26,7 @@
  *   (scene S's locks), lkSiIf (its lock I's field f: k kind (macro.h MT_*), v voice, i its index, s slot, x its value x
  *   1000, o its own value x 1000: the scene playing's), pq (the PROJECT entry asked for while playing, decision 40:
  *   0..7 a slot, 8 INIT, 9 DEMO; -1 none), eqN (voice N's EQ: its bands running, bit b band b; decision 41), bview
- *   (BENCH's view: 0 TABLE, 1 PROFILE, 2 CPU), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start). Command "profile NAME": the render's parts (BENCH's PROFILE) printed */
+ *   (BENCH's view: 0 TABLE, 1 PROFILE, 2 CPU, 3 VOICE), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start). Command "profile NAME": the render's parts (BENCH's PROFILE) printed */
 
 #include <stdio.h>
 
