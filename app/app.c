@@ -337,8 +337,10 @@ static voice_panel_t block_panel[NVOICES];
 /* where the render's time goes (BENCH's PROFILE): each part's ticks summed over about a second (the CPU line's window),
  * then its mean a block in us. A voice's parts are summed by the core that renders it (3 and 4 on the second), and
  * read after plat_cpu2_wait */
-enum { PF_SEQ, PF_WAIT, PF_MIX, PF_FX, PF_OUT, PF_MIX2, PF_MX, PF_VO = PF_MX + NVOICES, PF_EQ = PF_VO + NVOICES,
-       PF_N = PF_EQ + NVOICES };              /* (MIX: core 1's share, voices 1 and 2; MIX2: the second core's) */
+enum { PF_SEQ, PF_WAIT, PF_MIX, PF_FX, PF_OUT, PF_MIX2, PF_FXD, PF_MX, PF_VO = PF_MX + NVOICES,
+       PF_EQ = PF_VO + NVOICES, PF_N = PF_EQ + NVOICES };   /* (MIX: core 1's share, voices 1 and 2; MIX2: the second
+                                                             * core's; FX: the plate pass, the second's; FXD: the delay
+                                                             * pass, the first's) */
 static uint32_t pf_acc[PF_N];
 static volatile uint16_t pf_us[PF_N];
 
@@ -430,19 +432,13 @@ static float mix_l[APP_BLOCK] PLAT_POOL, mix_r[APP_BLOCK] PLAT_POOL, mix_s[APP_B
 static volatile float vmeter[NVOICES];           /* each voice's peak after its level (V), the mixer's meters: the UI
                                                   * takes it and lets it fall */
 static volatile uint8_t fx_ran;                  /* the effect ran in the last block */
-/* the send effect runs a block behind (decision 43), on the second core after its voices: the last block's send
- * (mix_s, its fx_n samples) into mix_l and mix_r, which the mix then adds this block's voices to (fx_late: the delay's
- * repeats still on time; the plate a block later) */
-static uint8_t fx_go;                            /* it runs this block (set before the job is handed over) */
-static uint32_t fx_n;                            /* the last block's send: its samples (0: none yet), */
-static float fx_speak;                           /* and its peak */
-
-/* voice v into the mix: 5 V = -6 dB a voice, its level, pan and send (after the level and the mute) ramped across the
- * block, or every TICK samples when its LEVEL, PAN or SEND row has a cable (decision 31); added to mix_l and mix_r, and
- * to mix_s (set instead when set_s: the first voice of the block's send); its meter. One voice a loop: its gains stay
- * in registers (the core has 16; BENCH's CPU view: a load costs two float operations, a store three) */
+/* voice v into a mix (ml, mr: left and right; ms: the send): 5 V = -6 dB a voice, its level, pan and send (after the
+ * level and the mute) ramped across the block, or every TICK samples when its LEVEL, PAN or SEND row has a cable
+ * (decision 31); added, or set (set_lr: the left and right, and the send; set_s: the send) by the first voice into
+ * them; its meter. One voice a loop: its gains stay in registers (the core has 16; BENCH's CPU view: a load costs two
+ * float operations, a store three) */
 static void mix_target(uint32_t v, uint32_t off, float *tl, float *tr, float *ts);
-static void mix_voice(uint32_t v, int set_s)
+static void mix_voice(uint32_t v, float *ml, float *mr, float *ms, int set_lr, int set_s)
 {
     const float *x = v < nvoices_now ? mix_in[v] : 0;
     float gl = pan_l[v], gr = pan_r[v], gs = send_g[v], p = 0.0f;
@@ -464,12 +460,23 @@ static void mix_voice(uint32_t v, int set_s)
             gl = tl, gr = tr, gs = ts;
             continue;
         }
-        if (set_s)
+        if (set_lr)
             for (i = i0; i < i1; i++) {
                 float y = x[i];
-                mix_l[i] += y * gl;
-                mix_r[i] += y * gr;
-                mix_s[i] = y * gs;
+                ml[i] = y * gl;
+                mr[i] = y * gr;
+                ms[i] = y * gs;
+                p = fm_maxf(p, fm_fabsf(y));
+                gl += dl;
+                gr += dr;
+                gs += ds;
+            }
+        else if (set_s)
+            for (i = i0; i < i1; i++) {
+                float y = x[i];
+                ml[i] += y * gl;
+                mr[i] += y * gr;
+                ms[i] = y * gs;
                 p = fm_maxf(p, fm_fabsf(y));
                 gl += dl;
                 gr += dr;
@@ -478,57 +485,98 @@ static void mix_voice(uint32_t v, int set_s)
         else
             for (i = i0; i < i1; i++) {
                 float y = x[i];
-                mix_l[i] += y * gl;
-                mix_r[i] += y * gr;
-                mix_s[i] += y * gs;
+                ml[i] += y * gl;
+                mr[i] += y * gr;
+                ms[i] += y * gs;
                 p = fm_maxf(p, fm_fabsf(y));
                 gl += dl;
                 gr += dr;
                 gs += ds;
             }
     }
-    if (!x && set_s)
-        for (i = 0; i < n; i++)
-            mix_s[i] = 0.0f;
+    if (!x && (set_lr || set_s))
+        for (i = 0; i < n; i++) {
+            if (set_lr)
+                ml[i] = mr[i] = 0.0f;
+            ms[i] = 0.0f;
+        }
     vmeter[v] = fm_maxf(vmeter[v], p * fm_sqrtf(pan_l[v] * pan_l[v] + pan_r[v] * pan_r[v]));   /* (after the level) */
 }
 
-/* voices v0 and v0 + 1 into the mix, on the core that rendered them (decision 43): voices 3 and 4 on the second core
- * after the send effect (its returns in mix_l and mix_r first; mix_s set: the effect has taken the last block's), then
- * voices 1 and 2 on the first, which returns the send's peak */
-static float mix_pair(uint32_t v0, int first)
+/* The send effect runs a block behind (decision 43), in two passes: the delay pass, then the plate pass on the second
+ * core after its voices, once fx_d_ready says the delay pass is done. The delay pass runs on the first core at the
+ * block's start (while the second renders voices 3 and 4) when that shortens the block, else on the second just
+ * before the plate: fx_place decides from the last block's times; the samples are the same either way. Its returns go into mix_l and mix_r, then voices 3 and 4 onto them (mix_s set: the delay
+ * pass has taken the last block's send); voices 1 and 2 are mixed on the first core meanwhile, into mix1_*, added
+ * after the wait (fx_late: the delay's repeats on time; the plate a block later) */
+static uint8_t fx_go;                            /* it runs this block (set before the job is handed over) */
+static volatile uint8_t fx_d_ready;              /* the delay pass is done (the first core; plat_cpu2_sync first) */
+static uint32_t fx_n;                            /* the last block's send: its samples (0: none yet), */
+static float fx_speak;                           /* and its peak */
+static float mix1_l[APP_BLOCK], mix1_r[APP_BLOCK], mix1_s[APP_BLOCK];   /* voices 1 and 2's share */
+static uint8_t fxd_on1 = 1;                      /* the delay pass on the first core this block (fx_place) */
+static volatile uint32_t fxd_ticks, c2_ticks;    /* last block: the delay pass, and the second core's whole job */
+static uint32_t c1_ticks;                        /* and the first core's work before its wait */
+static uint32_t fxd1_n;                          /* blocks with it on the first, this second (the profile's) */
+static volatile uint32_t fxd1_shown;             /* and the last second's */
+
+static void fx_delay_job(void)                   /* the delay pass, then the flag (either core) */
 {
-    float speak = 0.0f;
-    uint32_t i;
-    mix_voice(v0, first);
-    mix_voice(v0 + 1u, 0);
-    if (!first)
-        for (i = 0; i < block_n; i++)
-            speak = fm_maxf(speak, fm_fabsf(mix_s[i]));
-    return speak;
+    uint32_t t = plat_ticks24(), d;
+    if (fx_go)
+        fx_render_delay(&fxs, mix_s, fx_n);
+    plat_cpu2_sync();
+    fx_d_ready = 1;
+    d = plat_ticks24() - t;
+    fxd_ticks = d;
+    pf_acc[PF_FXD] += d;
 }
 
-static void fx_job(void)
+/* where the next block's delay pass runs: the core whose share it shortens the block's end, from the last block's
+ * times (each core's work and the pass's own), moved only when that saves more than 50 us (no flutter) */
+static void fx_place(void)
+{
+    uint32_t d = fxd_ticks, a = c1_ticks, b = c2_ticks, now, alt;
+    if (fxd_on1) {
+        now = a > b ? a : b;
+        alt = (a > d ? a - d : 0u) > b + d ? (a > d ? a - d : 0u) : b + d;
+    } else {
+        now = a > b ? a : b;
+        alt = a + d > (b > d ? b - d : 0u) ? a + d : (b > d ? b - d : 0u);
+    }
+    if (alt + 50u * PLAT_TICKS_PER_US < now)
+        fxd_on1 = (uint8_t)!fxd_on1;
+}
+
+static void fx_job(void)                         /* the second core's: the plate pass into mix_l and mix_r */
 {
     uint32_t t = plat_ticks24(), i;
     for (i = 0; i < block_n; i++)
         mix_l[i] = mix_r[i] = 0.0f;
+    while (!fx_d_ready)                          /* (the delay pass first: done long since, mostly) */
+        plat_cpu2_sync();
+    plat_cpu2_sync();
     if (fx_go)                                   /* (nothing sent and nothing left to hear: no CPU) */
-        fx_render(&fxs, mix_s, mix_l, mix_r, fx_n);
+        fx_render_plate(&fxs, mix_l, mix_r, fx_n);
     fx_ran = fx_go;
     pf_acc[PF_FX] += plat_ticks24() - t;
 }
 
-static void cpu2_job(uint32_t arg)               /* the second core: voices 3 and 4, the send effect, their mix */
+static void cpu2_job(uint32_t arg)               /* the second core: voices 3 and 4, (the delay pass,) the plate
+                                                  * pass, their mix */
 {
-    uint32_t v, t;
+    uint32_t v, t, t0 = plat_ticks24();
     (void)arg;
     for (v = 2; v < nvoices_now; v++)
         render_voice(v);
+    if (!fxd_on1)
+        fx_delay_job();
     fx_job();
     t = plat_ticks24();
-    mix_pair(2, 1);
+    mix_voice(2, mix_l, mix_r, mix_s, 0, 1);
+    mix_voice(3, mix_l, mix_r, mix_s, 0, 0);
     pf_acc[PF_MIX2] += plat_ticks24() - t;
+    c2_ticks = plat_ticks24() - t0;
 }
 
 /* the selected voice's recent sound, for the EDIT pages' graphs (the frame only draws them): a ring long enough for two
@@ -743,7 +791,7 @@ static void host_tap(const int32_t *lr, uint32_t n)
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t t0 = plat_ticks24(), t1, t2, v, l, i, us, pct10, on2, sv;
+    uint32_t t0 = plat_ticks24(), t1, t2, th, v, l, i, us, pct10, on2, sv;
     float gain = (float)master_q12 * (1.0f / 4096.0f), k;
     int was = clk.running, gs = rp->gscale, groot = rp->groot;
     if (n > APP_BLOCK)
@@ -830,26 +878,52 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         fx_set(&fxs, fxp, fx_delay_s(fxp[FXP_DTIME], rp->dsync, clk_bpm_now(&clk), 0));
         fx_go = (uint8_t)(fx_n && (fx_speak >= FX_QUIET_V || !fx_idle(&fxs)));
     }
+    fx_d_ready = 0;
+    fx_place();
+    fxd1_n += fxd_on1;
+#ifdef PLAT_HOST
+    if (fxd_on1)
+        fx_delay_job();                          /* (the simulated second core runs its job at once: the pass first) */
+#endif
     t1 = plat_ticks24();
     pf_acc[PF_SEQ] += t1 - t0;
+    th = t1;                                     /* (the first core's work from here to its wait: fx_place) */
     on2 = two_cores && plat_cpu2_on() && plat_cpu2_run(cpu2_job, 0);
+#ifndef PLAT_HOST
+    if (fxd_on1)
+        fx_delay_job();                          /* (the second core meanwhile on voices 3 and 4) */
+#endif
     for (v = 0; v < 2u && v < nvoices_now; v++)
         render_voice(v);
     t1 = plat_ticks24();
+    mix_voice(0, mix1_l, mix1_r, mix1_s, 1, 1);  /* voices 1 and 2's share, before the wait */
+    mix_voice(1, mix1_l, mix1_r, mix1_s, 0, 0);
+    t2 = plat_ticks24();
+    pf_acc[PF_MIX] += t2 - t1;
+    c1_ticks = t2 - th;
     if (on2)
         on2 = plat_cpu2_wait() == 0;             /* (-1: it dropped the job, cpu2_fallback) */
-    t2 = plat_ticks24();
-    pf_acc[PF_WAIT] += t2 - t1;
-    if (!on2) {                                  /* one core, or the job dropped: its share here */
+    t1 = plat_ticks24();
+    pf_acc[PF_WAIT] += t1 - t2;
+    if (!on2)                                    /* one core, or the job dropped: its share here */
         cpu2_job(0);
-        t2 = plat_ticks24();
-    }
 
-    /* the mix: voices 1 and 2 onto the second core's share (voices 3 and 4, and the send effect's returns: mix_pair);
-     * x MASTER, then the soft clipper (four voices rarely peak together: the defaults peak at -6 dBFS at full MASTER) */
+    /* the mix: voices 1 and 2's share onto the second core's (voices 3 and 4, and the send effect's returns); x MASTER,
+     * then the soft clipper (four voices rarely peak together: the defaults peak at -6 dBFS at full MASTER) */
+    t2 = plat_ticks24();
     k = 0.5f / OSC_V;
-    fx_speak = mix_pair(0, 0);
-    fx_n = n;                                    /* (the next block's job sends it through the effect) */
+    {
+        float speak = 0.0f;
+        for (i = 0; i < n; i++) {
+            float ss = mix_s[i] + mix1_s[i];
+            mix_l[i] += mix1_l[i];
+            mix_r[i] += mix1_r[i];
+            mix_s[i] = ss;
+            speak = fm_maxf(speak, fm_fabsf(ss));
+        }
+        fx_speak = speak;
+    }
+    fx_n = n;                                    /* (the next block's delay pass sends it through the effect) */
     t1 = plat_ticks24();
     pf_acc[PF_MIX] += t1 - t2;
     t2 = t1;
@@ -899,6 +973,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             pf_us[i] = (uint16_t)(pf_acc[i] / (win_n * PLAT_TICKS_PER_US));
             pf_acc[i] = 0;
         }
+        fxd1_shown = fxd1_n * 100u / win_n;     /* (% of the blocks) */
+        fxd1_n = 0;
         win_n = win_peak = win_sum = 0;
     }
     if (meas_reset) {

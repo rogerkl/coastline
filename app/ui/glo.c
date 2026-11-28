@@ -136,7 +136,7 @@ void app_log(void (*line)(const char *t))       /* the table over USB-MIDI (tool
 rest:
     {                                            /* the profile (us a block; log lines are short) and the probe */
         static const char *const W[4] = {"core: ", "matrix: ", "voice: ", "eq: "};
-        line("profile, us a block: core = seq wait mix fx out mix2; then each voice's");
+        line("profile, us: core = seq wait mix fx out mix2 fxd");
         for (c = 0; c < 4u; c++) {
             uint32_t a = c ? PF_MX + (c - 1u) * NVOICES : 0u, b = c ? a + NVOICES : PF_MX;
             t[0] = 0;
@@ -148,6 +148,12 @@ rest:
             }
             line(t);
         }
+        t[0] = 0;
+        text_cat(t, "delay pass on core 1: ");
+        fixed_text((int32_t)fxd1_shown, 0, 0, u);
+        text_cat(t, u);
+        text_cat(t, " % of blocks");
+        line(t);
         line("probe, cycles an operation x 10:");
         for (q = 0; q < PR_N; q++) {
             t[0] = 0;
@@ -312,7 +318,8 @@ static void draw_profile(void)                   /* the voices' parts down the l
         num_at(114, y, pf_us[PF_VO + v], 0, C_HI);
         num_at(146, y, pf_us[PF_EQ + v], 0, C_HI);
         cv_text(160, y, &FONT_T, RN[v], C_GRAY);
-        num_at(234, y, pf_us[RI[v]] + (RI[v] == PF_MIX ? pf_us[PF_MIX2] : 0u), 0, C_HI);   /* (MIX: both cores') */
+        num_at(234, y, pf_us[RI[v]] + (RI[v] == PF_MIX ? pf_us[PF_MIX2] : RI[v] == PF_FX ? pf_us[PF_FXD] : 0u), 0,
+               C_HI);                            /* (MIX and FX: both cores') */
     }
 }
 

@@ -22,6 +22,7 @@
 #define FX_RLEN 16700u                          /* the plate's twelve lines together */
 #define FX_NDIV 12u                             /* SYNC's divisions, 1/32 .. 1/2 */
 #define FX_QUIET_V 5e-5f                        /* below this (-100 dB re 5 V) a send or a return is silence */
+#define FX_MAXN 256u                            /* the passes' samples at most (fx_render: any, that many at a time) */
 
 typedef struct {
     float x, y;                                 /* a quadrature oscillator (the plate's modulation) */
@@ -48,6 +49,11 @@ typedef struct {
     float xe, pend_l, pend_r;                   /* half a pair: the even input, the odd outputs to come */
     uint32_t half;
     uint32_t quiet;                             /* blocks with no send and nothing out */
+    /* between the passes (fx_render_delay, then fx_render_plate): the pairs' parity at the block's start, the send's
+     * peak, and each low-rate sample's plate input and repeats as heard */
+    uint32_t half0;
+    float peak_in;
+    float px[FX_MAXN / 2u + 1u], pho[FX_MAXN / 2u + 1u], phr[FX_MAXN / 2u + 1u];
     float k_tone, k_damp, k_decay;              /* derived a block at a time */
     float late;                                 /* fx_late's, in low-rate samples */
 } fx_t;
@@ -63,4 +69,10 @@ void fx_set(fx_t *f, const float *par, float delay_s);   /* the parameters and t
  * exactly its time apart from the send (its feedback goes round the whole time), and the plate starts that much later */
 void fx_late(fx_t *f, uint32_t n);
 void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n);   /* send: mono, V; adds the returns */
+/* the same in two passes, for two cores (decision 43): the delay pass first (the send down to the effects' rate and
+ * through the delay), then the plate pass (the plate and the returns, added into l and r), over the same n (at most
+ * FX_MAXN). Nothing of the plate's goes back into the delay, so they may run on different cores, one after the other;
+ * the samples are fx_render's */
+void fx_render_delay(fx_t *f, const float *send, uint32_t n);
+void fx_render_plate(fx_t *f, float *l, float *r, uint32_t n);
 int fx_idle(const fx_t *f);                     /* nothing sent and nothing left to hear: fx_render may be skipped */

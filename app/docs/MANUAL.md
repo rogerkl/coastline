@@ -520,7 +520,8 @@ open:
 At 4X, watch PEAK and XRUN on the debug line: if XRUN climbs while playing, go back to 2X.
 
 **CPU** (CLOCK, K4) runs the FM-1's processor at 396 MHz instead of 360: everything takes about 9 % less time. With
-the DEMO and four voices sounding, AUTO's peaks become NONE 49, ADAA 54, 2X 70 and 4X 91 %. It is past the chip maker's rating for mass production, so it is off unless you choose it.
+the DEMO and four voices sounding, AUTO's peaks become NONE 46, ADAA 49, 2X 67 and 4X 89 % (the table above was taken
+at 360 MHz before the effect's work was shared between the cores, worth another 3 or 4 points). It is past the chip maker's rating for mass production, so it is off unless you choose it.
 It takes effect when the FM-1 starts: turn it, save (any project save keeps the unit's settings), then switch the FM-1
 off and on; until then the page says so, and BENCH's CORES line shows the clock running. If a start fails, the next
 one is at 360 MHz again.
@@ -532,8 +533,9 @@ each (about 50 seconds), into the **TABLE** view.
 - **TABLE**: AUTO's results, peak / mean % of a block.
 - **PROFILE**: where the render's time goes, in µs a block (of 5,802), the mean over the last second. Each voice's
   MATRIX (its inputs from the cables), VOICE (the voice itself) and EQ, then SEQ (the lanes, the clock, the LFOs),
-  MIX (both cores' share: each mixes its own two voices), OUT, and on the second core FX (the delay and the plate,
-  after voices 3 and 4); WAIT is core 1 waiting for the second core to finish.
+  MIX (both cores' share: each mixes its own two voices), FX (the delay and the plate: the plate on the second core
+  after voices 3 and 4, the delay on whichever core finishes the block sooner with it) and OUT; WAIT is core 1
+  waiting for the second core to finish.
 - **CPU**: what one operation costs on the FM-1's core, in cycles, measured as the view opens: a float add, multiply
   and divide, a load, loads and stores in a row, a spill (a value stored and read back), a call, and a run of adds from
   the flash the first time (FLASH COLD), from the flash again (FLASH) and from RAM. It shows 0 in the emulator.
@@ -723,7 +725,8 @@ The graph shows the repeats: left above the line, right below, each FEEDBACK tim
 
 ![FX REVERB: DECAY, TONE, FROM DELAY and LEVEL](img/screen-reverb.png "FX REVERB")
 
-On the FM-1 the delay and the plate together cost about half of a voice at 2X (790 µs a block), on the second core.
+On the FM-1 the delay and the plate together cost about half of a voice at 2X (760 µs a block at 360 MHz), shared
+between the two cores.
 
 ## 12. What is not there yet
 

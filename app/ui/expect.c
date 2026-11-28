@@ -132,7 +132,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         return 1;
     }
     if (!strcmp(cmd, "profile")) {               /* the render's parts (BENCH's PROFILE): mean us a block, the last second */
-        static const char *const P[PF_MX] = {"seq", "wait", "mix", "fx", "out", "mix2"};
+        static const char *const P[PF_MX] = {"seq", "wait", "mix", "fx", "out", "mix2", "fxd"};
         uint32_t i, v;
         printf("profile %s:", a);
         for (i = 0; i < PF_MX; i++)
@@ -140,7 +140,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         for (v = 0; v < NVOICES; v++)
             printf(" | v%u %u %u %u", (unsigned)v + 1u, (unsigned)pf_us[PF_MX + v], (unsigned)pf_us[PF_VO + v],
                    (unsigned)pf_us[PF_EQ + v]);
-        printf(" | render %u\n", (unsigned)cpu_us);
+        printf(" | delay pass on core 1 %u %% | render %u\n", (unsigned)fxd1_shown, (unsigned)cpu_us);
         return 1;
     }
     return 0;

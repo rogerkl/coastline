@@ -230,22 +230,21 @@ static inline void plate(fx_t *f, float x, float *yl, float *yr)
                   tap(f, L_DR1, 1565) - tap(f, L_APR2, 248) - tap(f, L_DR2, 90));
 }
 
-void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
+/* the delay pass: the block's send down to FX_FS and through the delay, a pair of samples at a time (their parity
+ * carried from block to block); for the plate pass, each low-rate sample's plate input and the repeats as heard */
+void fx_render_delay(fx_t *f, const float *send, uint32_t n)
 {
-    float fb, peak_in = 0.0f, peak_out = 0.0f, dstep, rstep, m;
-    uint32_t i;
+    float fb, peak_in = 0.0f;
+    uint32_t i, k = 0;
     derive(f);
     fb = 0.95f * f->par[FXP_DFB];
-    dstep = (f->tgt[FXP_DLEVEL] - f->dlev) * (2.0f / (float)(n + 1u));
-    rstep = (f->tgt[FXP_RLEVEL] - f->rlev) * (2.0f / (float)(n + 1u));
-    for (i = 0; i < n; i++) {
-        float x = send[i], lo, ro, ho, hr, a, b, rl, rr, yl, yr, l0, l1, r0, r1;
+    f->half0 = f->half;
+    for (i = 0; i < n && i < FX_MAXN; i++) {
+        float x = send[i], lo, ro, ho, hr, a, b;
         peak_in = fm_maxf(peak_in, fm_fabsf(x));
-        if (!f->half) {                         /* the even half of a pair: an output made last time */
+        if (!f->half) {                         /* the even half of a pair: kept for the odd */
             f->xe = x;
             f->half = 1u;
-            l[i] += f->pend_l;
-            r[i] += f->pend_r;
             continue;
         }
         f->half = 0;
@@ -273,11 +272,42 @@ void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
         f->dl[f->dw] = q16(sat(f->tone_l - f->hp_l));
         f->dr[f->dw] = q16(sat(f->tone_r - f->hp_r));
         f->dw = f->dw + 1u == FX_DLEN ? 0u : f->dw + 1u;
-        plate(f, (x + f->par[FXP_RFROMD] * 0.5f * (lo + ro)) * 0.6f, &rl, &rr);   /* the plate */
+        f->px[k] = (x + f->par[FXP_RFROMD] * 0.5f * (lo + ro)) * 0.6f;   /* (the plate's input) */
+        f->pho[k] = ho;
+        f->phr[k] = hr;
+        k++;
+    }
+    f->tone_l = fm_flush(f->tone_l);
+    f->tone_r = fm_flush(f->tone_r);
+    f->hp_l = fm_flush(f->hp_l);
+    f->hp_r = fm_flush(f->hp_r);
+    f->peak_in = peak_in;
+}
+
+/* the plate pass: the plate on what the delay pass left, the returns' levels, back up to the FM-1's rate, added into
+ * l and r (the same parity as the delay pass's); idle once both are quiet */
+void fx_render_plate(fx_t *f, float *l, float *r, uint32_t n)
+{
+    float peak_out = 0.0f, dstep, rstep, m;
+    uint32_t i, k = 0, half = f->half0;
+    n = n < FX_MAXN ? n : FX_MAXN;
+    dstep = (f->tgt[FXP_DLEVEL] - f->dlev) * (2.0f / (float)(n + 1u));
+    rstep = (f->tgt[FXP_RLEVEL] - f->rlev) * (2.0f / (float)(n + 1u));
+    for (i = 0; i < n; i++) {
+        float rl, rr, yl, yr, l0, l1, r0, r1;
+        if (!half) {                            /* the even half of a pair: an output made last time */
+            half = 1u;
+            l[i] += f->pend_l;
+            r[i] += f->pend_r;
+            continue;
+        }
+        half = 0;
+        plate(f, f->px[k], &rl, &rr);           /* the plate */
         f->dlev += dstep;
         f->rlev += rstep;
-        yl = f->dlev * ho + f->rlev * rl;
-        yr = f->dlev * hr + f->rlev * rr;
+        yl = f->dlev * f->pho[k] + f->rlev * rl;
+        yr = f->dlev * f->phr[k] + f->rlev * rr;
+        k++;
         peak_out = fm_maxf(peak_out, fm_maxf(fm_fabsf(yl), fm_fabsf(yr)));
         up2(f, yl, yr, &l0, &l1, &r0, &r1);     /* back up to the FM-1's rate */
         l[i] += l0;
@@ -290,17 +320,26 @@ void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
     m = 1.5f - 0.5f * (f->lfo.x * f->lfo.x + f->lfo.y * f->lfo.y);   /* (the rotation kept on its circle) */
     f->lfo.x *= m;
     f->lfo.y *= m;
-    f->tone_l = fm_flush(f->tone_l);
-    f->tone_r = fm_flush(f->tone_r);
-    f->hp_l = fm_flush(f->hp_l);
-    f->hp_r = fm_flush(f->hp_r);
     f->bw = fm_flush(f->bw);
     f->dampl = fm_flush(f->dampl);
     f->dampr = fm_flush(f->dampr);
-    if (peak_in < FX_QUIET_V && peak_out < FX_QUIET_V)   /* quiet long enough that the lines hold nothing: idle */
+    if (f->peak_in < FX_QUIET_V && peak_out < FX_QUIET_V)   /* quiet long enough that the lines hold nothing: idle */
         f->quiet += n;
     else
         f->quiet = 0;
+}
+
+void fx_render(fx_t *f, const float *send, float *l, float *r, uint32_t n)
+{
+    while (n) {                                  /* (FX_MAXN at a time: the passes' room) */
+        uint32_t m = n < FX_MAXN ? n : FX_MAXN;
+        fx_render_delay(f, send, m);
+        fx_render_plate(f, l, r, m);
+        send += m;
+        l += m;
+        r += m;
+        n -= m;
+    }
 }
 
 int fx_idle(const fx_t *f) { return f->quiet > (uint32_t)(1.1f * COAST_FS); }   /* (longer than the delay) */
