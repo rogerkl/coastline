@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (C) 2026 Roger Klaveness
+# COASTLINE's tests on every push and pull request (test/run.sh): the DSP's float discipline, the C unit tests, the
+# backup's upgrade, and the host simulator's scripts. They need no JieLi toolchain: the firmware itself is built by
+# release.yml, on the FM-1 builder.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python packages
+        run: |
+          set -euo pipefail
+          # the fonts' OpenType features (fm1-base/tools/gen_font.py): Pillow's raqm, which loads the system's FriBiDi
+          sudo apt-get install -y -qq libfribidi0
+          python3 -m pip install -q numpy Pillow mido
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
+      - name: Tests
+        env:
+          PYTHON: python3
+        run: sh test/run.sh

@@ -33,11 +33,14 @@ what it all costs. It runs on the FM-1 on both its cores; at QUALITY 2X, the def
 
 ## 1. Install
 
-Build the package with `./build.sh` (app/build/coastline.fwsc) and install it with fm1-base's installer page or
-`python3 fm1-base/tools/fm1_install.py app/build/coastline.fwsc`. The installer can put M-VAVE's own firmware back.
+Install it from the [site](https://rogerkl.github.io/coastline/)'s installer page in Chrome or Edge, with the FM-1
+connected by USB, or download the package from the
+[releases](https://github.com/rogerkl/coastline/releases) and install it with
+`python3 fm1-base/tools/fm1_install.py coastline-X.Y.fwsc`. The installer can put M-VAVE's own firmware back.
 
-To try it without an FM-1, build the host simulator (`./build.sh --host`) or the browser emulator
-(`./build.sh --web`).
+To try it without an FM-1, open the site's [emulator](https://rogerkl.github.io/coastline/emu/). From the source
+([github.com/rogerkl/coastline](https://github.com/rogerkl/coastline)), `./build.sh` builds the package
+(app/build/coastline.fwsc), `./build.sh --host` the host simulator and `./build.sh --web` the browser emulator.
 
 ## 2. The voices
 

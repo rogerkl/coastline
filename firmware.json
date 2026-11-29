@@ -5,7 +5,12 @@
   "author": "Roger Klaveness",
   "license": "MPL-2.0",
   "tagline": "four West Coast voices, eight polymetric lanes and a patch matrix",
+  "description": "COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices, each inspired by the Make Noise 0-Coast's signal path: a triangle core, Overtone, a Multiply wavefolder, Balance and a low-pass gate, with Slope and Contour. Eight polymetric step-sequencer lanes play them, two a voice, in twelve scenes with parameter locks. A patch matrix routes the voices' outputs, the lanes, MIDI and four LFOs into every input, and Perform and Macro pages play it live, through a ping-pong delay and a plate reverb.",
   "tags": ["synth", "sequencer"],
+  "install": "https://rogerkl.github.io/coastline/install/",
+  "site": "https://rogerkl.github.io/coastline/",
+  "source": "https://github.com/rogerkl/coastline",
+  "screenshot": "app/docs/img/screen-perform.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],

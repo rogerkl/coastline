@@ -1,0 +1,83 @@
+# COASTLINE
+
+![An illustration of COASTLINE as a cream desktop synthesizer with wooden cheeks and a small colour screen, on a desk by a window to the sea, modular synthesizers with patch cables behind it](app/docs/img/coastline-gemini.webp)
+
+*COASTLINE as a desktop unit might look: an illustration, made with an image generator. It runs on the M-VAVE FM-1,
+which looks different.*
+
+A firmware for the M-VAVE FM-1: **four West Coast mono voices**, played by **eight polymetric step-sequencer lanes**,
+with a **patch matrix** and live **Perform** and **Macro** pages. Each voice is inspired by the Make Noise 0-Coast's
+signal path, and its laws are tuned to measurements of a real one. It is built on
+[fm1-base](https://github.com/charlesvestal/fm1-base) (MPL-2.0, a git submodule here) and felucca-bsp.
+
+**Status: runs on the FM-1** (since 2026-11-28), on both its cores, as well as in fm1-base's host simulator and
+browser emulator.
+
+- **[The site](https://rogerkl.github.io/coastline/)**: the [installer](https://rogerkl.github.io/coastline/install/)
+  (Chrome or Edge, the FM-1 by USB), the [emulator](https://rogerkl.github.io/coastline/emu/) and the
+  [manual](https://rogerkl.github.io/coastline/manual/) ([app/docs/MANUAL.md](app/docs/MANUAL.md) here).
+- **[Releases](https://github.com/rogerkl/coastline/releases)**: the firmware packages, built and signed on GitHub.
+
+## What it does
+
+- **The voices**: a triangle-core oscillator, Overtone, Multiply (a wavefolder), Balance between the fundamental and
+  the overtones, and Dynamics, a low-pass gate; Slope (an envelope, LFO or second oscillator) and Contour (an
+  envelope); a four-band EQ each. QUALITY sets the oversampling: NONE, ADAA, 2X (the default) or 4X.
+- **The lanes**: two a voice, up to 64 steps each, each with its own length, division, direction and swing, so they
+  drift against each other and meet again. Lane A plays the voice; lane B triggers Slope, plays it as a second
+  oscillator following A, or runs free. Keyboard mode, step and live recording, MIDI notes and MIDI clock in.
+- **The patch matrix**: any voice's outputs, the lanes, the clock, MIDI and four LFOs into each voice input, the
+  normals as on the original, and the mix's level, pan and send as rows too.
+- **Perform and Macro**: HOME's Perform page plays the voice's knobs live; eight Macro pages of four knobs, each
+  driving up to four parameters, cable amounts or FX knobs it learns.
+- **Scenes**: twelve a project, each its own eight lanes and up to sixteen parameter locks, switched at the bar, the
+  step or the end of lane 1A.
+- **FX**: a mixer, and a send to a ping-pong delay into a plate reverb.
+- **Projects**: eight slots, two of them holding examples until saved over, the DEMO, 32 voice presets, and a
+  backup over USB. MIDI over USB and Bluetooth.
+
+**The manual**, [app/docs/MANUAL.md](app/docs/MANUAL.md) (also on the [site](https://rogerkl.github.io/coastline/manual/)),
+has the controls and the pages. [documentation/DESIGN.md](documentation/DESIGN.md) is the design, with the decisions
+made along the way.
+
+COASTLINE is MPL-2.0 ([LICENSING.md](LICENSING.md)).
+
+## Layout
+
+| | |
+|---|---|
+| `app/` | The firmware: `app.c` (glue, render, pages), `app.h` (contract, store map), `fm1.toml` |
+| `app/dsp/` | One voice: oscillator, overtone, multiply, slope, contour, balance, dynamics, the EQ |
+| `app/seq/` | Lanes, clock, scales, scenes |
+| `app/patch/` | The matrix: sources, destinations, normals |
+| `app/macro/`, `app/lfo/`, `app/fx/` | The macros, the four LFOs, the mixer, delay and reverb |
+| `app/proj/` | Projects, voice presets, the DEMO and the examples (made from backups by `tools/demo_from_backup.py`) |
+| `app/ui/` | The pages; `expect.c` the host scripts' checks |
+| `app/bench/` | BENCH's CPU probe |
+| `app/tests/` | Scripts for the host simulator (`screens.txt` makes the manual's pictures) |
+| `app/docs/` | The manual, `MANUAL.md`, and its pictures (`img/`) |
+| `app/site/` | The site's front page, `landing.md` (fm1-base's `tools/make_site.py` makes the site) |
+| `test/` | C unit tests for every DSP block, the sequencer, the matrix and the store; `run.sh` runs them all, then the scripts |
+| `tools/` | The video of the DEMO (`demo_video/`), backups into the DEMO's data, the measurement tools for the 0-Coast |
+| `documentation/` | `DESIGN.md`, the 0-Coast's measurements and the Slope's calibration |
+
+## Building and testing
+
+    git clone --recursive https://github.com/rogerkl/coastline.git
+    cd coastline
+    ./build.sh --host                       # host simulator: app/build/host
+    app/build/host/coastline_host app/tests/basic.txt app/build/host
+    ./build.sh --web                        # browser emulator: app/build/emu (Emscripten)
+    ./build.sh                              # device package: app/build/coastline.fwsc (JieLi toolchain + AC79 SDK)
+    test/run.sh                             # unit tests, then the simulator scripts
+
+The Python tools want Pillow, numpy and mido (a `.venv`, or `PYTHON=...`). Releases are built on GitHub by the shared
+FM-1 builder (`.github/workflows/release.yml`), from a `v*` tag.
+
+## Credits
+
+Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments). The voices follow the Make
+Noise 0-Coast's signal path; the LFOs follow Xaoc Devices' Batumi.
+
+M-VAVE and FM-1 are trademarks of their owners. Make Noise and 0-Coast are trademarks of Make Noise. COASTLINE is not
+affiliated with either.
