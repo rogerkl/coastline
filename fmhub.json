@@ -1,0 +1,10 @@
+{
+  "what": "Four West Coast mono voices, each an oscillator with overtones, a wavefolder, two envelopes and a low-pass gate, played by eight polymetric step-sequencer lanes in twelve scenes. A patch matrix, four LFOs, Perform and Macro pages, a delay and a plate reverb.",
+  "author": "Roger Klaveness",
+  "kinds": ["synth"],
+  "play": "https://rogerkl.github.io/coastline/emu/",
+  "cheat": "https://rogerkl.github.io/coastline/manual/",
+  "image": "app/docs/img/card.png",
+  "color": "#40AAC8",
+  "sounds": "none – all synthesised"
+}

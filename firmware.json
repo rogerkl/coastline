@@ -10,7 +10,7 @@
   "install": "https://rogerkl.github.io/coastline/install/",
   "site": "https://rogerkl.github.io/coastline/",
   "source": "https://github.com/rogerkl/coastline",
-  "screenshot": "app/docs/img/screen-perform.png",
+  "screenshot": "app/docs/img/card.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],

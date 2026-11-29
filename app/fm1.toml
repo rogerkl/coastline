@@ -24,4 +24,4 @@ description = "COASTLINE turns the M-VAVE FM-1 into four West Coast mono voices,
 tags = ["synth", "sequencer"]
 install = "https://rogerkl.github.io/coastline/install/"
 site = "https://rogerkl.github.io/coastline/"
-screenshot = "app/docs/img/screen-perform.png"
+screenshot = "app/docs/img/card.png"

@@ -42,6 +42,15 @@ made along the way.
 
 COASTLINE is MPL-2.0 ([LICENSING.md](LICENSING.md)).
 
+## Other firmwares
+
+COASTLINE keeps its projects, voice presets and settings in the FM-1's flash, in the area where fm1-base firmwares
+keep their own data. **It can't read another firmware's projects or samples**, and when it saves it may write over
+another firmware's data there, just as another firmware may write over COASTLINE's. Before you switch to another
+firmware, save a backup of COASTLINE's projects (the site's [backup page](https://rogerkl.github.io/coastline/backup/),
+with the FM-1 connected by USB), and back up the other firmware's data the way it offers; restore it when you come
+back.
+
 ## Layout
 
 | | |
