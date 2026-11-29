@@ -321,7 +321,7 @@ _T_C = [
     (23.0, "ENV  ·  SLOPE", "ENV has the voice's envelopes. Slope: its shape, and its level as it moves."),
     (28.5, "ENV  ·  CONTOUR", "ENV again: Contour, the envelope: onset, sustain, decay and response."),
     (34.5, "Perform", "Back on HOME, where white keys 5 to 16 pick the scenes."),
-    (36.6, "Scene 2 asked for", "White key 14: S1>2 flashes. SWITCH is 1A END, so it starts when lane 1A ends its round."),
+    (36.6, "Scene 2 asked for", "White key 6: S1>2 flashes. SWITCH is 1A END, so it starts when lane 1A ends its round."),
     (40.0, "Scene 2", "Every lane from its first step. Nine locks: BASS's and LOCK OCTAVE's Contour now gated by "
                       "LFO 2's square."),
     (42.0, "The SCENE sheet", "HOME and white key 6 held: scene 2's locks and their values."),
@@ -333,7 +333,7 @@ _T_C = [
     (67.0, "SEQ  ·  lane 3A", "Black keys 1 to 8 pick the lane. PERC: five steps in eighths, random too."),
     (71.5, "SEQ  ·  lane 2A", "LOCK OCTAVE: five steps at /16, a bar a step."),
     (75.5, "Perform", "Voice 2's knobs."),
-    (76.6, "Scene 3 asked for", "White key 15: S2>3."),
+    (76.6, "Scene 3 asked for", "White key 7: S2>3."),
     (80.0, "Scene 3", "Lane 1A at /16, a bar a step, in reverse: a round takes 16 seconds. Seven locks: BASS a "
                       "fifth up, LFO 4 slower."),
     (81.5, "LANES", "The eight lanes' rounds and playheads, each its own length and division."),
@@ -344,7 +344,7 @@ _T_C = [
     (99.5, "LANE  ·  MORE, lane 1B", "1B in OSC: Slope as a second oscillator, following 1A's notes (FOLLOW A)."),
     (103.5, "PATCH", "Voice 1's inputs and cables: LFO 3's sine into 1V/OCT at +0.002, a slight vibrato."),
     (107.5, "Perform", "Voice 1's knobs."),
-    (108.6, "Scene 4 asked for", "White key 16: S3>4, at the end of 1A's second 16-second round."),
+    (108.6, "Scene 4 asked for", "White key 8: S3>4, at the end of 1A's second 16-second round."),
     (112.0, "Scene 4", "1B leaves FOLLOW A for its own notes, C5 A#4 G#4 F4, a bar each. Sixteen locks reshape BASS, "
                        "PERC and PLUCK."),
     (113.5, "The SCENE sheet", "HOME and white key 8 held: scene 4's sixteen locks, the most a scene holds."),
@@ -356,7 +356,7 @@ _T_C = [
     (141.0, "FX  ·  DELAY", "The send's ping-pong delay: its repeats, left and right."),
     (145.0, "FX  ·  REVERB", "The plate reverb after it: its decay to -60 dB."),
     (148.0, "Perform", "Voice 1's knobs, scene 4's locks on them."),
-    (148.6, "Scene 1 asked for", "White key 13: S4>1."),
+    (148.6, "Scene 1 asked for", "White key 5: S4>1."),
     (152.0, "Scene 1 again", "Scene 4's locked knobs go back to the voices' own values."),
     (155.0, "GLO  ·  LFO", "The four LFOs: each one's wave, where it is, and its rate."),
     (159.5, "GLO  ·  LFO SET", "An LFO's sync, shape and range, and its three waves."),
