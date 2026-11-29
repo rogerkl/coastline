@@ -5,6 +5,8 @@
 # (page 3): K1 the LFO (lfsel), K2 SYNC (lfsN), K3 SHAPE (lfhN: 0 RAMP, 2 TRI), K4 RANGE (lfuN). lfoN: LFO N's phase at
 # the block's start x 1000. LF1.SIN (source 87) into voice 1's MULT CV, heard; a rate learned into a macro (kind 4,
 # MT_LFO); kept by a save.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 tap GLO
 tap GLO

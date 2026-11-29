@@ -3,6 +3,8 @@
 # Outside SEQ and LANES the keys play the selected lane; SCL turns keyboard mode on so they play on SEQ too; SCL held
 # sets the global scale and root; REC step records while stopped (PRESETS skips a step) and live records while playing;
 # MIDI channels play their voices.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 # EDIT: the keys play lane 1A
 key 0 down

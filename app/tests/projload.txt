@@ -8,6 +8,8 @@
 # shipped"): slot 1 SLOPE SYNC (120 BPM: a bar 2 s; 1A one step, 1B four, in 16ths), slot 2 BOILING (95 BPM: a 16th
 # 158 ms, a bar 2.53 s; 1A four 16ths, 1B, 2A and 3A eight 32nds). T: ms from PLAY's press (tap: 80 ms, turn: 80 a
 # detent).
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 300
 demo shipped
 tap PLAY
@@ -54,6 +56,8 @@ expect l2now 0
 expect l4now 0
 expect l5now 0
 expect dirty 0
+# (its slot for the next start: saved once the clock stops, no flash written while playing: decision 21)
+expect lsave 1
 # in step from the bar line: T=2360, 1A at its third 16th, the 32nds at their fifth
 wait 330
 expect l0now 2
@@ -65,6 +69,7 @@ expect l4now 4
 tap PLAY
 wait 30
 expect playing 0
+expect lsave 0
 tap GLO
 turn SELECT -5
 turn SELECT 1

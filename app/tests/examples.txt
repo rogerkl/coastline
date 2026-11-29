@@ -6,6 +6,8 @@
 # never replaces an example. Loading one makes its slot the current one, not saved: its first save writes the project
 # and the scenes with anything in them (decision 46; wrote: bit 0 the project, bit 1 + k scene k; stS: slot S's
 # scenes stored). Saving another project there asks once more (a used slot), then replaces it for good.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 300
 expect slot0 0
 expect slot1 0
@@ -22,9 +24,7 @@ expect pch1 69
 expect slot0 1
 expect slot1 1
 expect slot2 0
-# (stopped: the loads below at once; playing, they start as SWITCH says: projload.txt)
-tap PLAY
-wait 30
+# (stopped, as every start: the loads below at once; playing, they start as SWITCH says: projload.txt)
 expect playing 0
 press SAVE
 wait 700

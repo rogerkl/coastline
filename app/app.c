@@ -71,6 +71,7 @@ static uint16_t scenes_used;             /* bit k: scene k has anything in it (s
 #define mc (prj.mc)                      /* its macros */
 static uint8_t set_dirty;                /* the project changed since it was loaded or saved */
 static uint8_t unit_dirty;               /* the unit's settings changed since they were saved */
+static uint8_t land_save;                /* a project landed while playing: the settings (its slot) saved at the stop */
 static volatile uint8_t solo;            /* a voice soloed (1..4; 0 none): the others silent in the mix (ui/keys.c) */
 static int two_cores;                    /* the second core took the job at this start (decision 42: always asked) */
 static uint32_t cores_now(void) { return two_cores && plat_cpu2_on() ? 2u : 1u; }   /* (1: it failed, cpu2_fallback) */
@@ -429,6 +430,8 @@ static struct {
     uint8_t sel, from;                           /* (the UI's: the PROJECT entry, where it came from: open_slot's) */
 } pjsw;
 #define PJSW_ALL ((uint8_t)((1u << NLANES) - 1u))
+static volatile uint32_t rend_n, rend_t0;        /* renders done, the last one's start (plat_ticks24): the flash's
+                                                 * windows wait for the next (app_flash_wait) */
 static const proj_t *rp = &prj;                  /* the project the render plays: the working one, or the one asked for */
 #define rlane(l) (*((pjsw.lmask >> (l) & 1u) ? &sbuf.lane[l] : &scn[lsc[l]].lane[l]))   /* the
                                                  * lane l plays (the render's) */
@@ -1073,6 +1076,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 
     t1 = plat_ticks24();
     pf_acc[PF_OUT] += t1 - t2;
+    rend_t0 = t0;                                /* (the flash's windows wait for the next one: app_flash_wait) */
+    rend_n++;
     us = (t1 - t0) / PLAT_TICKS_PER_US;
     pct10 = us * 1000u / (n * 1000000u / 44118u);
     cpu_us = us;
@@ -1267,11 +1272,61 @@ static int proj_unask(void)                      /* a project asked for: taken b
     return busy;
 }
 
+/* the flash's windows paced by the render (app.h FM1_FLASH_ENTER, decision 21): an app save's window that would run
+ * into the next block (the last render's start + a block, less the longest window seen and a margin) waits for that
+ * render first, so the render never starts late by more than what a window after it leaves over */
+#define BLOCK_US (APP_BLOCK * 1000000u / 44118u)
+#define FLW_GUESS 2100u                          /* (the longest window before one is measured: a page's program, 1.7
+                                                  * to 1.9 ms on an FM-1 whatever its bytes, an erase's slice 1.03) */
+#define FLW_MARGIN 100u
+static uint8_t flash_pace;                       /* an app save under way (main loop, interrupts on) */
+static uint32_t flw_t, flw_est = FLW_GUESS;      /* (a window's start; the longest seen) */
+
+int app_flash_wait(void)                         /* (interrupts off, before a window) 1: wait for the render first */
+{
+    uint32_t since;
+    if (!flash_pace || !rend_n)
+        return 0;
+    since = (plat_ticks24() - rend_t0) / PLAT_TICKS_PER_US;
+    if (since >= 2u * BLOCK_US)                  /* (no render lately: none to wait for) */
+        return 0;
+    return since + flw_est + FLW_MARGIN > BLOCK_US;
+}
+
+void app_flash_waited(void)                      /* (interrupts on) until the next render is done, two blocks at most */
+{
+    uint32_t n = rend_n, t = plat_ticks24();
+    while (rend_n == n && plat_ticks24() - t < 2u * BLOCK_US * PLAT_TICKS_PER_US)
+        ;
+}
+
+void app_flash_window(int start)                 /* (interrupts off) a window's length: the longest, for the waits */
+{
+    uint32_t us;
+    if (start) {
+        flw_t = plat_ticks24();
+        return;
+    }
+    us = (plat_ticks24() - flw_t) / PLAT_TICKS_PER_US;
+    if (flash_pace && us > flw_est)
+        flw_est = us < BLOCK_US ? us : BLOCK_US;
+}
+
+static int store_save(uint32_t obj, const void *src, uint32_t len)   /* plat_store_save, its windows paced */
+{
+    int rc;
+    flash_pace = 1;
+    rc = plat_store_save(obj, src, len);
+    flash_pace = 0;
+    return rc;
+}
+
 static int settings_save(void)
 {
-    if (save_hold || plat_store_save(OBJ_SETTINGS, &set, sizeof set) != 0)
+    if (save_hold || store_save(OBJ_SETTINGS, &set, sizeof set) != 0)
         return 0;
     unit_dirty = 0;
+    land_save = 0;
     return 1;
 }
 
@@ -1326,12 +1381,12 @@ static int proj_write(uint32_t s)
     saved_slot = PROJ_NONE;                      /* (part written: the next save writes them all) */
     for (k = 0; ok && k < NSCENES; k++)          /* the empty scenes' objects first: their sectors back */
         if (del >> k & 1u)
-            ok = plat_store_save(scn_obj(s, k), &scn[k], 0) == 0;
+            ok = store_save(scn_obj(s, k), &scn[k], 0) == 0;
     if (ok && (wr & 1u))
-        ok = plat_store_save(OBJ_PROJ0 + 2u * s, &prj, sizeof prj) == 0;
+        ok = store_save(OBJ_PROJ0 + 2u * s, &prj, sizeof prj) == 0;
     for (k = 0; ok && k < NSCENES; k++)
         if (wr >> (k + 1u) & 1u)
-            ok = plat_store_save(scn_obj(s, k), &scn[k], sizeof scn[k]) == 0;
+            ok = store_save(scn_obj(s, k), &scn[k], sizeof scn[k]) == 0;
     save_us = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
     saved_mask = (uint16_t)wr;
     if (!ok)
@@ -1351,7 +1406,7 @@ static int proj_write(uint32_t s)
 static int presets_write(uint32_t i)             /* the object that holds preset i */
 {
     uint32_t o = (i / PRESETS_PER_OBJ) & 1u, t0 = plat_ticks24();
-    int ok = !save_hold && plat_store_save(OBJ_PRESETS0 + o, &pre[o], sizeof pre[o]) == 0;
+    int ok = !save_hold && store_save(OBJ_PRESETS0 + o, &pre[o], sizeof pre[o]) == 0;
     save_us = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
     return ok;
 }
@@ -1387,7 +1442,7 @@ static uint32_t load_all(void)                   /* the settings, the presets, t
 int app_backup_playing(void) { return clk.running; }
 void app_backup_flush(void)
 {
-    if (unit_dirty)
+    if (unit_dirty || land_save)
         settings_save();
 }
 void app_backup_hold(int on) { save_hold = (uint8_t)(on != 0); }
@@ -1416,9 +1471,7 @@ void app_init(void)
     lfo_init(&lfos);
     src_lfo_shapes(prj.lfo.shape);               /* (the LFOs' assignable waves named by their shapes) */
     clk_init(&clk, prj.bpm);
-    clk.source = set.clock_src;
-    if (clk.source == CLK_INT)
-        clk_start(&clk);                         /* it plays from the start */
+    clk.source = set.clock_src;                  /* stopped until PLAY (decision 47) */
     if (plat_cpu2_set(1) == 0)                   /* two cores (decision 42; only now, at power-on, may it start); one
                                                   * if it does not answer or was barred after a failure */
         two_cores = 1;

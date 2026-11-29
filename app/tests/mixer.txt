@@ -3,6 +3,8 @@
 # FX (group 7): LEVEL, SEND, PAN, DELAY, REVERB (FX again or SELECT). On LEVEL, SEND and PAN, K1..K4 are voice 1..4's
 # (vNp17 LEVEL, vNp18 PAN, vNp20 SEND, x 1000). A send starts the effect (fxran); a muted voice sends nothing, and the
 # effect idles once its tails are over. SEND can be learned into a macro; it is all kept by a save.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 tap FX
 expect group 7

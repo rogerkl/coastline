@@ -4,6 +4,8 @@
 # the cables add, 8 V the knob's whole range (PAN's -1..+1 takes +-4 V), clamped. mixVx: voice V's level l, pan p, send s
 # in the mix now x 1000; v0p17 / p18 / p20 its LEVEL, PAN, SEND knobs x 1000. Sources: 86 OFS (+8 V), 87 LF1.SIN
 # (+-5 V), 38 1A.GT.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 tap LFO
 expect group 4

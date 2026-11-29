@@ -8,6 +8,8 @@
 # HOME (klit, kdim: bit k physical key k; white keys 1..16 are 0 2 4 6 7 9 11 12 14 16 18 19 21 23 24 26): the voices
 # playing dim; the playing scene blinks, one asked for lit, the used ones dim. The fixture: 1A 8 eighths, 2A 5 (l2), at
 # 120 BPM (an eighth 250 ms, a bar 2 s).
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 expect scene 1
 expect sq 1
@@ -317,8 +319,7 @@ expect lk2n 1
 expect v0p5 600
 expect lk2i0o 350
 expect group 0
-expect playing 1
-tap PLAY
+expect playing 0
 wait 30
 tap HOME
 key w4 down
@@ -479,8 +480,7 @@ expect lkcn 1
 expect lkci0x 200
 expect lk2i0x 600
 expect sused 2307
-# a backup of it (stopped), for tools/demo_from_backup.py: slot 1, PJ07 with scenes 1, 2, 9, 12
-tap PLAY
+# a backup of it (stopped, as every start), for tools/demo_from_backup.py: slot 1, PJ07 with scenes 1, 2, 9, 12
 wait 30
 expect playing 0
 backup out:scenes.bak

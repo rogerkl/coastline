@@ -2,6 +2,8 @@
 #   app/build/host/coastline_host app/tests/glo.txt app/build/host
 # GLOBAL's knobs (quality, Lin FM overdrive, drift, woodiness, which leaves a tail after the notes stop); CLOCK (BPM,
 # MIDI clock in: start, tempo, stop); MIDI (each voice's channel); BENCH and AUTO, then the settings as they were.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 tap GLO
 expect group 1

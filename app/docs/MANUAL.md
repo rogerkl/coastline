@@ -268,7 +268,7 @@ directly.
   - while playing, on the nearest step, with the gate as long as the note was held;
   - while stopped (step record), at the cursor (shown on SEQ), which then moves on. PRESETS moves the cursor, for a
     rest.
-- **PLAY** starts the lanes from the start, or stops them.
+- **PLAY** starts the lanes from the start, or stops them. The FM-1 starts stopped: press PLAY to hear the project.
 - **SAVE held + black key 1–8** copies the selected lane into that lane (section 10).
 
 ## 7. The patch matrix: PATCH and CABLES
@@ -495,7 +495,7 @@ PATCH.
 Press **GLO**; GLO again (or SELECT) for the next page: GLOBAL, CLOCK, LFO, LFO SET, MIDI, BENCH. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
 **CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of a block's time), **XRUN** (blocks
 that came too late since power-on), then the last block's render time and the cores in use. After a save, **SAVE** at the
-right is how long the flash took (the sound pauses meanwhile).
+right is how long the flash took (the sound plays on meanwhile).
 
 OVERDRIVE, DRIFT, WOODINESS, the BPM and SWITCH belong to the project; QUALITY, the CPU, the clock's source, the MIDI
 channels and the BENCH settings to the unit (section 10).
@@ -628,8 +628,10 @@ unit setting) has changed since it was saved.
 | SAVE held + black key 1–8 | Copies the selected lane (steps and settings) into that lane; it keeps its role, FOLLOW and mute |
 | SAVE held + white key 5–16, on HOME | Copies the playing scene (lanes and locks) into that scene (section 8) |
 
-A save stops the sound for a moment (the flash is erased) and works while playing: the lanes carry on. It writes only
-what changed since the slot was loaded or saved (the project's settings, a scene), so the pause is short.
+A save works while playing: the sound and the lanes carry on (the flash is erased a millisecond at a time, the sound
+running in between). At QUALITY 4X in a busy project a save while playing can still click: the flash's writes don't fit
+beside the voices there (at 2X, the default, they do). It writes only what changed since the slot was loaded or saved
+(the project's settings, a scene).
 
 **The store's room.** Only scenes with anything in them are saved: a scene whose lanes are as a new one's (16 empty
 steps; the mutes don't count) and that has no locks takes no room. The FM-1 has room for about 64 saved parts in all,
@@ -645,7 +647,9 @@ first step, in step with each other, and the new sound with them. Until then the
 bar flashes `LOAD 3` (`LOAD INIT`, `LOAD DEMO`). At **STEP** it loads at once: the knobs glide to the new values and the
 lanes go on from their next step, where they are. Stopped, it loads at once. While a project waits, OCT+ on another
 entry asks for that one instead, STOP loads it at once, and the scene keys ask for nothing (it starts on its own
-scene). Changes made while it waits are lost with the playing project.
+scene). Changes made while it waits are lost with the playing project. The FM-1 remembers it as the project to start
+with once you stop (so the switch never touches the flash while playing): switched off before that, it starts with
+the one before.
 
 ### PROJECT
 

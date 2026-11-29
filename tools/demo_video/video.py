@@ -79,9 +79,10 @@ def actions():
 
 
 def host_script(cmds):
-    L = ["wait 300", "demo shipped", "tap PLAY", "wait 30", "expect playing 0", "tap SAVE", "turn K1 9",
+    L = ["wait 300", "demo shipped", "wait 30", "expect playing 0", "tap SAVE", "turn K1 9",
          "expect psel 9", "tap OCT+", "expect proj -1", "tap OCT-", "tap HOME", "wait 2500", "expect scene 1",
-         "expect playing 0", "expect voice 0", "wav video.wav"]   # (stopped first: the DEMO at once, decision 40)
+         "expect playing 0", "expect voice 0", "wav video.wav"]   # (stopped, as every start (decision 47): the DEMO at
+                                                                  # once, decision 40)
     now, i = 0, 0
 
     def frames_until(limit):

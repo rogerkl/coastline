@@ -270,17 +270,26 @@ static void project_land(void)                   /* the project opened (pbuf; pj
     proj_take(pjsw.from == FROM_FLASH ? sel : PROJ_NONE);   /* (an example: the slot's, nothing saved yet, so its
                                                              * first save writes it whole) */
     set.proj = (uint8_t)(sel < NPROJ ? sel : PROJ_NONE);
-    settings_save();                             /* (the next start loads it) */
+    if (clk.running)                             /* (the next start loads it: saved once the clock stops, so loading
+                                                  * while playing never writes the flash meanwhile, decision 21) */
+        land_save = 1;
+    else
+        settings_save();
     name_text(prj.name, n);
     app_say("LOADED", n);
     ui.redraw = 1;
 }
 
 static void project_poll(void)                   /* each frame: a project asked for while playing, every lane switched
-                                                  * to it (or the clock stopped): it takes over (decision 40) */
+                                                  * to it (or the clock stopped): it takes over (decision 40); one that
+                                                  * did while playing: the settings saved once stopped */
 {
     if (pjsw.on && (pjsw.lmask == PJSW_ALL || !clk.running))
         project_land();
+    if (land_save && !clk.running) {
+        land_save = 0;
+        settings_save();
+    }
 }
 
 static void project_load(void)                   /* OCT+: the selected entry, at once, or asked for while playing as

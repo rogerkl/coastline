@@ -1,5 +1,7 @@
 # The manual's screenshots (app/docs/img): ./build.sh --host, then
 #   app/build/host/coastline_host app/tests/screens.txt app/docs/img
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 1200
 shot screen-osc.png
 turn ALGO 2

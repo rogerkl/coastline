@@ -16,7 +16,8 @@
  *   proj (the current slot, 0-based; -1 none), psel (PROJECT's entry: 8 INIT, 9 DEMO), slotN (1: slot N, 0-based, holds
  *   a project), pchK (the project name's character K, as a number), vchVK (voice V's name), presetNN (1: preset NN,
  *   0-based, used), vpon (the VOICE PRESETS sheet open), vpsel (its entry: 0 INIT, 1..32), vpatch (its PATCH: loading
- *   brings the rows), udirty (the unit's settings changed), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the
+ *   brings the rows), udirty (the unit's settings changed), lsave (a project landed while playing: the settings
+ *   saved at the stop), fxN (FX parameter N, fx/fxpar.h FXP_*, x 1000), dsync (the
  *   delay in SYNC), fxran (the send effect ran in the last block), solo (the voice soloed, 1..4; 0 none), lfmode, lfsel
  *   (LFO SET's LFO), lfpN (the LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN
  *   v x 1000), mixVx (voice V's level l, pan p, send s in the mix now, the knobs and the matrix's rows: x 1000), wrote
@@ -291,7 +292,7 @@ int app_expect(const char *what, int *got)
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "vpatch", "udirty",
                                         "dsync", "fxran", "solo", "lfmode", "lfsel", "wrote", "scene", "sq",
                                         "sw", "lock", "lkheld", "pq", "bview", "cpu396", "klit", "kdim",
-                                        "room"};
+                                        "room", "lsave"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood,
                          (int)cores_now(), clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot,
                          set.clock_src, set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
@@ -299,7 +300,7 @@ int app_expect(const char *what, int *got)
                          set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, vp.patch, unit_dirty, prj.dsync,
                          fx_ran, solo, prj.lfo.mode, lfo_sel, saved_mask, scene_play + 1, scene_q + 1, prj.sw,
                          lock.on ? lock.scene + 1 : 0, lks.scene + 1, pjsw.on ? pjsw.sel : -1, bench.view,
-                         set.cpu396, (int)lights_lit, (int)lights_dim, store_room()};
+                         set.cpu396, (int)lights_lit, (int)lights_dim, store_room(), land_save};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

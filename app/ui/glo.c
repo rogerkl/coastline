@@ -150,6 +150,11 @@ rest:
             }
             line(t);
         }
+        t[0] = 0;                                /* (the sliced erase fell back to one window, decision 21) */
+        text_cat(t, "erases that held the sound: ");
+        fixed_text((int32_t)plat_flash_held(), 0, 0, u);
+        text_cat(t, u);
+        line(t);
         t[0] = 0;
         text_cat(t, "delay pass on core 1: ");
         fixed_text((int32_t)fxd1_shown, 0, 0, u);
@@ -292,7 +297,7 @@ static void debug_line(int32_t y)                /* CPU, the last second's peak,
     fixed_text((int32_t)plat_xruns(), 0, 0, u);
     text_cat(t, u);
     cv_text(6, y, &FONT_XS, t, C_WHITE);
-    if (save_us) {                               /* the last save (the flash stops the sound meanwhile) */
+    if (save_us) {                               /* the last save (the flash erased in 1 ms windows, decision 21) */
         t[0] = 0;
         text_cat(t, "SAVE ");
         fixed_text((int32_t)((save_us + 500u) / 1000u), 0, 0, u);

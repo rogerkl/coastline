@@ -3,6 +3,8 @@
 # On SEQ and LANES the black keys pick lanes (key bN: lane N, 0 1A .. 7 4B); the selected lane's key again solos its
 # voice (solo: 1..4, 0 none): the other voices are silent in the mix, on every page, until it is tapped off. Another
 # lane's key picks that lane (the solo stays); that lane's key again moves the solo to its voice.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 tap SEQ
 expect group 2

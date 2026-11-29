@@ -4,6 +4,8 @@
 # K3 TONE, K4 LEVEL. REVERB (page 4): K1 DECAY, K2 TONE, K3 FROM DELAY, K4 LEVEL. fxN: FX parameter N x 1000 (0 TIME,
 # 1 FB, 2 TONE, 3 LEVEL, 4 DECAY, 5 TONE, 6 FROM DELAY, 7 LEVEL). A tail rings on after STOP, then the effect idles
 # (silence). DECAY learned into a macro (kind 3, MT_FX). BENCH's worst case + FX runs it.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 tap FX
 turn SELECT 3

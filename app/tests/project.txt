@@ -6,6 +6,8 @@
 # -1 none); SAVE held + a black key: the selected lane copied there. It all survives a restart. wrote: what a save
 # wrote (bit 0 the project, bit 1 + k scene k), stS: slot S's scenes stored (bit k scene k), sused: the scenes with
 # anything in them; "room N": the store's sectors free (the simulator's store counts none: -1).
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 expect proj 0
 expect slot0 0
@@ -157,9 +159,7 @@ expect v0p0 3000
 expect slot0 1
 expect slot1 1
 expect slot2 0
-# a backup over USB (stopped), a change saved, the backup put back; refused while playing
-tap PLAY
-wait 30
+# a backup over USB (stopped, as every start), a change saved, the backup put back; refused while playing
 expect playing 0
 backup out:coastline.bak
 turn K1 -1

@@ -4,6 +4,8 @@
 # RESPONSE and CONTOUR RESPONSE (vNpM: voice N's parameter M x 1000: 9 SLOPE RESP, 13 CONTOUR RESP, 14 BALANCE,
 # 15 DYNAMICS); ALGORITHM picks the voice. White keys 1..4 turn the voices on and off (heard), 5..16 pick the scenes
 # (decision 46: the lanes' mutes are on SEQ's LANES page); with SCL's keyboard mode on they play.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 tap HOME
 expect group 5

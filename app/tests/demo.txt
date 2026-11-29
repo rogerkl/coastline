@@ -13,6 +13,8 @@
 # 0.95, its own 0.5); scene 4: BASS's 1B in OSC with its own notes (FOLLOW A off: C5 A#4 G#4 F4, a bar each), sixteen
 # locks, the most (BASS's LIN FM 0.05 among them, its own 0.8; its interval -5, FALL 0.396; its RISE 0.455, its own
 # 0.1). It starts on scene 1 (app.c demo_project).
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 300
 expect l0div 6
 demo shipped

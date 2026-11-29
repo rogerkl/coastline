@@ -12,6 +12,25 @@
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz (dsp/coast.h VOICE_MAXN) */
 #define APP_LOG                          /* the BENCH table over USB-MIDI: tools/fm1_remote.py log */
 #define APP_CPU_396                      /* app_cpu_396: GLO CLOCK's CPU, 396 MHz from the next start (decision 45) */
+#define FM1B_ERASE_SLICED 1              /* a store erase in windows of about 1 ms, the sound on between them (decision 21;
+                                         * fm1-base unity.c: a flash part that does not suspend: one window, silenced) */
+/* the app's saves pace the flash's windows (decision 21; fm1-base felucca-bsp chip/fm1_flash_api.h): each window (an
+ * erase's slice, a 256-byte page's program: up to ~2 ms with the interrupts off) that would run into the next audio
+ * block waits, the interrupts on, until that block's render is done (app_flash_wait, app_flash_waited); the longest
+ * window measured for that (app_flash_window). Only the app's own saves (the main loop, the interrupts on): fm1-base's
+ * other writes as they were */
+int app_flash_wait(void);
+void app_flash_waited(void);
+void app_flash_window(int start);
+#define FM1_FLASH_ENTER() do {                                                                                        \
+        if (app_flash_wait()) {                                                                                       \
+            irq_restore(FM1_FLASH_ICFG_READ() | 0x300u);                                                              \
+            app_flash_waited();                                                                                       \
+            (void)irq_save();                                                                                         \
+        }                                                                                                             \
+        app_flash_window(1);                                                                                          \
+    } while (0)
+#define FM1_FLASH_LEAVE() app_flash_window(0)
 void app_log(void (*line)(const char *t));
 
 /* the store: the unit's settings, the panel calibration (the platform's), Bluetooth's address and pairing, the voice

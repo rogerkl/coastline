@@ -2,6 +2,8 @@
 #   app/build/host/coastline_host app/tests/voices.txt app/build/host
 # The lanes play from the start and the mix stays under full scale at full MASTER; on LANES white keys mute and unmute;
 # PLAY stops it all; the keys play the selected lane; every quality renders four voices. WAVs in app/build/host.
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 600
 expect playing 1
 master 4096

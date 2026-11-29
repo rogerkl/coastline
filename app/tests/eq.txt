@@ -6,6 +6,8 @@
 # 403 Hz, 80 = 2.0 kHz, 104 = 8.1 kHz at first), and then SCL's release toggles no keyboard mode, and the scale and root
 # stay. eqN: voice N's bands running (bit b: band b; a flat band is out of the path). Macros learn them as any knob, a
 # voice preset keeps them; an example loads with its own (a project from before the EQ loads flat: test/project_test.c).
+# the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
+tap PLAY
 wait 300
 tap EDIT
 expect group 0
