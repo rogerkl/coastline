@@ -2,8 +2,8 @@
 #   app/build/host/coastline_host app/tests/perform.txt app/build/host
 # HOME: Perform, then MACRO 1..8 (HOME again or SELECT). K1..K4 turn the selected voice's BALANCE, DYNAMICS, SLOPE
 # RESPONSE and CONTOUR RESPONSE (vNpM: voice N's parameter M x 1000: 9 SLOPE RESP, 13 CONTOUR RESP, 14 BALANCE,
-# 15 DYNAMICS); ALGORITHM picks the voice. White keys 1..8 mute the lanes, 9..12 the voices (heard); with SCL's
-# keyboard mode on they play.
+# 15 DYNAMICS); ALGORITHM picks the voice. White keys 1..4 turn the voices on and off (heard), 5..16 pick the scenes
+# (decision 46: the lanes' mutes are on SEQ's LANES page); with SCL's keyboard mode on they play.
 wait 600
 tap HOME
 expect group 5
@@ -25,15 +25,16 @@ expect v1p14 500
 expect v0p14 450
 wait 600
 shot perform-v2.png
-# the voices' mutes (white keys 9..12): all four silent, the lanes still run
-key w8 down
-key w8 up
-key w9 down
-key w9 up
-key w10 down
-key w10 up
-key w11 down
-key w11 up
+# the voices' mutes (white keys 1..4): all four silent, the lanes still run; their keys dark (lit: playing)
+expect kdim >0
+key w0 down
+key w0 up
+key w1 down
+key w1 up
+key w2 down
+key w2 up
+key w3 down
+key w3 up
 expect vmute 15
 expect l0mute 0
 expect playing 1
@@ -42,36 +43,37 @@ peakreset
 wait 300
 expect peak_db_max -90
 shot perform-muted.png
-key w9 down
-key w9 up
+key w1 down
+key w1 up
 expect vmute 13
 peakreset
 wav perform-voice2.wav
 wait 2000
 wavstop
 expect peak_db_min -40
-key w8 down
-key w8 up
-key w10 down
-key w10 up
-key w11 down
-key w11 up
+key w0 down
+key w0 up
+key w2 down
+key w2 up
+key w3 down
+key w3 up
 expect vmute 0
-# the lanes' mutes (white keys 1..8): lanes 1A and 1B
+# white key 1 is voice 1 now, not lane 1A (decision 46: the lanes' mutes on LANES); white key 6 asks for scene 2,
+# key 5 takes it back (scene 1 playing)
 key w0 down
 key w0 up
-key w1 down
-key w1 up
-expect l0mute 1
-expect l1mute 1
-expect l2mute 0
-expect note0 -1
-key w0 down
-key w0 up
-key w1 down
-key w1 up
+expect vmute 1
 expect l0mute 0
-expect l1mute 0
+key w0 down
+key w0 up
+expect vmute 0
+key w5 down
+key w5 up
+expect sq 2
+key w4 down
+key w4 up
+expect sq 1
+expect scene 1
 # keyboard mode (SCL): the keys play the selected lane (2A: ALGORITHM picked it, and voice 2 with it), nothing mutes
 tap SEL
 expect keyboard 1
@@ -79,7 +81,7 @@ key w0 down
 wait 30
 expect lane 2
 expect note1 53
-expect l0mute 0
+expect vmute 0
 key w0 up
 tap SEL
 expect keyboard 0

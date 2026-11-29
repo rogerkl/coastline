@@ -3,9 +3,10 @@
 /* The keys, SCL and REC (DESIGN.md section 6, decision 12).
  *   On SEQ the white keys are steps, on LANES mutes; black keys 1..8 pick the lane there (and with SEQ, ARP or SCL held
  *   anywhere); ARP held + a white key ends the lane at that step. SEQ and ARP turn their pages on release, unless a key
- *   was used while they were held. On the HOME pages the white keys mute (1..8 lanes, 9..12 voices: ui/macro.c)
- *   and pick the scenes (13..16; SAVE held: a scene copy, ui/project.c), unless keyboard mode is on. Everywhere else, and on SEQ and LANES with keyboard
- *   mode on, the keys play the selected lane: a held key takes over its CV and gate. OCT-/OCT+ shift them.
+ *   was used while they were held. On the HOME pages white keys 1..4 turn the voices on and off and 5..16 pick the
+ *   scenes (SAVE held: a scene copy, ui/project.c; ui/macro.c; decision 46), unless keyboard mode is on. Everywhere
+ *   else, and on SEQ and LANES with keyboard mode on, the keys play the selected lane: a held key takes over its CV
+ *   and gate. OCT-/OCT+ shift them.
  *   SCL: a tap turns keyboard mode on or off; held, K1 sets the global scale and K2 its root, and on SLOPE in LOCK the
  *   keys set the interval (ui/edit.c slope_key: C4 0, C5 +12; decision 38), black keys 1..8 then no lane.
  *   REC: armed (lit), notes played (keys, or MIDI on the voice's channel into its A lane) are written into the lane:
@@ -246,6 +247,8 @@ static void keys_input(uint32_t btn, uint32_t keys)
 
 /* the lights: the page's button, PLAY, REC, SCL (keyboard), SAVE when changed; on SEQ the gated steps (the playhead's
  * lit), on LANES the lanes that play; the selected lane's black key */
+static uint32_t lights_lit, lights_dim;           /* the keys' lights as last set */
+
 static void keys_lights(uint32_t btn)
 {
     uint32_t lit = btn, dim_keys = 0, lit_keys = ui.keys, i;
@@ -283,13 +286,24 @@ static void keys_lights(uint32_t btn)
         if (k >= 0)
             lit_keys |= 1u << k;
     }
-    if (set.group == GRP_HOME && !set.keyboard) {   /* what plays: lanes 1..8, voices 9..12 */
-        for (i = 0; i < NLANES; i++)
-            if (!lanes[i].mute)
-                dim_keys |= 1u << WHITE_K[i];
+    if (set.group == GRP_HOME && !set.keyboard) {   /* the voices playing (1..4); the scenes (5..16, decision 46): the
+                                                     * playing one blinks, one asked for lit, the used ones dim */
         for (i = 0; i < NVOICES; i++)
             if (!(prj.vmute >> i & 1u))
-                dim_keys |= 1u << WHITE_K[8 + i];
+                dim_keys |= 1u << WHITE_K[i];
+        for (i = 0; i < NSCENES; i++) {
+            uint32_t b = 1u << WHITE_K[SCENE_KEY0 + i];
+            if (i == scene_play) {
+                if ((plat_ms() / 250u) % 2u == 0u)
+                    lit_keys |= b;
+            } else if (i == scene_q) {
+                lit_keys |= b;
+            } else if (scenes_used >> i & 1u) {
+                dim_keys |= b;
+            }
+        }
     }
+    lights_lit = lit_keys;                       /* (the scripts' expect klit, kdim) */
+    lights_dim = dim_keys;
     plat_lights(lit, lit_keys, ~lit & ((1u << NB) - 1u), dim_keys, 1);
 }

@@ -1,11 +1,13 @@
-# COASTLINE, scenes (DESIGN.md decision 33): ./build.sh --host, then
+# COASTLINE, scenes (DESIGN.md decisions 33, 46): ./build.sh --host, then
 #   app/build/host/coastline_host app/tests/scenes.txt app/build/host
-# Four scenes a project, each its own eight lanes; white keys 13..16 on the HOME pages (w12..w15) pick one: stopped at
+# Twelve scenes a project, each its own eight lanes; white keys 5..16 on the HOME pages (w4..w15) pick one: stopped at
 # once, playing as SWITCH (GLO CLOCK K3; sw 0 BAR: every lane from FIRST at the next bar line, 1 STEP: each lane at its
-# next step where it is, 2 1A END: every lane from FIRST when lane 1A wraps). scene: the one playing (1..4), sq: asked
-# for, lscN: the scene lane N plays, sKlN...: scene K's lane N (lN...: the playing scene's). Lane mutes are every
-# scene's; SAVE held + a key 13..16 copies the playing scene there. The fixture: 1A 8 eighths, 2A 5 (l2), at 120 BPM
-# (an eighth 250 ms, a bar 2 s).
+# next step where it is, 2 1A END: every lane from FIRST when lane 1A wraps). scene: the one playing (1..12), sq: asked
+# for, lscN: the scene lane N plays, sKlN...: scene K's lane N (K 1..9, a..c; lN...: the playing scene's). Lane mutes
+# are every scene's (SEQ's LANES page); SAVE held + a key 5..16 copies the playing scene there. The keys' lights on
+# HOME (klit, kdim: bit k physical key k; white keys 1..16 are 0 2 4 6 7 9 11 12 14 16 18 19 21 23 24 26): the voices
+# playing dim; the playing scene blinks, one asked for lit, the used ones dim. The fixture: 1A 8 eighths, 2A 5 (l2), at
+# 120 BPM (an eighth 250 ms, a bar 2 s).
 wait 600
 expect scene 1
 expect sq 1
@@ -22,8 +24,8 @@ expect s4l2len 16
 tap PLAY
 wait 30
 expect playing 0
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 expect scene 2
 expect sq 2
@@ -31,23 +33,23 @@ expect l0len 16
 expect lsc0 2
 expect lsc7 2
 shot scenes-perform.png
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 expect l0len 8
 # the playing scene copied into scene 2 (SAVE held + key 14), then 2's lane 1A shortened to 4 (ARP + white key 4)
 press SAVE
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 release SAVE
 expect s2l0len 8
 expect s2l0s00g 1
 expect s2l2len 5
 expect dirty 1
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 expect scene 2
 tap SEQ
@@ -58,20 +60,32 @@ key w3 up
 release ARP
 expect s2l0len 4
 expect s1l0len 8
-# mutes are every scene's: lane 3 (1B) muted on HOME, in all four
-tap HOME
+# mutes are every scene's: lane 3 (1B) muted on SEQ's LANES page (SEQ again), in all twelve
+tap SEQ
+expect page 1
 key w2 down
 key w2 up
 expect s1l2mute 1
 expect s2l2mute 1
-expect s4l2mute 1
+expect scl2mute 1
 key w2 down
 key w2 up
 expect s3l2mute 0
+tap SEQ
+expect page 0
+# on HOME, white key 3 is voice 3's on/off (no longer a lane's mute)
+tap HOME
+key w2 down
+key w2 up
+expect vmute 4
+expect s1l2mute 0
+key w2 down
+key w2 up
+expect vmute 0
 # BAR: from scene 1, PLAY, scene 2 asked for half a second in: still 1 just before the bar, 2 just after it, and 2A
 # from its FIRST step (playing on it would be at step 4: 8 eighths in a 5-step lane)
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 press PLAY
@@ -79,8 +93,8 @@ wait 12
 expect playing 1
 release PLAY
 wait 486
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 expect sq 2
 expect scene 1
@@ -98,8 +112,8 @@ expect sq 2
 # next step (the eighths at 500 ms), where it is (2A at its third step, not its first)
 tap PLAY
 wait 30
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 tap GLO
@@ -114,8 +128,8 @@ press PLAY
 wait 12
 release PLAY
 wait 286
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 150
 expect lsc2 1
 expect scene 2
@@ -129,8 +143,8 @@ expect lsc7 2
 # lane starts again (2A from its first step, where it would be at its fifth)
 tap PLAY
 wait 30
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 expect scene 2
 tap GLO
@@ -141,8 +155,8 @@ press PLAY
 wait 12
 release PLAY
 wait 286
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 640
 expect scene 2
 expect lsc2 2
@@ -157,12 +171,12 @@ tap GLO
 turn K3 -2
 expect sw 0
 tap HOME
-key w14 down
-key w14 up
+key w6 down
+key w6 up
 wait 20
 expect sq 3
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect sq 1
 wait 2100
@@ -181,9 +195,9 @@ turn K3 -100
 expect v0p5 0
 tap HOME
 press HOME
-key w13 down
+key w5 down
 wait 30
-key w13 up
+key w5 up
 release HOME
 wait 20
 expect lock 2
@@ -204,14 +218,14 @@ tap HOME
 expect lock 0
 expect group 5
 # scene 1: MULTIPLY back to its own value; scene 2: the lock's again
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 expect v0p5 0
 expect lk1n 0
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 expect v0p5 300
 # a locked knob turned in its scene moves the lock; an unlocked one (OVERTONE) changes every scene
@@ -223,14 +237,14 @@ expect v0p5 400
 expect lk2i0x 400
 expect v0p3 0
 tap HOME
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect v0p5 0
 expect v0p3 0
 # a preset into voice 1 in scene 2 (INIT): its own sound changes (MULTIPLY's own 35 %), the lock stays on
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 tap EDIT
 turn PRESET 1
@@ -245,13 +259,13 @@ expect v0p3 500
 # scene playing: back to its own value)
 tap HOME
 press HOME
-key w14 down
+key w6 down
 wait 500
 expect lkheld 3
 expect lk3n 0
-key w14 up
+key w6 up
 expect lock 0
-key w13 down
+key w5 down
 wait 500
 expect lkheld 2
 turn K4 -10 45
@@ -262,7 +276,7 @@ shot scene-sheet.png
 tap OCT-
 expect lk2n 0
 expect v0p5 350
-key w13 up
+key w5 up
 release HOME
 wait 20
 expect lkheld 0
@@ -270,8 +284,8 @@ expect lock 0
 expect group 5
 # learned again for the save: MULTIPLY at 60 % in scene 2
 press HOME
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 release HOME
 wait 20
 expect lock 2
@@ -282,8 +296,8 @@ expect lk2i0x 600
 tap HOME
 expect lock 0
 # saved and started again: the scenes, the playing one and SWITCH kept
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 2100
 expect scene 2
 tap SAVE
@@ -307,8 +321,8 @@ expect playing 1
 tap PLAY
 wait 30
 tap HOME
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 expect v0p5 350
@@ -323,8 +337,8 @@ turn K4 -90 45
 expect m000aa 100
 tap HOME
 press HOME
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 release HOME
 wait 20
 expect lock 1
@@ -337,7 +351,7 @@ expect lk1i0x 5000
 tap HOME
 expect lock 0
 press HOME
-key w12 down
+key w4 down
 wait 500
 expect lkheld 1
 turn K4 -10 45
@@ -345,5 +359,128 @@ wait 20
 expect lk1i0x 4000
 expect m000aa 40
 shot scene-sheet-cable.png
-key w12 up
+key w4 up
 release HOME
+# scene 12 (key 16), stopped: at once, empty
+key w15 down
+key w15 up
+wait 20
+expect scene 12
+expect sq 12
+expect lsc0 12
+expect lsc7 12
+expect l0len 16
+expect lkcn 0
+# scene 2 (1A 4 eighths, MULTIPLY locked at 60 %) copied into scene 12 (SAVE held + key 16): its lanes and its lock
+key w5 down
+key w5 up
+wait 20
+expect scene 2
+press SAVE
+key w15 down
+key w15 up
+wait 20
+release SAVE
+expect scl0len 4
+expect scl2len 5
+expect lkcn 1
+expect lkci0x 600
+key w15 down
+key w15 up
+wait 20
+expect scene 12
+expect l0len 4
+expect v0p5 600
+# LOCK learn in scene 12 (HOME + key 16): MULTIPLY to 20 %; scene 2's lock stays at 60 %
+press HOME
+key w15 down
+key w15 up
+release HOME
+wait 20
+expect lock 12
+tap EDIT
+turn K3 -40 45
+wait 20
+expect lkci0x 200
+expect lk2i0x 600
+tap HOME
+expect lock 0
+# the SCENE sheet up to 12 (HOME + key 16 held)
+press HOME
+key w15 down
+wait 500
+expect lkheld 12
+key w15 up
+release HOME
+wait 20
+expect lkheld 0
+# a scene in the middle: scene 9 (key 13), its 1A to 6 steps (SEQ, ARP + white key 6)
+key w12 down
+key w12 up
+wait 20
+expect scene 9
+tap SEQ
+press ARP
+key w5 down
+wait 30
+key w5 up
+release ARP
+expect s9l0len 6
+expect scl0len 4
+tap HOME
+wait 300
+# used: scenes 1, 2, 9, 12 (bits 0, 1, 8, 11); 3..8, 10, 11 empty
+expect sused 2307
+# the lights, stopped on scene 9: the voices dim (keys 0 2 4 6), scenes 1, 2, 12 dim (keys 7 9 26), scene 9's key
+# (21) blinking: on for 250 ms, off for 250
+expect kdim 67109589
+expect klit 2097152
+wait 250
+expect klit 0
+wait 250
+expect klit 2097152
+# voice 2 off: its key dark
+key w1 down
+key w1 up
+wait 20
+expect kdim 67109585
+key w1 down
+key w1 up
+wait 20
+expect kdim 67109589
+# playing (SWITCH at the bar), scene 12 asked for: its key lit until it starts (dim no more), then blinking; scene 9
+# dim
+press PLAY
+wait 12
+release PLAY
+wait 300
+key w15 down
+key w15 up
+wait 20
+expect sq 12
+expect scene 9
+expect kdim 725
+wait 1800
+expect scene 12
+expect kdim 2097877
+# saved: the project and the used scenes; reloaded, scene 12 playing with its lanes and lock
+tap SAVE
+expect group 6
+tap SAVE
+wait 100
+expect dirty 0
+expect st0 2307
+reboot
+wait 300
+expect scene 12
+expect l0len 4
+expect s9l0len 6
+expect lkcn 1
+expect lkci0x 200
+expect lk2i0x 600
+expect sused 2307
+# a backup of it (stopped), for tools/demo_from_backup.py: slot 1, PJ07 with scenes 1, 2, 9, 12
+tap PLAY
+wait 30
+expect playing 0
+backup out:scenes.bak

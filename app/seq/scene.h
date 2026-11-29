@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* Scenes (DESIGN.md sections 6 and 8, decisions 33-34): four a project, each its own eight lanes (a lanes_store_t: the
- * project keeps them, proj/project.h) and up to sixteen locks: targets a macro could learn (a voice's parameter, a
- * cable's amount, an FX or LFO parameter) held at the scene's own values while it plays.
+/* Scenes (DESIGN.md sections 6 and 8, decisions 33-34, 46): twelve a project, each its own eight lanes and up to
+ * sixteen locks (a scene_t: proj/project.h): targets a macro could learn (a voice's parameter, a cable's amount, an FX
+ * or LFO parameter) held at the scene's own values while it plays.
  *
  * The live values (the project's panels, matrix, FX and LFOs) are what everything reads and turns. While a scene
  * plays, its locked targets hold its values there and own[] keeps what each was before (the voice's own sound):
@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include "../macro/macro.h"
 
-#define NSCENES 4u
+#define NSCENES 12u                             /* (decision 46; four before it) */
 #define NLOCKS 16u                              /* locks a scene */
 enum { SW_BAR, SW_STEP, SW_1AEND, SW_N };       /* when a queued scene starts (the project's SWITCH) */
 

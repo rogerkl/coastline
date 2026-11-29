@@ -140,8 +140,8 @@ expect pq 9
 expect proj 0
 tap HOME
 expect group 5
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 expect sq 1
 expect scene 1
@@ -155,3 +155,77 @@ expect proj -1
 expect scene 1
 expect sq 1
 expect playing 1
+# a project with scenes past 4 (decision 46) asked for while playing: the DEMO's scenes 12 (1A three steps) and 9 (1A
+# six) filled, saved into slot 4 with scene 9 playing; SLOPE SYNC playing, slot 4 asked for: at the bar it starts on
+# scene 9, its other scenes read in after it lands (scene 12 then asked for: at the next bar)
+tap PLAY
+wait 30
+expect playing 0
+key w15 down
+key w15 up
+wait 20
+expect scene 12
+tap SEQ
+press ARP
+key w2 down
+wait 30
+key w2 up
+release ARP
+expect l0len 3
+tap HOME
+key w12 down
+key w12 up
+wait 20
+expect scene 9
+tap SEQ
+press ARP
+key w5 down
+wait 30
+key w5 up
+release ARP
+expect l0len 6
+tap SAVE
+expect group 6
+turn K1 -9
+turn K1 3
+expect psel 3
+tap SAVE
+wait 100
+expect proj 3
+expect st3 2319
+expect dirty 0
+tap SAVE
+turn K1 -3
+expect psel 0
+tap OCT+
+expect proj 0
+expect scene 1
+turn K1 3
+expect psel 3
+press PLAY
+wait 12
+release PLAY
+wait 500
+tap OCT+
+expect pq 3
+wait 1300
+expect pq 3
+expect proj 0
+wait 300
+expect pq -1
+expect proj 3
+expect scene 9
+expect l0len 6
+expect s9l0len 6
+expect scl0len 3
+expect sused 2319
+expect bpm 1200
+tap HOME
+key w15 down
+key w15 up
+wait 20
+expect sq 12
+expect scene 9
+wait 2000
+expect scene 12
+expect l0len 3

@@ -96,9 +96,12 @@ press SAVE
 wait 700
 release SAVE
 wait 300
+# (the room a new FM-1's store has left after that save, the DEMO's project and four scenes: 60 of 65 sectors)
+room 60
 tap SAVE
 wait 1500
 shot screen-project.png
+room -1
 tap OCT-
 tap EDIT
 turn PRESET 1
@@ -150,7 +153,7 @@ wait 1500
 shot screen-lfoset.png
 turn K2 -1
 # the scenes, from the shipped DEMO (loaded from PROJECT's DEMO entry, OCT+ twice: the changes above unsaved): it plays
-# scene 1 (SWITCH at 1A END; its 1A 2 bars); scene 2 asked for (white key 14 on HOME): its box flashes until 1A ends.
+# scene 1 (SWITCH at 1A END; its 1A 2 bars); scene 2 asked for (white key 6 on HOME): its box flashes until 1A ends.
 # Then scene 2's SCENE sheet (HOME + key 14 held): its nine locks, CONTOUR GATE from LFO 2 on BASS and LOCK OCTAVE
 demo shipped
 tap SAVE
@@ -160,16 +163,16 @@ tap OCT+
 wait 2300
 tap HOME
 turn SELECT -9
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 2000
 shot screen-scenes.png
 wait 2300
 press HOME
-key w13 down
+key w5 down
 wait 600
 shot screen-scene-sheet.png
-key w13 up
+key w5 up
 release HOME
 # a fine amount (decision 35): the DEMO's LFO 3 sine into BASS's 1V/OCT at +0.002, a slight vibrato
 tap LFO

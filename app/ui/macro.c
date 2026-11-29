@@ -2,8 +2,8 @@
  * Copyright (C) 2026 Roger Klaveness */
 /* MACRO 1..8 (HOME, then SELECT; DESIGN.md section 8, decisions 16-19): four knob slots, each driving up to four
  * targets (macro/macro.h). K1..K4 turn the slots (ABS or REL); the targets of the slot turned last are listed.
- *   On every HOME page the white keys mute (1..8 lanes, in every scene; 9..12 voices) and pick the scenes (13..16:
- *   decision 33); HOME + white key 13..16 is a scene's locks (ui/scene.c).
+ *   On every HOME page white keys 1..4 turn the voices on and off and 5..16 pick the twelve scenes (decisions 33, 46:
+ *   the lanes' mutes are on SEQ's LANES page); HOME + a scene's key is its locks (ui/scene.c).
  *   HOME + white key 1..4, tapped: LEARN on or off for that slot: every parameter then turned (an EDIT knob, a Perform
  *   knob, PATCH's K4 on a cable) becomes a target; HOME comes back here and ends it.
  *   Held: the MACRO EDIT sheet: K1 the target, K2 its MIN, K3 its MAX, K4 its VOICE (1..4, ALL), PRESETS ABS or REL,
@@ -69,17 +69,13 @@ static int home_key_down(uint32_t k, int w, uint32_t btn)
         sheet.at = plat_ms();
         return 1;
     }
-    if (w >= 0 && w < (int)NLANES) {             /* mutes: lanes (in every scene), voices */
-        lane_mute((uint32_t)w, !lanes[w].mute);
-        return 1;
-    }
-    if (w >= (int)NLANES && w < (int)(NLANES + NVOICES)) {
-        prj.vmute ^= (uint8_t)(1u << (w - (int)NLANES));
+    if (w >= 0 && w < (int)NVOICES) {            /* the voices on or off */
+        prj.vmute ^= (uint8_t)(1u << w);
         set_dirty = 1;
         return 1;
     }
-    if (w >= (int)(NLANES + NVOICES) && w < (int)(NLANES + NVOICES + NSCENES)) {   /* the scenes */
-        scene_pick((uint32_t)w - NLANES - NVOICES);
+    if (w >= (int)SCENE_KEY0 && w < (int)(SCENE_KEY0 + NSCENES)) {   /* the scenes */
+        scene_pick((uint32_t)w - SCENE_KEY0);
         return 1;
     }
     return 0;
@@ -269,9 +265,9 @@ static void draw_macro(void)
         cv_text(6, 40, &FONT_T, "(THEN TURN KNOBS ON EDIT OR PATCH, HOME BACK)", C_DIM);
         cv_text(6, 54, &FONT_T, "HELD: THE SLOT'S TARGETS, RANGES, VOICES", C_GRAY);
     }
-    cv_text(6, 84, &FONT_T, "WHITE KEYS 13-16: SCENES", C_DIM);
-    draw_scenes(180, 85);
-    cv_text(6, 100, &FONT_T, "WHITE KEYS 1-8 LANES, 9-12 VOICES: MUTE", C_DIM);
+    cv_text(6, 84, &FONT_T, "WHITE KEYS 5-16: SCENES", C_DIM);
+    draw_scenes(128, 85);
+    cv_text(6, 100, &FONT_T, "WHITE KEYS 1-4: THE VOICES ON AND OFF", C_DIM);
     cv_blit(0, 22);
     cv_begin(240, 102, C_BLACK);
     for (i = 0; i < NMSLOTS; i++) {

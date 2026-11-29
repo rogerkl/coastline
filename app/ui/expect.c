@@ -20,15 +20,26 @@
  *   delay in SYNC), fxran (the send effect ran in the last block), solo (the voice soloed, 1..4; 0 none), lfmode, lfsel
  *   (LFO SET's LFO), lfpN (the LFOs' float N x 1000), lfXN (LFO N's division d, shape h, sync s, range u, phase o, SIN
  *   v x 1000), mixVx (voice V's level l, pan p, send s in the mix now, the knobs and the matrix's rows: x 1000), wrote
- *   (what the last project save wrote: bit 0 the project, bit 1 + k scene k's lanes), scene (the scene playing, 1..4),
- *   sq (the scene asked for), sw (SWITCH: 0 BAR, 1 STEP, 2 1A END), lscN (the scene lane N plays), sKlN... (scene K's
- *   lane N, as lN...), lock (the scene in LOCK learn, 1..4; 0 none), lkheld (the SCENE sheet's scene, 0 none), lkSn
- *   (scene S's locks), lkSiIf (its lock I's field f: k kind (macro.h MT_*), v voice, i its index, s slot, x its value x
- *   1000, o its own value x 1000: the scene playing's), pq (the PROJECT entry asked for while playing, decision 40:
- *   0..7 a slot, 8 INIT, 9 DEMO; -1 none), eqN (voice N's EQ: its bands running, bit b band b; decision 41), bview
- *   (BENCH's view: 0 TABLE, 1 PROFILE, 2 CPU, 3 VOICE), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start). Command "profile NAME": the render's parts (BENCH's PROFILE) printed */
+ *   (what the last project save wrote: bit 0 the project, bit 1 + k scene k), scene (the scene playing, 1..12), sq (the
+ *   scene asked for), sw (SWITCH: 0 BAR, 1 STEP, 2 1A END), lscN (the scene lane N plays), sKlN... (scene K's lane N,
+ *   as lN...; K 1..9, then a, b, c for scenes 10..12, as everywhere a scene is named in a key), lock (the scene in LOCK
+ *   learn, 1..12; 0 none), lkheld (the SCENE sheet's scene, 0 none), lkSn (scene S's locks), lkSiIf (its lock I's
+ *   field f: k kind (macro.h MT_*), v voice, i its index, s slot, x its value x 1000, o its own value x 1000: the scene
+ *   playing's), sused (bit k: scene k has anything in it), stS (slot S's scenes stored: bit k scene k; decision 46),
+ *   klit, kdim (the keys' lights: bit k physical key k lit, dim), room (the store's sectors free; -1 no pool, as the
+ *   simulator's store unless "room N" says), pq (the PROJECT entry asked for while playing, decision 40: 0..7 a slot, 8
+ *   INIT, 9 DEMO; -1 none), eqN (voice N's EQ: its bands running, bit b band b; decision 41), bview (BENCH's view: 0
+ *   TABLE, 1 PROFILE, 2 CPU, 3 VOICE), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start).
+ * Commands: "profile NAME" (the render's parts, BENCH's PROFILE, printed), "room N" (the store's sectors free from now
+ *   on, for STORE FULL; -1 none counted), "hash NAME", "raw FILE", "demo shipped" (below) */
 
 #include <stdio.h>
+
+static int scene_of(char c)                      /* a scene in a key: '1'..'9', 'a'..'c' (scenes 10..12); -1 */
+{
+    int k = c >= '1' && c <= '9' ? c - '1' : c >= 'a' && c <= 'c' ? c - 'a' + 9 : -1;
+    return k < (int)NSCENES ? k : -1;
+}
 
 static int lane_field(const lane_t *l, const lane_run_t *r, const char *f, int *got)
 {
@@ -118,6 +129,11 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
                                                             * (proj/examples.h) from now on */
         host_shipped_demo = 1;
         slots_scan();
+        return 1;
+    }
+    if (!strcmp(cmd, "room")) {                  /* room N: the store's sectors free from now on (the simulator's
+                                                  * store has no pool: -1, any save fits) */
+        host_room = atoi(a);
         return 1;
     }
     if (!strcmp(cmd, "hash")) {                  /* the sound's fingerprint since the last: output, voices */
@@ -215,11 +231,11 @@ int app_expect(const char *what, int *got)
     }
     if (what[0] == 'l' && n >= 0 && n < (int)NLANES && what[2])
         return lane_field(&lanes[n], &lrun[n], what + 2, got);
-    if (what[0] == 's' && what[1] >= '1' && what[1] <= '4' && what[2] == 'l' && what[3] >= '0' && what[3] <= '7' &&
+    if (what[0] == 's' && scene_of(what[1]) >= 0 && what[2] == 'l' && what[3] >= '0' && what[3] <= '7' &&
         what[4])                                 /* sKlN...: scene K's lane N (as lN...) */
-        return lane_field(&scn[what[1] - '1'].lane[what[3] - '0'], &lrun[what[3] - '0'], what + 4, got);
-    if (!strncmp(what, "lk", 2) && what[2] >= '1' && what[2] <= '4') {   /* lkSn, lkSiIf: scene S's locks */
-        const slocks_t *lk = &prj.lk[what[2] - '1'];
+        return lane_field(&scn[scene_of(what[1])].lane[what[3] - '0'], &lrun[what[3] - '0'], what + 4, got);
+    if (!strncmp(what, "lk", 2) && scene_of(what[2]) >= 0) {   /* lkSn, lkSiIf: scene S's locks */
+        const slocks_t *lk = &scn[scene_of(what[2])].lk;
         int i = atoi(what + 4);
         const char *f = what + 4;
         if (what[3] == 'n' && !what[4]) {
@@ -236,6 +252,20 @@ int app_expect(const char *what, int *got)
                f[0] == 's' ? lk->l[i].slot : f[0] == 'x' ? (int)roundi(lk->l[i].val * 1000.0f) :
                f[0] == 'o' ? (int)roundi(prj.own[i] * 1000.0f) : -999999;
         return f[0] == 'k' || f[0] == 'v' || f[0] == 'i' || f[0] == 's' || f[0] == 'x' || f[0] == 'o';
+    }
+    if (!strcmp(what, "sused")) {                /* bit k: scene k has anything in it (decision 46) */
+        uint32_t k;
+        *got = 0;
+        for (k = 0; k < NSCENES; k++)
+            *got |= scene_used(&scn[k]) ? 1 << k : 0;
+        return 1;
+    }
+    if (!strncmp(what, "st", 2) && what[2] >= '0' && what[2] <= '7' && !what[3]) {   /* stS: slot S's scenes stored */
+        uint32_t k;
+        *got = 0;
+        for (k = 0; k < NSCENES; k++)
+            *got |= plat_store_size(scn_obj((uint32_t)(what[2] - '0'), k)) >= 0 ? 1 << k : 0;
+        return 1;
     }
     if (!strncmp(what, "lsc", 3) && what[3] >= '0' && what[3] <= '7' && !what[4]) {
         *got = lsc[what[3] - '0'] + 1;
@@ -260,7 +290,8 @@ int app_expect(const char *what, int *got)
                                         "bench_voices", "worst", "dirty", "auto", "auto_have", "vmute", "learn",
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "vpatch", "udirty",
                                         "dsync", "fxran", "solo", "lfmode", "lfsel", "wrote", "scene", "sq",
-                                        "sw", "lock", "lkheld", "pq", "bview", "cpu396"};
+                                        "sw", "lock", "lkheld", "pq", "bview", "cpu396", "klit", "kdim",
+                                        "room"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood,
                          (int)cores_now(), clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot,
                          set.clock_src, set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
@@ -268,7 +299,7 @@ int app_expect(const char *what, int *got)
                          set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, vp.patch, unit_dirty, prj.dsync,
                          fx_ran, solo, prj.lfo.mode, lfo_sel, saved_mask, scene_play + 1, scene_q + 1, prj.sw,
                          lock.on ? lock.scene + 1 : 0, lks.scene + 1, pjsw.on ? pjsw.sel : -1, bench.view,
-                         set.cpu396};
+                         set.cpu396, (int)lights_lit, (int)lights_dim, store_room()};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

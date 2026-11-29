@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* Projects and voice presets (DESIGN.md section 10, decisions 20-23, 33-34): what a project slot keeps (five store
- * objects: proj_t and its four scenes' lanes), the voice presets (two objects of 16), the names, and the copies (a
- * voice, a lane, a scene). A preset keeps its voice's patch rows; given to another voice, the sources that were the
- * voice's own (its outputs, its lanes, its MIDI channel) become the new voice's. */
+/* Projects and voice presets (DESIGN.md section 10, decisions 20-23, 33-34, 46): what a project slot keeps (a store
+ * object for proj_t, one for each scene that has anything in it: scene_t, its lanes and locks), the voice presets (two
+ * objects of 16), the names, and the copies (a voice, a lane, a scene). A preset keeps its voice's patch rows; given
+ * to another voice, the sources that were the voice's own (its outputs, its lanes, its MIDI channel) become the new
+ * voice's. */
 #pragma once
 #include <stdint.h>
 #include "../dsp/voice.h"
@@ -18,8 +19,12 @@
 #define NPRESETS 32u                            /* voice presets, */
 #define PRESETS_PER_OBJ 16u                     /* in two store objects */
 #define NAME_LEN 12u                            /* a name: padded with spaces, no NUL */
-#define PROJ_MAGIC 0x504A3036u                  /* "PJ06" (decision 41: the voices' EQ in their panels) */
-#define LANES_MAGIC 0x4C4E3031u                 /* "LN01" (a scene's) */
+#define PROJ_MAGIC 0x504A3037u                  /* "PJ07" (decision 46: the scenes' locks in the scenes) */
+#define SCENE_MAGIC 0x53433037u                 /* "SC07": a scene (scene_t) */
+#define LANES_MAGIC 0x4C4E3031u                 /* "LN01": a scene before decision 46 (lanes_store_t: no locks) */
+#define NSCENES_PJ06 4u                         /* the scenes a PJ05 or PJ06 project had */
+#define PROJ_LOAD_MAX 3552u                     /* the largest project object (PJ06's): a load's buffer (proj_load_t) */
+#define PROJ_MAGIC_PJ06 0x504A3036u
 #define PRESETS_MAGIC 0x56503034u               /* "VP04" (decision 41: the EQ, a preset's panel packed) */
 #define PROJ_MAGIC_PJ05 0x504A3035u             /* the formats before: upgraded as they load (proj_upgrade) */
 #define PROJ_MAGIC_PJ04 0x504A3034u
@@ -42,14 +47,25 @@ typedef struct {
     lfo_par_t lfo;                              /* the four LFOs (lfo/lfopar.h) */
     matrix_t mx;
     macros_t mc;
-    uint8_t scene;                              /* the playing scene, 0..NSCENES-1 (its lanes: the app's) */
+    uint8_t scene;                              /* the playing scene, 0..NSCENES-1 (its lanes and locks: the app's) */
     uint8_t sw;                                 /* SWITCH: when a queued scene starts (SW_*) */
     uint8_t rsv2[2];
-    slocks_t lk[NSCENES];                       /* each scene's locks (seq/scene.h) */
     float own[NLOCKS];                          /* the playing scene's locked targets' own values */
 } proj_t;
 
+typedef union {                                 /* a project as it loads: room for an older, larger format */
+    proj_t p;
+    uint8_t raw[PROJ_LOAD_MAX];
+} proj_load_t;
+
+/* a scene: its eight lanes and its locks (decision 46: they were the project's) */
 typedef struct {
+    uint32_t magic;
+    lane_t lane[MX_LANES];
+    slocks_t lk;
+} scene_t;
+
+typedef struct {                                /* a scene's object before decision 46 (LANES_MAGIC) */
     uint32_t magic;
     lane_t lane[MX_LANES];
 } lanes_store_t;
@@ -72,24 +88,32 @@ typedef struct {
     vpreset_t p[PRESETS_PER_OBJ];
 } presets_store_t;
 
-/* INIT: four voices at the 0-Coast default, the normals only, eight lanes of 16 empty steps (scene 1's; the other
- * scenes' as lanes_init), scene 1 playing, SWITCH at the bar, no locks */
-void proj_init(proj_t *p, lanes_store_t *l);
-void lanes_init(lanes_store_t *l);              /* an empty scene: eight lanes of 16 empty steps */
-void scenes_mutes(lanes_store_t *l, uint32_t from);   /* l[NSCENES]: every scene's lane mutes as scene from's (a mute is
-                                                       * the lane's in all four scenes: decision 33) */
+/* INIT: four voices at the 0-Coast default, the normals only, scene 1 playing (s, unless 0: empty, eight lanes of 16
+ * empty steps), SWITCH at the bar, no locks */
+void proj_init(proj_t *p, scene_t *s);
+void scene_init(scene_t *s);                    /* an empty scene: eight lanes of 16 empty steps, no locks */
+int scene_used(const scene_t *s);               /* anything in it (the lanes not as scene_init's, their mutes aside:
+                                                 * every scene's; or a lock): it is stored (decision 46) */
+void scenes_mutes(scene_t *s, uint32_t from);   /* s[NSCENES]: every scene's lane mutes as scene from's (a mute is the
+                                                 * lane's in every scene: decision 33) */
 int proj_ok(const proj_t *p);                   /* a loaded one makes sense */
-int lanes_ok(const lanes_store_t *l);
+int scene_ok(const scene_t *s);
 int presets_ok(const presets_store_t *s);
-/* len bytes loaded into p (s): this format, or an older one upgraded in place (PJ03: the matrix's mix rows empty; PJ03
- * and PJ04: scene 1 playing, SWITCH at the bar, no locks; PJ05 and before, VP03 and before: the voices' EQ flat at its
- * default frequencies), 1; else 0. Then proj_ok (presets_ok) as for any load */
-int proj_upgrade(proj_t *p, int len);
+/* len bytes loaded into b (PROJ_LOAD_MAX): this format, or an older one upgraded in place to a proj_t (PJ03: the
+ * matrix's mix rows empty; PJ03 and PJ04: scene 1 playing, SWITCH at the bar, no locks; PJ05 and before: the voices'
+ * EQ flat at its default frequencies; PJ06 and before: the scenes' locks handed out into lk4[NSCENES_PJ06], or none:
+ * an old project's four scenes take them, scene_upgrade), 1 (*old 1 if it was older); else 0. Then proj_ok as for any
+ * load */
+int proj_upgrade(proj_load_t *b, int len, slocks_t *lk4, int *old);
+/* a scene's object of len bytes loaded into s: this format, or LANES_MAGIC's (its locks lk: an old project's, or 0
+ * for none) made one in place, 1; else 0. Then scene_ok */
+int scene_upgrade(scene_t *s, int len, const slocks_t *lk);
 int presets_upgrade(presets_store_t *s, int len);
 int proj_head_ok(uint32_t magic);               /* a slot's head: a project, of this format or one proj_upgrade takes */
 uint32_t proj_size_pj03(void);                  /* (tests, the DEMO) */
 uint32_t proj_size_pj04(void);
 uint32_t proj_size_pj05(void);
+uint32_t proj_size_pj06(void);
 uint32_t presets_size_vp02(void);
 uint32_t presets_size_vp03(void);
 void presets_init(presets_store_t *s);          /* none used */
@@ -114,6 +138,5 @@ void preset_give(const vpreset_t *pr, proj_t *p, uint32_t v, int with_patch);   
 void preset_init(vpreset_t *pr);                /* INIT: the default panel, the normals only */
 void voice_copy(proj_t *p, uint32_t from, uint32_t to);   /* panel, name and patch rows */
 void lane_copy(lane_t *dst, const lane_t *src); /* steps and settings; the target keeps its role, FOLLOW and mute */
-void scene_copy(proj_t *p, lanes_store_t *l, uint32_t from, uint32_t to);   /* scene from's lanes (l[NSCENES]) and
-                                                                            * locks into scene to */
+void scene_copy(scene_t *s, uint32_t from, uint32_t to);   /* scene from's lanes and locks (s[NSCENES]) into scene to */
 uint32_t proj_crc(const void *d, uint32_t n);   /* zlib's CRC-32 (what a save would write: unchanged, not written) */

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* Slot 1's example project (DESIGN.md decision 36), made by tools/demo_from_backup.py from coastline-backup-2026-11-26-HEAD-EQ-DEMO.bak, slot 1
- * ("SLOPE SYNC", named SLOPE SYNC; its voices -, -, -, -): proj_t and scene 1's lanes_store_t as they
- * were saved (PJ06), and its scenes 2..4 that have a step that plays (EX1_SCENES). app.c example_project
- * takes them (app/proj/examples.h) if they are this format or one proj_upgrade takes, and make sense; else the
+ * ("SLOPE SYNC", named SLOPE SYNC; its voices -, -, -, -): proj_t and scene 1 as they were saved
+ * (PJ06, lanes_store_t), and its scenes 2..12 that have a step that plays (EX1_SCENES). app.c open_example
+ * takes them (app/proj/examples.h) if they are this format or one it upgrades, and make sense; else the
  * slot is empty. Do not edit: run the tool again. */
 #pragma once
 #include <stdint.h>
@@ -639,5 +639,5 @@ static const uint8_t EX1_SCENE2[3204u] = {
     0x32, 0x64, 0x00, 0x01, 0x01, 0x00, 0x06, 0x00, 0x32, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00};
 
-static const uint8_t *const EX1_SCENE[3] = {EX1_SCENE2, 0, 0};
-static const uint32_t EX1_SCENE_LEN[3] = {3204u, 0u, 0u};
+static const uint8_t *const EX1_SCENE[1] = {EX1_SCENE2};
+static const uint32_t EX1_SCENE_LEN[1] = {3204u};

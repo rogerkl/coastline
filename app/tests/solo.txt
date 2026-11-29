@@ -14,15 +14,15 @@ wait 1500
 shot solo.png
 # only voice 1 is heard: with it muted too (HOME), silence; unmuted, its sound
 tap HOME
-key w8 down
-key w8 up
+key w0 down
+key w0 up
 expect vmute 1
 wait 2000
 peakreset
 wait 500
 expect peak_db_max -90
-key w8 down
-key w8 up
+key w0 down
+key w0 up
 expect vmute 0
 peakreset
 wait 1500

@@ -349,12 +349,12 @@ static void slope_key(int32_t note)              /* a key down: its interval int
  * crossings give a period; two of them (one, for a very low note) end at the later crossing, spread over 232 px. No
  * crossing (silence, a still Triangle): the latest 232 samples. scale: px a volt */
 #define RING(i) ((uint32_t)(i) & (SCOPE_N - 1u))
-static void plot_scope(const float *x, float scale, uint16_t c)
+static void plot_scope(const int16_t *x, float scale, uint16_t c)   /* (a ring: V x SCOPE_Q) */
 {
     uint32_t w = scope_w, end = w - 512u, c1 = 0, c0 = 0, len = 232u, start, i;
     int32_t prev = GMID;
     for (i = end; i != w - SCOPE_N + 2u; i--) {  /* the latest two rising crossings before `end` */
-        if (scope_tri[RING(i - 1u)] < 0.0f && scope_tri[RING(i)] >= 0.0f) {
+        if (scope_tri[RING(i - 1u)] < 0 && scope_tri[RING(i)] >= 0) {
             if (!c1) {
                 c1 = i;
             } else {
@@ -372,7 +372,7 @@ static void plot_scope(const float *x, float scale, uint16_t c)
     }
     cv_rect(4, GMID, 232, 1, C_LINE);
     for (i = 0; i < 232u; i++) {
-        int32_t y = clamp(GMID - roundi(x[RING(start + i * len / 232u)] * scale), 12, GH - 2);
+        int32_t y = clamp(GMID - roundi((float)x[RING(start + i * len / 232u)] * (scale / SCOPE_Q)), 12, GH - 2);
         if (i)
             cv_line(3 + (int32_t)i, prev, 4 + (int32_t)i, y, c);
         prev = y;
@@ -499,7 +499,7 @@ static void draw_edit(void)
     case PG_OUT: {                               /* the output: scaled to fill (TIMBRE), or as it is (OUT) */
         float peak = 0.0f, scale = 10.0f;
         for (i = 0; i < SCOPE_N; i++)
-            peak = fm_maxf(peak, fm_fabsf(scope_dyn[i]));
+            peak = fm_maxf(peak, fm_fabsf((float)scope_dyn[i] * (1.0f / SCOPE_Q)));
         if (pg == PG_TIMBRE)
             scale = peak > 0.02f ? 48.0f / peak : 0.0f;
         plot_scope(scope_dyn, scale, c);

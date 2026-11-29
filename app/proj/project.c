@@ -80,7 +80,7 @@ int name_step(char *n, uint32_t cur, int32_t e)
 }
 
 /* ---------------------------------------------------------------- projects --- */
-void proj_init(proj_t *p, lanes_store_t *l)
+void proj_init(proj_t *p, scene_t *sc)
 {
     uint32_t v;
     zero(p, sizeof *p);
@@ -101,24 +101,44 @@ void proj_init(proj_t *p, lanes_store_t *l)
     lfo_defaults(&p->lfo);
     matrix_init(&p->mx);
     macros_init(&p->mc);
-    lanes_init(l);                              /* (scene 1 playing, SWITCH at the bar, no locks: zero) */
+    if (sc)                                     /* (scene 1 playing, SWITCH at the bar: zero) */
+        scene_init(sc);
 }
 
-void scenes_mutes(lanes_store_t *l, uint32_t from)
+void scenes_mutes(scene_t *sc, uint32_t from)
 {
     uint32_t k, i;
     for (k = 0; k < NSCENES; k++)
         for (i = 0; i < MX_LANES; i++)
-            l[k].lane[i].mute = l[from % NSCENES].lane[i].mute;
+            sc[k].lane[i].mute = sc[from % NSCENES].lane[i].mute;
 }
 
-void lanes_init(lanes_store_t *l)
+void scene_init(scene_t *sc)
 {
     uint32_t i;
-    zero(l, sizeof *l);
-    l->magic = LANES_MAGIC;
+    zero(sc, sizeof *sc);
+    sc->magic = SCENE_MAGIC;
     for (i = 0; i < MX_LANES; i++)
-        lane_default(&l->lane[i]);
+        lane_default(&sc->lane[i]);
+}
+
+int scene_used(const scene_t *sc)
+{
+    lane_t d, l;
+    uint32_t i, b;
+    if (sc->lk.n)
+        return 1;
+    zero(&d, sizeof d);
+    lane_default(&d);
+    for (i = 0; i < MX_LANES; i++) {
+        const uint8_t *x = (const uint8_t *)&l, *y = (const uint8_t *)&d;
+        l = sc->lane[i];
+        l.mute = d.mute;                         /* (a mute is every scene's: not this one's content) */
+        for (b = 0; b < sizeof l; b++)
+            if (x[b] != y[b])
+                return 1;
+    }
+    return 0;
 }
 
 static int panel_ok(const voice_panel_t *p)
@@ -147,19 +167,16 @@ int proj_ok(const proj_t *p)
     for (v = 0; v < MX_VOICES; v++)
         if (!name_ok(p->vname[v]) || !panel_ok(&p->panel[v]))
             return 0;
-    for (v = 0; v < NSCENES; v++)
-        if (!slocks_ok(&p->lk[v]))
-            return 0;
-    for (v = 0; v < p->lk[p->scene].n; v++)
+    for (v = 0; v < NLOCKS; v++)                 /* (those the playing scene's locks keep: the rest 0) */
         if (!(p->own[v] >= -200.0f && p->own[v] <= 200.0f))   /* (an EQ frequency reaches 119) */
             return 0;
     return 1;
 }
 
-int lanes_ok(const lanes_store_t *s)
+int scene_ok(const scene_t *s)
 {
     uint32_t i, k;
-    if (s->magic != LANES_MAGIC)
+    if (s->magic != SCENE_MAGIC || !slocks_ok(&s->lk))
         return 0;
     for (i = 0; i < MX_LANES; i++) {
         const lane_t *l = &s->lane[i];
@@ -181,7 +198,8 @@ int lanes_ok(const lanes_store_t *s)
 
 /* ---------------------------------------------------------- older formats --- */
 /* PJ03 and VP02: before decision 31 the matrix had 15 rows a voice; PJ04: before decisions 33-34 a project had no
- * scenes (proj_t up to its macros); PJ05 and VP03: before decision 41 a panel had no EQ. Frozen here for their offsets
+ * scenes (proj_t up to its macros); PJ05 and VP03: before decision 41 a panel had no EQ; PJ06: before decision 46 the
+ * project kept its four scenes' locks. Frozen here for their offsets
  * only (a later change to voice_panel_t, fx, lfo_par_t, matrix_t, macros_t or the locks is a new format with its own
  * upgrade) */
 typedef struct {
@@ -224,9 +242,24 @@ typedef struct {
     matrix_t mx;
     macros_t mc;
     uint8_t scene, sw, rsv2[2];
-    slocks_t lk[NSCENES];
+    slocks_t lk[NSCENES_PJ06];
     float own[NLOCKS];
 } proj05_t;
+typedef struct {                                /* PJ06: as PJ07 (proj_t) with the four scenes' locks before own[] */
+    uint32_t magic;
+    char name[NAME_LEN];
+    char vname[MX_VOICES][NAME_LEN];
+    voice_panel_t panel[MX_VOICES];
+    float bpm;
+    uint8_t gscale, groot, overdrive, drift, wood, vmute, dsync, rsv;
+    float fx[FXP_N];
+    lfo_par_t lfo;
+    matrix_t mx;
+    macros_t mc;
+    uint8_t scene, sw, rsv2[2];
+    slocks_t lk[NSCENES_PJ06];
+    float own[NLOCKS];
+} proj06_t;
 typedef struct {
     char name[NAME_LEN];
     uint8_t used, from, rsv[2];
@@ -251,6 +284,7 @@ typedef struct {
 uint32_t proj_size_pj03(void) { return (uint32_t)sizeof(proj03_t); }
 uint32_t proj_size_pj04(void) { return (uint32_t)sizeof(proj04_t); }
 uint32_t proj_size_pj05(void) { return (uint32_t)sizeof(proj05_t); }
+uint32_t proj_size_pj06(void) { return (uint32_t)sizeof(proj06_t); }
 uint32_t presets_size_vp02(void) { return (uint32_t)sizeof(presets02_t); }
 uint32_t presets_size_vp03(void) { return (uint32_t)sizeof(presets03_t); }
 
@@ -277,7 +311,8 @@ static void rows_new(row_t *r)                  /* the rows after NDST_PJ03: emp
 
 int proj_head_ok(uint32_t magic)
 {
-    return magic == PROJ_MAGIC || magic == PROJ_MAGIC_PJ05 || magic == PROJ_MAGIC_PJ04 || magic == PROJ_MAGIC_PJ03;
+    return magic == PROJ_MAGIC || magic == PROJ_MAGIC_PJ06 || magic == PROJ_MAGIC_PJ05 || magic == PROJ_MAGIC_PJ04 ||
+           magic == PROJ_MAGIC_PJ03;
 }
 
 static void eq_defaults(float *f)               /* a panel's EQ: flat, at its default frequencies */
@@ -289,15 +324,25 @@ static void eq_defaults(float *f)               /* a panel's EQ: flat, at its de
     }
 }
 
-int proj_upgrade(proj_t *p, int len)
+int proj_upgrade(proj_load_t *pl, int len, slocks_t *lk4, int *old)
 {
-    uint8_t *b = (uint8_t *)p;
+    uint8_t *b = pl->raw;
+    proj06_t *p = (proj06_t *)(void *)b;
     int v;
-    if (len == (int)sizeof *p)
-        return p->magic == PROJ_MAGIC;
+    if (lk4)
+        zero(lk4, NSCENES_PJ06 * (uint32_t)sizeof *lk4);
+    if (old)
+        *old = 0;
+    if (len == (int)sizeof(proj_t))
+        return pl->p.magic == PROJ_MAGIC;
+    if (old)
+        *old = 1;
     if (offsetof(proj04_t, mc) != offsetof(proj05_t, mc) || sizeof(proj04_t) > offsetof(proj05_t, scene) ||
-        sizeof(proj05_t) - offsetof(proj05_t, bpm) != sizeof *p - offsetof(proj_t, bpm) ||
-        offsetof(proj05_t, panel) != offsetof(proj_t, panel))
+        sizeof(proj05_t) - offsetof(proj05_t, bpm) != sizeof *p - offsetof(proj06_t, bpm) ||
+        offsetof(proj05_t, panel) != offsetof(proj06_t, panel) || sizeof(proj06_t) > PROJ_LOAD_MAX ||
+        offsetof(proj06_t, scene) != offsetof(proj_t, scene) || offsetof(proj06_t, mc) != offsetof(proj_t, mc) ||
+        sizeof(proj_t) == sizeof(proj06_t) || sizeof(proj_t) == sizeof(proj05_t) || sizeof(proj_t) == sizeof(proj04_t) ||
+        sizeof(proj_t) == sizeof(proj03_t))      /* (a format told by its size too: none may share one) */
         return 0;
     if (len == (int)sizeof(proj03_t) && p->magic == PROJ_MAGIC_PJ03 && offsetof(proj03_t, r) == offsetof(proj05_t, mx)) {
         move(b + offsetof(proj05_t, mc), b + offsetof(proj03_t, mc), (uint32_t)sizeof(macros_t));   /* PJ03 to PJ04:
@@ -321,21 +366,44 @@ int proj_upgrade(proj_t *p, int len)
         p->magic = PROJ_MAGIC_PJ05;
         len = (int)sizeof(proj05_t);
     }
-    if (len != (int)sizeof(proj05_t) || p->magic != PROJ_MAGIC_PJ05)
-        return 0;
-    move(b + offsetof(proj_t, bpm), b + offsetof(proj05_t, bpm),   /* PJ05 to PJ06: the tail up past the wider */
-         (uint32_t)(sizeof(proj05_t) - offsetof(proj05_t, bpm)));  /* panels, then each panel from the last */
-    for (v = (int)MX_VOICES - 1; v >= 0; v--) {
-        const uint8_t *o = b + offsetof(proj05_t, panel) + (uint32_t)v * sizeof(panel05_t);
-        uint8_t cycle = o[offsetof(panel05_t, cycle)], track = o[offsetof(panel05_t, track)];
-        voice_panel_t *n = &p->panel[v];
-        move(n->f, o, VP_N_PJ05 * (uint32_t)sizeof(float));
-        zero((uint8_t *)n + VP_N_PJ05 * sizeof(float), (uint32_t)(sizeof *n - VP_N_PJ05 * sizeof(float)));
-        eq_defaults(n->f);
-        n->cycle = cycle;
-        n->track = track;
+    if (len == (int)sizeof(proj05_t) && p->magic == PROJ_MAGIC_PJ05) {
+        move(b + offsetof(proj06_t, bpm), b + offsetof(proj05_t, bpm),   /* PJ05 to PJ06: the tail up past the */
+             (uint32_t)(sizeof(proj05_t) - offsetof(proj05_t, bpm)));    /* wider panels, then each from the last */
+        for (v = (int)MX_VOICES - 1; v >= 0; v--) {
+            const uint8_t *o = b + offsetof(proj05_t, panel) + (uint32_t)v * sizeof(panel05_t);
+            uint8_t cycle = o[offsetof(panel05_t, cycle)], track = o[offsetof(panel05_t, track)];
+            voice_panel_t *n = &p->panel[v];
+            move(n->f, o, VP_N_PJ05 * (uint32_t)sizeof(float));
+            zero((uint8_t *)n + VP_N_PJ05 * sizeof(float), (uint32_t)(sizeof *n - VP_N_PJ05 * sizeof(float)));
+            eq_defaults(n->f);
+            n->cycle = cycle;
+            n->track = track;
+        }
+        p->magic = PROJ_MAGIC_PJ06;
+        len = (int)sizeof(proj06_t);
     }
-    p->magic = PROJ_MAGIC;
+    if (len != (int)sizeof(proj06_t) || p->magic != PROJ_MAGIC_PJ06)
+        return 0;
+    if (lk4)                                     /* PJ06 to PJ07: the scenes' locks out (into their scenes), own[] */
+        for (v = 0; v < (int)NSCENES_PJ06; v++)  /* down where they were */
+            lk4[v] = p->lk[v];
+    move(b + offsetof(proj_t, own), b + offsetof(proj06_t, own), (uint32_t)sizeof p->own);
+    pl->p.magic = PROJ_MAGIC;
+    return 1;
+}
+
+int scene_upgrade(scene_t *s, int len, const slocks_t *lk)
+{
+    if (len == (int)sizeof *s)
+        return s->magic == SCENE_MAGIC;
+    if (len != (int)sizeof(lanes_store_t) || s->magic != LANES_MAGIC ||
+        offsetof(lanes_store_t, lane) != offsetof(scene_t, lane))
+        return 0;
+    if (lk)                                      /* (the lanes where they were; the locks an old project had) */
+        s->lk = *lk;
+    else
+        zero(&s->lk, sizeof s->lk);
+    s->magic = SCENE_MAGIC;
     return 1;
 }
 
@@ -547,12 +615,11 @@ void lane_copy(lane_t *dst, const lane_t *src)
     dst->mute = mute;
 }
 
-void scene_copy(proj_t *p, lanes_store_t *l, uint32_t from, uint32_t to)
+void scene_copy(scene_t *sc, uint32_t from, uint32_t to)
 {
     if (from >= NSCENES || to >= NSCENES || from == to)
         return;
-    l[to] = l[from];
-    p->lk[to] = p->lk[from];
+    sc[to] = sc[from];
 }
 
 uint32_t proj_crc(const void *d, uint32_t n)

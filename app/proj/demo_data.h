@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* The DEMO project (DESIGN.md section 10), made by tools/demo_from_backup.py from coastline-backup-2026-11-26-HEAD-EQ-DEMO.bak, slot 4
- * ("DEMO", named DEMO; its voices BASS, LOCK OCTAVE, PERC, PLUCK): proj_t and scene 1's lanes_store_t as they
- * were saved (PJ06), and its scenes 2..4 that have a step that plays (DEMO_SCENES). app.c demo_project
- * takes them if they are this format or one proj_upgrade takes, and make sense; else the coded demo. Do not
+ * ("DEMO", named DEMO; its voices BASS, LOCK OCTAVE, PERC, PLUCK): proj_t and scene 1 as they were saved
+ * (PJ06, lanes_store_t), and its scenes 2..12 that have a step that plays (DEMO_SCENES). app.c open_demo
+ * takes them if they are this format or one it upgrades, and make sense; else the coded demo. Do not
  * edit: run the tool again. */
 #pragma once
 #include <stdint.h>

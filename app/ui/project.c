@@ -79,11 +79,15 @@ static void save_poll(void)                      /* app_frame: the save, once "S
         return;
     pend.what = PEND_NONE;
     if (what == PEND_SLOT) {
-        if (proj_write(pend.n)) {
+        int r = proj_write(pend.n);
+        if (r > 0) {
             slot_text(pend.n, t);
             app_say("SAVED", t);
             if (set.group == GRP_PROJ)
                 set.group = pj.back;
+        } else if (r < 0) {                      /* (decision 46: nothing written; fewer scenes, or a smaller project
+                                                  * saved over a slot, make room) */
+            app_say("STORE FULL", "NOTHING SAVED");
         } else {
             app_say("SAVE", "FAILED");
         }
@@ -234,12 +238,12 @@ static int save_black(int b)                     /* a black key while SAVE is he
     return 1;
 }
 
-static int save_white(int w)                     /* a white key 13..16 while SAVE is held on a HOME page: the playing
-                                                  * scene (its lanes and locks) into that scene */
+static int save_white(int w)                     /* a scene's white key (5..16) while SAVE is held on a HOME page: the
+                                                  * playing scene (its lanes and locks) into that scene (decision 46) */
 {
-    char t[24] = "COPIED SCENE 1", u[24] = "TO SCENE 1";
-    uint32_t to = (uint32_t)w - NLANES - NVOICES, f;
-    if (!sv.held || w < (int)(NLANES + NVOICES) || to >= NSCENES)
+    char t[24] = "COPIED SCENE ", u[24] = "TO SCENE ", d[4];
+    uint32_t to = (uint32_t)(w - (int)SCENE_KEY0), f;
+    if (!sv.held || w < (int)SCENE_KEY0 || to >= NSCENES)
         return 0;
     sv.used = 1;
     if (to == scene_play) {
@@ -247,22 +251,24 @@ static int save_white(int w)                     /* a white key 13..16 while SAV
         return 1;
     }
     f = plat_lock();
-    scene_copy(&prj, scn, scene_play, to);
+    scene_copy(scn, scene_play, to);
     plat_unlock(f);
     set_dirty = 1;
-    t[13] = (char)('1' + scene_play);
-    u[9] = (char)('1' + to);
+    scene_text(scene_play, d);
+    text_cat(t, d);
+    scene_text(to, d);
+    text_cat(u, d);
     app_say(t, u);
     return 1;
 }
 
 /* ---------------------------------------------------------------- PROJECT --- */
-static void project_land(void)                   /* the project read into pbuf, lbuf (pjsw.sel, .from) takes over */
+static void project_land(void)                   /* the project opened (pbuf; pjsw.sel, .from) takes over */
 {
     char n[NAME_LEN + 1];
     uint32_t sel = pjsw.sel;
-    proj_take(&pbuf, lbuf, pjsw.from == FROM_FLASH ? sel : PROJ_NONE);   /* (an example: the slot's, nothing saved
-                                                                         * yet, so its first save writes all five) */
+    proj_take(pjsw.from == FROM_FLASH ? sel : PROJ_NONE);   /* (an example: the slot's, nothing saved yet, so its
+                                                             * first save writes it whole) */
     set.proj = (uint8_t)(sel < NPROJ ? sel : PROJ_NONE);
     settings_save();                             /* (the next start loads it) */
     name_text(prj.name, n);
@@ -298,15 +304,17 @@ static void project_load(void)                   /* OCT+: the selected entry, at
                                                   * lane with OFFSET behind: it lands first) */
         project_land();
     if (pj.sel < NPROJ) {
-        if (!(from = proj_read(pj.sel, &pbuf, lbuf))) {
+        if (!(from = open_slot(pj.sel))) {
             app_say("SLOT", "DAMAGED");
             return;
         }
     } else if (pj.sel == E_INIT) {
-        proj_new(&pbuf, lbuf);
+        open_init();
     } else {
-        demo_project(&pbuf, lbuf);
+        open_demo();
     }
+    scene_fetch(pbuf.scene, &sbuf);              /* (the scene it starts on: asked for while playing, the lanes switch
+                                                  * to it there) */
     pjsw.sel = (uint8_t)pj.sel;
     pjsw.from = (uint8_t)from;
     if (!proj_ask()) {
@@ -459,7 +467,20 @@ static void draw_project(void)
     draw_name(8, 6, prj.name, pj.cur, C_WHITE);
     if (set_dirty)
         cv_text(200, 8, &FONT_XS, "*", C_HI);
-    for (i = 0; i < 5u; i++)                     /* (16 px a row, across the two canvases) */
+    {                                            /* the store's room (decision 46): the new objects it takes, a
+                                                  * rewrite's spare sector aside (none counted, the simulator: none) */
+        int r = store_room();
+        char rt[24] = "ROOM: ", n[12];
+        if (r >= 0) {
+            fixed_text(r - 1, 0, 0, n);
+            text_cat(rt, n);
+            text_cat(rt, r == 2 ? " SCENE" : " SCENES");
+            if (r <= 1)
+                rt[0] = 0, text_cat(rt, "STORE FULL");
+            cv_text(236 - text_w(&FONT_T, rt), 26, &FONT_T, rt, r <= 1 ? C_HI : C_DIM);
+        }
+    }
+    for (i = 0; i < 5u; i++)                    /* (16 px a row, across the two canvases) */
         entry_line(i, 36 + (int32_t)i * 16, i == pj.sel);
     cv_blit(0, 22);
     cv_begin(240, 102, C_BLACK);

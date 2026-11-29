@@ -3,7 +3,9 @@
 # SAVE tapped: PROJECT (group 6): K1 the entry (psel: slots 0..7, 8 INIT, 9 DEMO), K2 the name's cursor, K3 its
 # character (pchK: the name's characters as numbers, 'D' 68); SAVE again saves into the slot (another used one asks
 # first), OCT+ loads (unsaved changes ask first), OCT- goes back. SAVE held: a quick save into the current slot (proj,
-# -1 none); SAVE held + a black key: the selected lane copied there. It all survives a restart.
+# -1 none); SAVE held + a black key: the selected lane copied there. It all survives a restart. wrote: what a save
+# wrote (bit 0 the project, bit 1 + k scene k), stS: slot S's scenes stored (bit k scene k), sused: the scenes with
+# anything in them; "room N": the store's sectors free (the simulator's store counts none: -1).
 wait 600
 expect proj 0
 expect slot0 0
@@ -29,7 +31,8 @@ expect pch2 78
 expect pch3 71
 expect dirty 1
 shot project-name.png
-# into slot 2 (empty: no question; all five objects written: the project, its four scenes); back to EDIT
+# into slot 2 (empty: no question; the project and its scenes with anything in them written: DEMO's scene 1, decision
+# 46); back to EDIT
 turn K1 1
 expect psel 1
 tap SAVE
@@ -38,7 +41,8 @@ expect slot1 1
 expect proj 1
 expect dirty 0
 expect group 0
-expect wrote 31
+expect wrote 3
+expect st1 1
 # a change, then slot 1 (empty), INIT (unsaved: OCT+ twice), slot 2 again (stopped: each load at once; playing, it
 # starts as SWITCH says: projload.txt)
 tap PLAY
@@ -179,3 +183,61 @@ expect v0p0 3000
 expect proj 1
 expect slot0 1
 expect pch0 68
+# the store's room (decision 46: the FM-1's has 65 sectors; "room N" stands for it): PROJECT shows it, the new objects
+# it takes beside a rewrite's spare sector
+room 24
+tap SAVE
+expect room 24
+wait 300
+shot project-room.png
+tap OCT-
+# scene 3 filled (its 1A 4 steps): a new object; with 1 sector free, STORE FULL: nothing written, still unsaved
+tap HOME
+key w6 down
+key w6 up
+wait 20
+expect scene 3
+tap SEQ
+press ARP
+key w3 down
+wait 30
+key w3 up
+release ARP
+expect s3l0len 4
+wait 300
+expect sused 5
+room 1
+press SAVE
+wait 700
+release SAVE
+wait 100
+shot project-full.png
+expect dirty 1
+expect st1 1
+expect wrote 0
+# 2 free: saved (the project, scene 3)
+room 2
+press SAVE
+wait 700
+release SAVE
+wait 100
+expect dirty 0
+expect wrote 9
+expect st1 5
+# scene 3 emptied again (16 steps): saving erases its object, even with no room
+press ARP
+key w15 down
+wait 30
+key w15 up
+release ARP
+expect s3l0len 16
+wait 300
+expect sused 1
+room 0
+press SAVE
+wait 700
+release SAVE
+wait 100
+expect dirty 0
+expect st1 1
+room -1

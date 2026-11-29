@@ -4,7 +4,8 @@
  * when released, unless it was held for a key (a macro slot). A learning macro: HOME returns to its page and ends it.
  *   Perform: the selected voice (ALGORITHM), its colour framing the page: K1 BALANCE, K2 DYNAMICS, K3 SLOPE RESPONSE,
  *   K4 CONTOUR RESPONSE as large arcs over its output's scope, and a strip with the eight lanes' playheads. White keys
- *   1..8 mute and unmute the lanes, 9..12 the voices (on every HOME page). Part of app.c (the unity build). */
+ *   1..4 turn the voices on and off, 5..16 pick the scenes (on every HOME page; decision 46).
+ * Part of app.c (the unity build). */
 
 #define HOME_PAGES (1u + NMPAGES)
 static const char *const HOME_TABS[HOME_PAGES] = {"PERFORM", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"};
@@ -65,7 +66,7 @@ static void draw_perform(void)
         if (m)
             cv_text(10 + (int32_t)i * 12, 2, &FONT_T, "M", C_WHITE);
     }
-    draw_scenes(180, 3);
+    draw_scenes(128, 4);
     for (i = 0; i < 2u; i++) {
         const knob_t *k = perform_knob(i);
         knob_value(p, k, t);

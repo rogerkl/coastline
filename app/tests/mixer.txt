@@ -31,15 +31,15 @@ expect page 2
 turn K1 10
 expect v0p18 200
 shot mixer-pan.png
-# voice 2 muted (HOME's white key 10): nothing sent, the tails die away, the effect idles
+# voice 2 muted (HOME's white key 2): nothing sent, the tails die away, the effect idles
 tap HOME
-key w9 down
-key w9 up
+key w1 down
+key w1 up
 expect vmute 2
 wait 8000
 expect fxran 0
-key w9 down
-key w9 up
+key w1 down
+key w1 up
 expect vmute 0
 wait 100
 expect fxran 1

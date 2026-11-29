@@ -146,9 +146,10 @@ Typical uses that should be one or two presses away: Overtone towards max (Slope
 
 **Clock:** global BPM, MIDI clock in, start/stop/song position. The clock and each lane's wrap pulse are matrix sources.
 
-**Scenes** (decision 33): a project has four scenes, each its own eight lanes (their steps and settings). One plays;
-the pages edit the one playing. Scenes are picked with white keys 13–16 on the HOME pages (section 8), and each can lock
-some of the voices' parameters (decision 34). The lane mutes are the lanes', the same in every scene.
+**Scenes** (decisions 33, 46): a project has twelve scenes, each its own eight lanes (their steps and settings). One
+plays; the pages edit the one playing. Scenes are picked with white keys 5–16 on the HOME pages (section 8), and each
+can lock some of the voices' parameters (decision 34). The lane mutes are the lanes', the same in every scene, set on
+the LANES page.
 
 **Definitions** (milestone 3):
 
@@ -234,7 +235,8 @@ Fixed, always there, for the selected voice:
 - K1 Balance · K2 Dynamics · K3 Slope Response · K4 Contour Response
 - ALGORITHM changes voice (1–4); the voice colour frames the page.
 - Screen: four large knob arcs with values, the voice's output scope behind them, and a thin strip at the bottom with the eight lane playheads.
-- White keys 1–8 mute/unmute lanes, white keys 9–12 mute voices (so the Perform page is also the place to arrange live).
+- White keys 1–4 turn the voices on and off, 5–16 pick the scenes (decision 46), so the Perform page is also the place
+  to arrange live; the lanes mute on the LANES page.
 
 ### Macro pages (HOME, then SELECT)
 
@@ -272,26 +274,30 @@ Matrix amounts (attenuverters) are valid macro targets, so a knob can "fade in a
 - ALL applies a target to the same parameter (or row and slot) on every voice.
 - Labels and page names are automatic in v1 ("BAL 1+2", "MULT ALL", "C3 DYN CV" for a cable, PATCH's row names; "MACRO 1"…"MACRO 8";
   decision 18).
-- On every HOME page white keys 1–8 mute lanes and 9–12 voices (decision 19); the keys play there only in keyboard
-  mode. A muted voice is silent in the mix but runs on: its outputs still reach the matrix.
+- On every HOME page white keys 1–4 turn the voices on and off and 5–16 pick the scenes (decisions 19, 46); the keys
+  play there only in keyboard mode. A muted voice is silent in the mix but runs on: its outputs still reach the matrix.
+  The keys' lights there: a voice's key glows while it plays; the playing scene's key blinks, a scene asked for is lit
+  until it starts, the other scenes with anything in them glow dim, the empty ones are dark.
 
-### Scenes (decisions 33 and 34)
+### Scenes (decisions 33, 34 and 46)
 
-Four scenes a project, each its own eight lanes (section 6) and up to 16 **locks**: parameters it holds at its own
+Twelve scenes a project, each its own eight lanes (section 6) and up to 16 **locks**: parameters it holds at its own
 values while it plays. The voices keep one sound for all scenes; a scene changes only what it locks.
 
-- **White keys 13–16** on the HOME pages (keyboard mode off) pick scene 1–4. Stopped, at once. Playing, the scene is
-  asked for (the top bar flashes `S1>3`) and starts as **SWITCH** says (GLO CLOCK, K3, the project's): **BAR** (the
+- **White keys 5–16** on the HOME pages (keyboard mode off) pick scene 1–12. Stopped, at once. Playing, the scene is
+  asked for (the top bar flashes `S1>3`, `S3>11`) and starts as **SWITCH** says (GLO CLOCK, K3, the project's): **BAR** (the
   default: at the next bar line, 4 beats from PLAY, every lane from its FIRST step), **STEP** (each lane at its own next
   step, where it is: its place wrapped into the new length), **1A END** (when lane 1A starts its cycle again, every
   lane from FIRST). The playing scene's key takes a request back. A note held across a restart ends there; the new
   step's gate comes a moment later (a fresh gate). SWITCH also times a project loaded while playing (section 10,
   decision 40).
-- The **Perform and Macro pages** show the four scenes as keys (the playing one lit); every page's top bar shows the
-  playing scene (`S2`) where its tabs leave room.
-- **SAVE held + white key 13–16** (HOME pages): the playing scene, its lanes and locks, copied into that scene.
+- The **Perform and Macro pages** show the twelve scenes as a row of keys (the playing one lit, the used ones marked);
+  every page's top bar shows the playing scene (`S2`, `S12`) where its tabs leave room. On HOME the keys' lights show
+  them too: the playing scene's key blinks, one asked for is lit, the used ones glow dim.
+- **SAVE held + white key 5–16** (HOME pages): the playing scene, its lanes and locks, copied into that scene (an empty
+  one copied over a used one empties it).
 - **Locks.** Anything a macro can learn can be locked: an EDIT or Perform knob (not MODE), a cable's amount in PATCH,
-  an FX or LFO knob. **HOME + white key 13–16, tapped**: LOCK learn for that scene (the top bar flashes `LOCK S2`;
+  an FX or LFO knob. **HOME + white key 5–16, tapped**: LOCK learn for that scene (the top bar flashes `LOCK S2`;
   another scene than the playing one is asked for, and the learn acts once it plays). Every parameter then turned is
   locked in the scene at the turned-to value (up to 16: `LOCK FULL`); HOME ends it. **Held**: the SCENE sheet while
   held: the scene's locks, K1 the lock, K4 its value, OCT− removes it.
@@ -306,7 +312,7 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
 
 | Control | Role |
 | --- | --- |
-| HOME | Perform page; SELECT to Macro pages. Hold HOME + white 1–4 = macro slot learn; white 13–16 = scenes, HOME + white 13–16 = scene locks |
+| HOME | Perform page; SELECT to Macro pages. White 1–4 = voices on/off, 5–16 = scenes; hold HOME + white 1–4 = macro slot learn (Macro pages), HOME + white 5–16 = scene locks |
 | EDIT | Voice pages (SELECT or EDIT again: the next): OSC · TIMBRE (Overtone/Multiply) · OUT (Balance/Dynamics/Level/Pan) · EQ (the four bands; decision 41) · UTIL (Math/Random/Glide); back on the page it showed last (decision 39) |
 | ENV | The voice's envelopes, SLOPE · CONTOUR, on ENV only (decision 39): back on the page it showed last; again (or SELECT) toggles them |
 | LFO | PATCH (per voice); press twice = CABLES |
@@ -315,7 +321,7 @@ values while it plays. The voices keep one sound for all scenes; a scene changes
 | SCL | Keys play the selected lane (keyboard mode), scale select; held on SLOPE in LOCK, the keys set the interval (decision 38); held on EQ, K1–K4 set the bands' frequencies (decision 41) |
 | GLO | Tempo, MIDI channels/clock, character settings, quality, display, CPU debug line; the four LFOs (LFO, LFO SET; decision 29) |
 | FX | Mixer: level, pan and send for the four voices; the send effect (section 12, decision 4) |
-| SAVE | Save project; hold = quick save; held + black key = lane copy, + white 13–16 on HOME = scene copy |
+| SAVE | Save project; hold = quick save; held + black key = lane copy, + white 5–16 on HOME = scene copy |
 | PLAY / REC | Transport; REC records into the selected lane |
 | ALGORITHM | Select the lane 1A, 1B, 2A … 4B; the voice is always the selected lane's (two detents a voice; decision 27) |
 | SELECT | Pages within the current section |
@@ -373,7 +379,7 @@ SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Ca
 
 ## 10. Saving
 
-- **Project** = 4 voices + matrix + 4 scenes of 8 lanes + macro pages + tempo. A handful of slots, plus import/export
+- **Project** = 4 voices + matrix + 12 scenes of 8 lanes + macro pages + tempo. A handful of slots, plus import/export
   over USB.
 - **Voice presets** (panel settings of one voice, optionally its patch rows) can be loaded into any voice and copied between voices (EDIT, hold SAVE + ALGORITHM to pick the target voice).
 - **Lane patterns:** copy/paste a lane to another lane (handy for B lanes that mirror A).
@@ -381,9 +387,9 @@ SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Ca
 
 Definitions (milestone 6):
 
-- A **project** is the four voices (panels and names), the matrix, the four scenes (each its eight lanes and its locks;
-  the lanes' mutes), the playing scene and SWITCH, the macro pages, the tempo, the global scale and root, OVERDRIVE,
-  DRIFT and WOODINESS, and the voice mutes (decisions 20, 33, 34). The **unit**
+- A **project** is the four voices (panels and names), the matrix, the twelve scenes (each its eight lanes and its
+  locks; the lanes' mutes), the playing scene and SWITCH, the macro pages, the tempo, the global scale and root,
+  OVERDRIVE, DRIFT and WOODINESS, and the voice mutes (decisions 20, 33, 34, 46). The **unit**
   keeps the rest: QUALITY, the CPU's clock, the MIDI channels and clock source, the keys' octave and keyboard mode, the pages, and
   which slot is current. The unit settings are saved with every project save and load.
 - **8 project slots** and **32 voice presets**. Names are 12 characters from ` A–Z 0–9 -+/&.#'!?`: K2 moves the cursor,
@@ -424,17 +430,26 @@ Definitions (milestone 6):
 - **Formats:** a project from before the matrix's mix rows (PJ03; presets VP02) is upgraded as it loads, the new rows
   empty (decision 31); one from before the scenes (PJ04, PJ03) loads with scene 1 playing, its lanes as they were,
   scenes 2–4 empty, SWITCH at the bar and no locks (decision 33); one from before the EQ (PJ05 and older; presets VP03
-  and older) loads with the EQ flat at its default frequencies (decision 41): slots, presets, the DEMO and older
-  backups. A slot is written in the new format when saved. A voice preset keeps its EQ on the knobs' grids (half a dB,
+  and older) loads with the EQ flat at its default frequencies (decision 41); one from before twelve scenes (PJ06 and
+  older, its scenes' lanes LN01) loads with its four scenes' locks moved into those scenes and scenes 5–12 empty
+  (decision 46): slots, presets, the DEMO, the examples and older backups. A slot is written whole in the new format
+  when saved. A voice preset keeps its EQ on the knobs' grids (half a dB,
   a semitone: a macro's value between is rounded when the preset is saved), so 16 still fit a store object.
-- **The store** (decision 33): a slot is five objects, the project (PJ06) and its four scenes' lanes (scene 1's where
-  a slot's lanes were). The slots' 40 objects share a pool of 65 flash sectors (fm1-base's `APP_STORE_POOL`), whose
-  first 32 held the slots before, so saved projects are read where they are. A save writes only the objects that
-  changed since the slot was loaded or saved (another slot: all five), so a save while playing pauses the sound no
-  longer than before for one scene changed.
+- **The store** (decisions 33, 46): a slot is the project (PJ07) and one object for each scene that has anything in it
+  (SC07: its lanes and locks). A scene whose lanes are as a fresh scene's (mutes aside) and that has no locks is empty
+  and takes no room. Scene 1's object is where a slot's lanes were, scenes 2–4's where they were, scenes 5–12 are 64
+  more. The slots' 104 objects share a pool of 65 flash sectors (fm1-base's `APP_STORE_POOL`), whose first 32 held
+  the slots before, so saved projects are read where they are. A save writes the project and the used scenes that
+  changed since the slot was loaded or saved (another slot: all of them), so a save while playing pauses the sound no
+  longer than before for one scene changed; it erases the slot's objects of scenes now empty. It first checks the
+  pool has room for what it writes: if not, `STORE FULL / NOTHING SAVED`, nothing is written or erased, and the
+  project stays unsaved. PROJECT shows the room left in scenes (`ROOM: 23 SCENES`; a project saved into a new slot
+  takes one more). Room comes back by emptying scenes (an empty scene copied over a used one) or saving a smaller
+  project over a slot; there is no slot delete.
 - **USB**: fm1-base's backup and restore, all or nothing: every project slot with its scenes, the presets and the unit
-  settings (decision 22; `fm1-base/tools/fm1_backup.py --magic CSTL`). The backup is version 2 (the scenes' objects);
-  `tools/backup_upgrade.py OLD NEW` makes a version-1 backup (from before the scenes) restorable, its scenes 2–4 empty.
+  settings (decision 22; `fm1-base/tools/fm1_backup.py --magic CSTL`). The backup is version 3 (scenes 5–12's objects
+  after version 2's); a version-2 backup restores as it is, its scenes 5–12 empty, and `tools/backup_upgrade.py OLD
+  NEW` makes a version-1 backup (from before the scenes) or a version-2 one version 3, the scenes it had not empty.
 
 ## 11. Scope
 
@@ -468,10 +483,10 @@ Decided Nov 15, 2026. Do not reopen them.
 16. **Macro slot gesture:** HOME + white key 1–4 tapped toggles LEARN; held, the MACRO EDIT sheet (K1 target, K2 MIN, K3 MAX, K4 VOICE, PRESETS ABS/REL, OCT− removes the target).
 17. **Learn adds a target for every parameter turned** (up to four; the same one again moves its MAX).
 18. **Labels and page names are automatic** in v1; a text editor comes with projects.
-19. **White keys on every HOME page mute** (1–8 lanes, 9–12 voices), as the Perform page's; they play there only in keyboard mode.
+19. **White keys on every HOME page mute** (1–8 lanes, 9–12 voices), as the Perform page's; they play there only in keyboard mode. Revised by decision 46: 1–4 the voices, 5–16 the scenes; the lanes mute on LANES.
 20. **A project keeps its sound:** besides section 10's list, the global scale and root, OVERDRIVE, DRIFT, WOODINESS and the voice mutes. The unit keeps QUALITY, the CPU's clock, MIDI and clock settings, the keys and the pages.
 21. **Saving while playing is allowed:** the sound pauses for the flash erase (two objects a project), the lanes carry on.
-22. **Import/export over USB** is fm1-base's whole backup and restore (every project, the presets, the unit settings); single projects later if wanted.
+22. **Import/export over USB** is fm1-base's whole backup and restore (every project, the presets, the unit settings); single projects later if wanted. Version 3 since decision 46 (a version-2 backup still restores).
 23. **Voice copy and lane copy are in v1** (milestone 6): SAVE held + ALGORITHM on EDIT, SAVE held + black key 1–8.
 24. **The send effect is built before the device measurement** (milestone 7), kept cheap, measured by BENCH (AUTO's "4 + FX" runs) when the FM-1 comes: my own plate reverb (Dattorro's topology, float with 16-bit lines), and a 1 s ping-pong delay, both at half rate (22 kHz). Not SM-87's MIDIVerb programs: continuous knobs that macros can learn.
 25. **PATCH shows and sets the inputs' own knobs** (LIN FM, OVT CV, MULT CV, MATH CH2: they scale the cables, and three start at 0, so a cable there was silent with no sign of why): K4 on the N slot sets the knob, OCT+ on N switches the normal; the hardware's behaviour stays.
@@ -482,10 +497,10 @@ Decided Nov 15, 2026. Do not reopen them.
 30. **The voice follows a measured 0-Coast** (documentation/0coast-measurements.md, 2026-11-16): the time laws, the curves, Sustain, Dynamics, Balance, Overtone and Multiply as the unit measured (tables in app/dsp/tune.c), with these choices: **Pitch stays ±36 semitones** round the note (the unit's goes up from the note, about six octaves); **Overtone follows the hardware** (the clipped Triangle, the spikes, the Slope added), not the earlier "3rd harmonic, then 2nd"; **Sustain goes above the Onset's peak** (about 9.1 V at full) and **a gate from high up overshoots** the peak, as measured; the **Slope's Response keeps linear at the middle** of the UI's knob (LOG ↔ LIN ↔ EXP), each side mapped to the measured range (the unit's linear mark is at 10:00); **saved projects keep their knob positions** (no format change: they sound as a 0-Coast does at those positions).
 31. **The mix's LEVEL, PAN and SEND are matrix rows** (after RANDOM CLOCK), so an LFO can pan a voice: no normal, the knob is the offset and the cables add (8 V sweeps the knob's whole range, as everywhere: PAN's −1…+1 takes ±4 V, so an LFO's ±5 V at 80 % pans hard left to hard right), clamped to the knob's range; a mute or solo still silences the voice and SEND stays after LEVEL. The mix reads them every 32 samples and ramps between (a voice's output as source one block late, decision 13); they don't feed the voice, so they never close a loop. PATCH shows their knobs as decision 25's rows (K4 on N sets it; the knob doesn't silence the cables), EDIT's LEVEL and PAN patch from here, the mixer pages mark where a patched voice is now. Projects become PJ04 and presets VP03; the older ones upgrade as they load.
 32. **A voice preset loads with its patch rows** (PATCH on when the unit starts): a preset is the whole voice, and loading half of it was the surprise. K4 turns PATCH off for the panel and name only (the voice keeps its cables) until it is turned on again or the unit restarts; the choice isn't saved.
-33. **Scenes**: four a project, each its own eight lanes, on white keys 13–16 of the HOME pages (free there: 1–8 mute the lanes, 9–12 the voices). Stopped, a key switches at once; playing, the scene is asked for and starts as the project's **SWITCH** says (GLO CLOCK, K3): at the next **BAR** (the default; every lane from FIRST), at each lane's next **STEP** (where it is), or when lane **1A ENDs** its cycle (every lane from FIRST). The pages edit the playing scene; SAVE held + white 13–16 copies it into another. **Mutes carry over**: a lane mute is that lane's in every scene. Saved: the store's projects become a pool (five objects a slot), projects PJ05 (the older ones load with scenes 2–4 empty), backups version 2 (`tools/backup_upgrade.py` for older ones). This replaces section 8's earlier idea of two voice snapshots with a morph.
-34. **Scene locks**, not whole voice snapshots: each voice has one sound for every scene, and a scene locks only the parameters chosen (up to 16; anything a macro can learn), learned as a macro is (HOME + white 13–16 tapped; held, the SCENE sheet: K1 the lock, K4 its value, OCT− removes it). Turning a locked knob changes the scene's value, any other the project's; a switch puts the old scene's own values back and applies the new one's. One project save keeps it all.
+33. **Scenes**: four a project (twelve since decision 46, on white keys 5–16), each its own eight lanes, on white keys 13–16 of the HOME pages (free there: 1–8 mute the lanes, 9–12 the voices). Stopped, a key switches at once; playing, the scene is asked for and starts as the project's **SWITCH** says (GLO CLOCK, K3): at the next **BAR** (the default; every lane from FIRST), at each lane's next **STEP** (where it is), or when lane **1A ENDs** its cycle (every lane from FIRST). The pages edit the playing scene; SAVE held + white 13–16 copies it into another. **Mutes carry over**: a lane mute is that lane's in every scene. Saved: the store's projects become a pool (five objects a slot), projects PJ05 (the older ones load with scenes 2–4 empty), backups version 2 (`tools/backup_upgrade.py` for older ones). This replaces section 8's earlier idea of two voice snapshots with a morph.
+34. **Scene locks**, not whole voice snapshots: each voice has one sound for every scene, and a scene locks only the parameters chosen (up to 16; anything a macro can learn), learned as a macro is (HOME + the scene's white key tapped, 5–16 since decision 46; held, the SCENE sheet: K1 the lock, K4 its value, OCT− removes it). Since decision 46 a scene's locks are saved in its own object, not in the project. Turning a locked knob changes the scene's value, any other the project's; a switch puts the old scene's own values back and applies the new one's. One project save keeps it all.
 35. **Fine cable amounts**: a cable's amount has thousandths (−1.000…+1.000), so small amounts are exact: an LFO (±5 V) into 1V/OCT moves ±6 cents a thousandth, a slight vibrato, where a hundredth was ±60 cents. K4 moves it by 0.001 a detent within ±0.100 and by 0.01 beyond (to the next hundredth); no extra control. Shown with three decimals when it has thousandths (`+0.004`), two when not (`+0.62`). Macros and scene locks keep a cable's amount in % (to a tenth) and move it the same way. The thousandths sit in the cable's byte that held only its on/off, so projects and presets keep their formats and load as they were.
-36. **Example projects** in the slots, besides the DEMO: a slot never saved holds the firmware's example for it (slot 1: SLOPE SYNC, a Slope in LOCK hard-synced by its square, and clocked noise; slot 2: BOILING, three Slopes in LOCK under linear FM), listed and loaded like a saved one; saving into the slot replaces it, and nothing of it is written until then (loaded, it is the current slot but not saved, so its first save writes all five objects). The first start plays the DEMO in the first slot with nothing in it, not an example's, so a quick save never replaces one. The host scripts' fixture has no examples; "demo shipped" gives them the shipped ones.
+36. **Example projects** in the slots, besides the DEMO: a slot never saved holds the firmware's example for it (slot 1: SLOPE SYNC, a Slope in LOCK hard-synced by its square, and clocked noise; slot 2: BOILING, three Slopes in LOCK under linear FM), listed and loaded like a saved one; saving into the slot replaces it, and nothing of it is written until then (loaded, it is the current slot but not saved, so its first save writes the project and its scenes). The first start plays the DEMO in the first slot with nothing in it, not an example's, so a quick save never replaces one. The host scripts' fixture has no examples; "demo shipped" gives them the shipped ones.
 37. **Random a sample each**: RANDOM CLOCK's cables are read a sample each, as the audio rows are, and Random's output is a buffer like the other voice outputs (one block late as a source, decision 13), so a voice's square clocks it at audio rate: the 0-Coast's clocked noise, its colour following the square's pitch. Before, Random reached the cables once a block (at most 172 new values a second) and its clock was read every 32 samples. The clock's normal is cut at as before. About 256 compares a voice a block, and 12 KB of buffers.
 38. **Lock's interval from the keys**: on the SLOPE page with MODE at LOCK, SCL held turns every key (white and black) into the interval, the note's distance from C4 (C5 = +12, C3 = −12: the keys, F3–G5, give −7…+19 at their octave 0, and OCT−/+ the rest of −24…+24, −24 at C2 two octaves down, +24 at C6 one up; a note beyond does nothing; C4 rather than C3, which left −24 out of the keys' reach), latched, as a turn of FALL (macro learn and scene locks take it). Meanwhile black keys 1–8 pick no lane there (SEQ or ARP held still do), and SCL's release doesn't toggle keyboard mode. The interval's key is lit while SCL is held, and the page shows `SCL + KEYS`. Lock's interval no longer glides with the panel's smoothing (it ran through every semitone between, a chirp); Cal and Off still glide.
 39. **SLOPE and CONTOUR on ENV only**: EDIT has OSC, TIMBRE, OUT and UTIL, ENV the voice's envelopes, SLOPE and CONTOUR; each button keeps its own page (EDIT's in the settings' page, ENV's in env_page), so going from one to the other and back shows the page left, where before ENV moved EDIT's page. ENV no longer goes straight to SLOPE: it shows the one it showed last, as EDIT does, and again (or SELECT) toggles them; EDIT again or SELECT turns EDIT's four. Both are voice pages alike: PRESETS, SAVE held + ALGORITHM, OCT+ held + a knob (OCT− back on the empty slot returns to the button it came from), EDIT or ENV closing the VOICE PRESETS sheet. Settings saved with SLOPE or CONTOUR as EDIT's page start on ENV at that page, EDIT on OSC.
@@ -495,6 +510,7 @@ Decided Nov 15, 2026. Do not reopen them.
 43. **The send effect runs a block behind, on the second core** (2026-11-28, from BENCH's PROFILE on the FM-1: core 1 ran the delay and the plate, 791 µs a block, after every voice, while core 2 sat idle a third of the block): it works on the last block's send in two passes, bit-exact as one: the delay pass (the send down to the effects' rate, the delay) runs on core 1 at the block's start when that shortens the block (core 2 then busier: chosen each block from the last one's times, the samples the same either way), else on core 2 before its plate pass, which follows its voices 3 and 4; then mixes them onto the returns; core 1 mixes voices 1 and 2 before it waits for core 2, and adds them; on one core it runs in the same place, so the sound does not depend on the cores. The delay's repeats are read a block nearer while its feedback goes round its whole time, so every repeat is exactly where it was; the plate starts 5.8 ms later (an added pre-delay, agreed). At 2X the cores then share the DEMO's load about evenly. Measured with it, decision 44 and the voice's loop in three passes (bit-exact, about 10 to 16 % cheaper a voice): AUTO's peaks with four voices sounding went from 68, 74, 91 and 116 % to 55, 59, 77 and 99 % (NONE, ADAA, 2X, 4X), the second core now the one the first waits for. Sharing the effect between the cores (its delay pass where it ends the block sooner) and mixing voices 1 and 2 before the wait took the peaks at 396 MHz (decision 45) from 49, 54, 70 and 91 % to 46, 49, 67 and 89 %, with one or two voices as before; then three bit-exact changes to the voice (Multiply's scale a constant from gain 1, Slope's, Contour's and the gate's set-ups not worked out again for the same inputs, its control pass in two loops) to 42, 46, 63 and 84 %.
 44. **A cable at amount 0 counts as none** in the matrix's sums and cuts (and in the mix's rows): it no longer cuts its voice's block every 32 samples or costs its source's evaluation. A macro or a scene that raises its amount brings it back from the next block. (The DEMO had two, LFO 4 into voices 1 and 2's GATE.)
 45. **The CPU at 396 MHz is a setting, off by default** (GLO CLOCK, K4: CPU 360 MHZ / 396 MHZ; the unit's): fm1-base raises the clock at power-on when the saved settings ask (APP_CPU_396), so it takes effect at the next start once saved, and the page says so until then. 396 MHz is past JieLi's rating for mass production, so it is the player's choice; fm1-base starts at 360 after a start that failed and in safe mode. About 9 % less time for everything: measured with the DEMO, AUTO's peaks with four voices sounding 49, 54, 70 and 91 % (NONE, ADAA, 2X, 4X) against 55, 58, 77 and 100 % at 360. BENCH's CORES line shows the clock running.
+46. **Twelve scenes, on HOME's white keys 5–16, the voices on 1–4** (2026-11-29): the lane mutes leave the HOME pages (they stay on SEQ's LANES page, every scene's as before), the voices' on/off moves from keys 9–12 to 1–4, and the keys freed give scenes 5–12 (HOME + white 1–4 on a Macro page stays the macro slots). On HOME the keys light up: a voice's key glows while it plays; the playing scene's key blinks (250 ms on, 250 off), a scene asked for is lit until it starts, the other scenes with anything in them glow dim, the empty ones are dark. The top bar shows `S1`…`S12` (`S3>11`, `LOCK S12`), the Perform and Macro pages a row of twelve. A scene keeps its own locks: the scene object (`scene_t`, SC07: its eight lanes and locks, 3,336 bytes) replaces the lanes object, and the project (PJ07, 3,024 bytes) no longer holds them. **Only scenes with anything in them are stored** (empty: lanes as a fresh scene's, mutes aside, and no locks), as the slots' 104 objects can't all fit the pool's 65 sectors: a save writes the project and the used scenes that changed, erases the objects of scenes now empty, and first checks the pool's room; short of it, `STORE FULL`, nothing written. PROJECT shows the room left in scenes. Older projects (PJ06 and before) load with their four scenes' locks in those scenes and 5–12 empty, and are written whole in the new layout at the next save; the DEMO and the examples load that way (their data as they were). Backups become version 3 (the 64 new objects appended; a version-2 one restores as it is). RAM: the twelve scenes (40 KB) live in the pool; a project asked for while playing (decision 40) holds only the scene it starts on, its others read in once it lands; the EDIT graphs' rings are 16-bit. Not included: deleting a slot (saving a smaller project over it frees its room).
 
 ## 13. Firmwares worth studying for flow
 

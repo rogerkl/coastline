@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 Roger Klaveness
-"""A COASTLINE backup from before the scenes (version 1) made into this firmware's (version 2), so it restores.
+"""An older COASTLINE backup (version 1, from before the scenes, or 2, before twelve) made into this firmware's
+(version 3), so it restores.
 
     python3 tools/backup_upgrade.py OLD.bak NEW.bak
 
-fm1-base's restore takes only its own version and count of objects (app.h APP_BACKUP_VERSION, APP_BACKUP_OBJS).
-Version 2 added the 24 objects of the slots' scenes 2..4 (DESIGN.md decision 33) after the 19 of version 1, so the
+fm1-base's restore takes its own version and count of objects (app.h APP_BACKUP_VERSION, APP_BACKUP_OBJS), and from
+APP_BACKUP_VERSION_MIN (2) an older one holding the list's first objects. Version 2 added the 24 objects of the slots'
+scenes 2..4 (DESIGN.md decision 33) after the 19 of version 1, version 3 the 64 of scenes 5..12 (decision 46), so the
 old backup's records are kept as they are (checked first) and the new ones follow, absent: a restore leaves those
-scenes empty. The projects inside are upgraded by the firmware as they load (PJ03, PJ04: proj_upgrade)."""
+scenes empty. The projects inside are upgraded by the firmware as they load (proj_upgrade: PJ03..PJ06; an older
+project's locks go into its scenes 1..4)."""
 import struct
 import sys
 import zlib
@@ -16,7 +19,9 @@ from pathlib import Path
 
 MAGIC = b"CSTL"                                 # app.h APP_BACKUP_MAGIC
 V1_IDS = [0, 3, 4] + list(range(5, 21))         # OBJ_SETTINGS, OBJ_PRESETS0/1, OBJ_PROJ0 + 0..15
-V2_IDS = V1_IDS + list(range(21, 45))           # and OBJ_SCN0 + 0..23 (app.h APP_BACKUP_OBJS, in order)
+V2_IDS = V1_IDS + list(range(21, 45))           # and OBJ_SCN0 + 0..23
+V3_IDS = V2_IDS + list(range(45, 109))          # and OBJ_SCN5 + 0..63 (app.h APP_BACKUP_OBJS, in order)
+IDS = {1: V1_IDS, 2: V2_IDS, 3: V3_IDS}
 
 
 def records(data):
@@ -51,15 +56,13 @@ def image(version, flags, recs):
 
 
 def upgrade(data):
-    """a version-1 image as version 2 (a version-2 one as it is)"""
+    """(an image as version 3, the version it was): a version-3 one as it is"""
     version, flags, recs = records(data)
-    if version == 2:
-        if [r[0] for r in recs] != V2_IDS:
-            raise SystemExit("a version-2 backup with other objects than this firmware's")
-        return data, 2
-    if version != 1 or [r[0] for r in recs] != V1_IDS:
+    if version not in IDS or [r[0] for r in recs] != IDS[version]:
         raise SystemExit(f"version {version} with {len(recs)} objects: not one this tool knows")
-    return image(2, flags, recs + [(i, b"") for i in V2_IDS[len(V1_IDS):]]), 1
+    if version == 3:
+        return data, 3
+    return image(3, flags, recs + [(i, b"") for i in V3_IDS[len(recs):]]), version
 
 
 def main():
@@ -69,8 +72,8 @@ def main():
     out, was = upgrade(src.read_bytes())
     records(out)                                # (what it wrote checks out)
     dst.write_bytes(out)
-    print(f"{dst}: " + ("version 1 made version 2 (the scenes' objects absent)" if was == 1 else
-                        "already version 2, copied as it is") + f", {len(out)} bytes")
+    print(f"{dst}: " + (f"version {was} made version 3 (the new scenes' objects absent)" if was < 3 else
+                        "already version 3, copied as it is") + f", {len(out)} bytes")
 
 
 if __name__ == "__main__":

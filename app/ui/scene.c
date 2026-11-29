@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* Scene locks (DESIGN.md section 8, decision 34; seq/scene.h). On a HOME page:
- *   HOME + white key 13..16, tapped: LOCK learn on or off for that scene (asked for, if it is not the one playing: the
- *   learn acts once it plays): every parameter then turned (what a macro's learn takes: an EDIT or Perform knob, a
- *   cable's amount in PATCH, an FX or LFO knob) is locked in the scene at the turned-to value, sixteen at most; HOME
- *   ends it. Held: the SCENE sheet while held: K1 the lock, K4 its value, OCT- removes it (in the scene playing, its
- *   target back to its own value).
+ *   HOME + a scene's white key (5..16: decision 46), tapped: LOCK learn on or off for that scene (asked for, if it is
+ *   not the one playing: the learn acts once it plays): every parameter then turned (what a macro's learn takes: an
+ *   EDIT or Perform knob, a cable's amount in PATCH, an FX or LFO knob) is locked in the scene at the turned-to value,
+ *   sixteen at most; HOME ends it. Held: the SCENE sheet while held: K1 the lock, K4 its value, OCT- removes it (in
+ *   the scene playing, its target back to its own value).
  * The frame (app.c scene_frame) applies a scene's locks when it starts playing and puts the own values back when it
  * stops, and takes a turned locked target into its lock.
  * Part of app.c (the unity build): after ui/macro.c. */
@@ -42,17 +42,17 @@ static void lock_learn(uint8_t kind, uint32_t v, int idx, int slot, float before
 {
     if (!lock.on || lock.scene != prj.scene || before == after)
         return;
-    if (scene_learn(&prj.lk[lock.scene], prj.own, kind, (uint8_t)v, (uint8_t)idx, (uint8_t)slot, before, after) < 0)
+    if (scene_learn(&scn[lock.scene].lk, prj.own, kind, (uint8_t)v, (uint8_t)idx, (uint8_t)slot, before, after) < 0)
         app_say("LOCK", "FULL");
     set_dirty = 1;
 }
 
 static int lock_key_down(uint32_t k, int w, uint32_t btn)   /* HOME + a scene key: its sheet (a tap: its learn) */
 {
-    if (!((btn >> B_HOME) & 1u) || w < (int)(NLANES + NVOICES) || w >= (int)(NLANES + NVOICES + NSCENES))
+    if (!((btn >> B_HOME) & 1u) || w < (int)SCENE_KEY0 || w >= (int)(SCENE_KEY0 + NSCENES))
         return 0;
     home_used = 1;
-    lks.scene = (int8_t)(w - (int)(NLANES + NVOICES));
+    lks.scene = (int8_t)(w - (int)SCENE_KEY0);
     lks.used = 0;
     lks.sel = 0;
     lks.key = (uint8_t)k;
@@ -62,12 +62,13 @@ static int lock_key_down(uint32_t k, int w, uint32_t btn)   /* HOME + a scene ke
 
 static int lock_key_up(uint32_t k)
 {
-    char t[12] = "LOCK S1";
+    char t[12] = "LOCK S", u[4];
     uint32_t s = (uint32_t)lks.scene;
     if (lks.scene < 0 || k != lks.key)
         return 0;
     if (!lks.used && plat_ms() - lks.at < TAP_MS) {   /* a tap: LOCK learn on or off (held longer: the sheet only) */
-        t[6] = (char)('1' + s);
+        scene_text(s, u);
+        text_cat(t, u);
         if (lock.on && lock.scene == s) {
             lock.on = 0;
             app_say(t, "OFF");
@@ -103,7 +104,7 @@ static int lks_turn(uint32_t enc, int32_t e)     /* the SCENE sheet's knobs, whi
     if (lks.scene < 0)
         return 0;
     lks.used = 1;
-    s = &prj.lk[lks.scene];
+    s = &scn[lks.scene].lk;
     if (enc == EN_K1 && s->n) {
         lks.sel = (uint8_t)clamp((int32_t)lks.sel + e, 0, (int32_t)s->n - 1);
         return 1;
@@ -131,7 +132,7 @@ static int lks_remove(void)                      /* OCT- while a scene key is he
     int playing;
     if (lks.scene < 0)
         return 0;
-    s = &prj.lk[lks.scene];
+    s = &scn[lks.scene].lk;
     playing = (uint32_t)lks.scene == prj.scene;
     scene_unlock(playing ? &c : 0, s, playing ? prj.own : 0, lks.sel);
     if (lks.sel > 0 && lks.sel >= s->n)
@@ -154,7 +155,7 @@ static void lock_line(const slock_t *l, float x, char *out)   /* "2 MULTIPLY 60%
 
 static void draw_lks(void)                       /* the SCENE sheet */
 {
-    const slocks_t *s = &prj.lk[lks.scene];
+    const slocks_t *s = &scn[lks.scene].lk;
     macro_ctx_t c = live_ctx();
     int playing = (uint32_t)lks.scene == prj.scene;
     char l[48], u[16];

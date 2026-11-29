@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
 /* Slot 2's example project (DESIGN.md decision 36), made by tools/demo_from_backup.py from coastline-backup-2026-11-26-HEAD-EQ-DEMO.bak, slot 2
- * ("BOILING", named BOILING; its voices -, -, -, -): proj_t and scene 1's lanes_store_t as they
- * were saved (PJ06), and its scenes 2..4 that have a step that plays (EX2_SCENES). app.c example_project
- * takes them (app/proj/examples.h) if they are this format or one proj_upgrade takes, and make sense; else the
+ * ("BOILING", named BOILING; its voices -, -, -, -): proj_t and scene 1 as they were saved
+ * (PJ06, lanes_store_t), and its scenes 2..12 that have a step that plays (EX2_SCENES). app.c open_example
+ * takes them (app/proj/examples.h) if they are this format or one it upgrades, and make sense; else the
  * slot is empty. Do not edit: run the tool again. */
 #pragma once
 #include <stdint.h>

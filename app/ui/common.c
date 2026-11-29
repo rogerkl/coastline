@@ -72,6 +72,10 @@ static void fixed_text(int32_t v, int dec, int plus, char *b)
 
 static int32_t roundi(float x) { return (int32_t)fm_floorf(x + 0.5f); }
 
+#define SCENE_KEY0 NVOICES                       /* the HOME pages' white keys: the voices, then the scenes
+                                                  * (decision 46) */
+static void scene_text(uint32_t k, char *t) { fixed_text((int32_t)k + 1, 0, 0, t); }   /* scene k's number: "1".."12" */
+
 static void amt_text(int32_t m, char *b)         /* a cable's amount (thousandths): "+0.62", "+0.045" (decision 35) */
 {
     if (m % 10)
@@ -161,7 +165,7 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
         x = cv_text(6, 3, &FONT_B, ui.msg[0], C_WHITE);
         cv_text(x + 8, 3, &FONT_B, ui.msg[1], C_HI);
     } else {
-        char t[4] = "S1";
+        char t[4] = "S";
         cv_rect(0, 0, 30, 20, c);
         cv_text((30 - text_w(&FONT_B, tag)) / 2, 2, &FONT_B, tag, C_BLACK);
         for (i = 0, x = 36; i < ntabs; i++) {
@@ -171,15 +175,18 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
                 cv_rect(x, 17, w, 2, c);
             x += w + 7;
         }
-        t[1] = (char)('1' + sp);                 /* the scene playing, where there is room (decision 33) */
+        scene_text(sp, t + 1);                   /* the scene playing, where there is room (decision 33) */
         if (x + text_w(&FONT_T, t) <= 236)
             cv_text(236 - text_w(&FONT_T, t), 5, &FONT_T, t, C_GRAY);
     }
     if (sq != sp && sq < NSCENES && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* asked for:
                                                                                                   * flashing */
-        char t[8] = "S1>3";
-        t[1] = (char)('1' + sp);
-        t[3] = (char)('1' + sq);
+        char t[8] = "S", u[4];
+        scene_text(sp, u);
+        text_cat(t, u);
+        text_cat(t, ">");
+        scene_text(sq, u);
+        text_cat(t, u);
         cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, C_HI);
         cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
     }
@@ -201,8 +208,9 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
     }
     if (lock.on && !learn.on && plat_ms() >= ui.msg_until && (plat_ms() / 300u) % 2u == 0u) {   /* flashing (dim
                                                                                                  * till it plays) */
-        char t[12] = "LOCK S1";
-        t[6] = (char)('1' + lock.scene);
+        char t[12] = "LOCK S", u[4];
+        scene_text(lock.scene, u);
+        text_cat(t, u);
         cv_rect(236 - text_w(&FONT_T, t) - 4, 2, text_w(&FONT_T, t) + 6, 17, lock.scene == prj.scene ? C_WHITE : C_GRAY);
         cv_text(236 - text_w(&FONT_T, t) - 1, 5, &FONT_T, t, C_BLACK);
     }
@@ -217,30 +225,31 @@ static void draw_top(const char *tag, uint16_t c, const char *const *tabs, uint3
     cv_blit(0, 0);
 }
 
-/* the four scenes as white keys 13..16 (HOME pages): the playing one lit, one asked for flashing */
+/* the twelve scenes as white keys 5..16 (HOME pages, decision 46): a box each from x (108 px), the playing one white,
+ * one asked for flashing, the used ones grey, the empty ones dark (the playing one's number: the top bar) */
 static void draw_scenes(int32_t x, int32_t y)
 {
     uint32_t i, sq = scene_q, sp = scene_play;
     for (i = 0; i < NSCENES; i++) {
-        char d[2] = {(char)('1' + i), 0};
-        int32_t bx = x + (int32_t)i * 13;
         int fl = i == sq && sq != sp && (plat_ms() / 300u) % 2u == 0u;
-        cv_rect(bx, y, 11, 11, i == sp ? C_WHITE : fl ? C_HI : C_LINE);
-        cv_text(bx + (12 - text_w(&FONT_T, d)) / 2, y - 1, &FONT_T, d, i == sp || fl ? C_BLACK : C_DIM);
+        cv_rect(x + (int32_t)i * 9, y, 8, 9,
+                i == sp ? C_WHITE : fl ? C_HI : (scenes_used >> i & 1u) ? C_GRAY : C_LINE);
     }
 }
 
 static int locked(uint8_t kind, uint32_t v, int idx, int slot)   /* locked in the scene playing (its knob's mark) */
 {
-    return slock_find(&prj.lk[prj.scene % NSCENES], kind, (uint8_t)v, (uint8_t)idx, (uint8_t)slot) >= 0;
+    return slock_find(&scn[prj.scene % NSCENES].lk, kind, (uint8_t)v, (uint8_t)idx, (uint8_t)slot) >= 0;
 }
 
 static void lock_mark(int32_t cx, int32_t cy, int32_t r)   /* a locked knob: the scene's number by its arc */
 {
-    char d[2] = {(char)('1' + prj.scene % NSCENES), 0};
-    int32_t x = cx + r - 3, y = cy - r - 3;
-    cv_rect(x, y, 10, 10, C_WHITE);
-    cv_text(x + (11 - text_w(&FONT_T, d)) / 2, y - 2, &FONT_T, d, C_BLACK);
+    char d[4];
+    int32_t x = cx + r - 3, y = cy - r - 3, w;
+    scene_text(prj.scene % NSCENES, d);
+    w = text_w(&FONT_T, d) + 4 > 10 ? text_w(&FONT_T, d) + 4 : 10;   /* (two digits: wider) */
+    cv_rect(x, y, w, 10, C_WHITE);
+    cv_text(x + (w + 1 - text_w(&FONT_T, d)) / 2, y - 2, &FONT_T, d, C_BLACK);
 }
 
 /* a pixel of colour c blended over the canvas at coverage a (0..1), as gfx.c's text does (its canvas, unity build) */

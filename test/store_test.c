@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Roger Klaveness */
-/* The store with the scenes (app.h: DESIGN.md decision 33) on fm1-base's device/storage.c against a simulated NOR
- * flash: the slots' 40 objects pooled in 65 sectors from 0x97000, whose first 32 were the 16 A/B pairs before the
- * scenes (a pool larger than the area it replaces: fm1-base's own test has LOOM-8's, smaller).
+/* The store with the scenes (app.h: DESIGN.md decisions 33, 46) on fm1-base's device/storage.c against a simulated
+ * NOR flash: the slots' 104 objects pooled in 65 sectors from 0x97000, whose first 32 were the 16 A/B pairs before
+ * the scenes (a pool larger than the area it replaces: fm1-base's own test has LOOM-8's, smaller).
  *   - the projects saved before the scenes load where they are, before and after the boot's move (nothing to move);
  *     sectors past them holding anything at all (a unit's flash as it comes) are not mistaken for copies
- *   - every slot's five objects saved, twice: all load, each with its previous copy; the other objects untouched
+ *   - every slot's first five objects saved, twice: all load, each with its previous copy; the other objects untouched
  *   - many saves of random objects and lengths: everything loads as last saved, the pool never full
+ *   - decision 46's scenes 5..12: new objects until the pool is full, then refused with nothing written; with a sector
+ *     free every stored object saved again in turn (app.c proj_write's room rule); an emptied scene's object erased,
+ *     its sectors free again
  * Built by test/run.sh */
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,7 +139,7 @@ int main(void)
     }
     check("all eight slots' five objects saved", ok && all_load());
     ok = 1;
-    for (o = OBJ_PROJ0; o < OBJ_NOBJ; o++) {
+    for (o = OBJ_PROJ0; o < OBJ_SCN5; o++) {
         static uint8_t prev[ST_PAYLOAD_MAX], got[ST_PAYLOAD_MAX];
         uint32_t n = (uint32_t)want_len[o];
         memcpy(prev, want[o], n);
@@ -156,6 +159,41 @@ int main(void)
             ok &= all_load();
     }
     check("3000 saves of random objects and lengths: all as last saved, the pool never full", ok && all_load());
+
+    /* decision 46: scenes 5..12 are new objects, each a sector more, until the pool is full */
+    {
+        int r, full = 0, saved = 0;
+        uint32_t room0 = (uint32_t)st_pool_room(), j;
+        for (o = OBJ_SCN5; o < OBJ_NOBJ && !full; o++) {
+            static uint8_t buf[ST_PAYLOAD_MAX];
+            fill(buf, 3336u, 5000u + o);
+            r = st_save(o, buf, 3336u);
+            if (r == 0) {
+                memcpy(want[o], buf, 3336u);
+                want_len[o] = 3336;
+                saved++;
+            } else {
+                full = r == -8;
+            }
+        }
+        check("scenes 5..12: new objects saved till the pool is full (a sector each), then refused", full &&
+              saved >= (int)room0 && st_pool_room() == 0);
+        check("refused: nothing written, everything as last saved", all_load());
+        o = OBJ_PROJ0 + 3u;
+        r = st_save(o, want[o], (uint32_t)want_len[o]);
+        check("no sector free: an object stored already cannot be saved again either (-8: app.c needs one free)",
+              r == -8 && all_load());
+        o = OBJ_SCN5 + 2u;                       /* an emptied scene: erased, its sectors free */
+        check("an empty scene's object (a save of none) erased: its sector free, it loads as none",
+              st_save(o, want[o], 0) == 0 && st_load(o, want[o], ST_PAYLOAD_MAX) < 0 && st_pool_room() >= 1);
+        want_len[o] = 0;
+        ok = 1;                                  /* one sector free: each stored object saved again in turn */
+        for (j = OBJ_PROJ0; j < OBJ_NOBJ; j++)
+            if (want_len[j] > 0)
+                save(j, (uint32_t)want_len[j], 7000u + j, &ok);
+        check("with one sector free, every stored object saved again in turn (each frees its old copy for the next)",
+              ok && all_load());
+    }
     printf("store: %d checks, %s\n", checks, fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

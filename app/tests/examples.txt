@@ -3,8 +3,9 @@
 # A slot never saved holds its example (proj/examples.h; slot 1: SLOPE SYNC, slot 2: BOILING, tools/demo_from_backup.py
 # --example N), listed and loaded like a saved project, nothing of it in the flash; the scripts' fixture has none until
 # "demo shipped". The first start plays the DEMO in the first slot with nothing in it (slot 3 here), so a quick save
-# never replaces an example. Loading one makes its slot the current one, not saved: its first save writes all five
-# objects. Saving another project there asks once more (a used slot), then replaces it for good.
+# never replaces an example. Loading one makes its slot the current one, not saved: its first save writes the project
+# and the scenes with anything in them (decision 46; wrote: bit 0 the project, bit 1 + k scene k; stS: slot S's
+# scenes stored). Saving another project there asks once more (a used slot), then replaces it for good.
 wait 300
 expect slot0 0
 expect slot1 0
@@ -32,6 +33,7 @@ wait 100
 expect proj 2
 expect slot2 1
 expect wrote 31
+expect st2 15
 # PROJECT: slot 1 is SLOPE SYNC; OCT+ loads it (voice 1's Slope in LOCK; voice 4's Random clocked by its Slope, in
 # LOCK, into BALANCE IN), with its scene 2 (4A eight steps; scene 1's one)
 tap SAVE
@@ -55,13 +57,14 @@ expect s2l6len 8
 expect s2l1role 1
 expect scene 1
 expect dirty 0
-# its first save, nothing changed: all five objects, as a new slot's
+# its first save, nothing changed: the project and its two scenes, as a new slot's
 press SAVE
 wait 700
 release SAVE
 wait 100
 expect proj 0
-expect wrote 31
+expect wrote 7
+expect st0 3
 expect dirty 0
 # slot 2 is BOILING: 95 BPM, voices 2..4's Slopes in LOCK, voice 4's Random clocked by its square into its LIN FM;
 # scene 1 only

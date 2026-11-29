@@ -12,7 +12,7 @@ round, PROJECT loads SLOPE SYNC, played bar by bar on its SLOPE and TIMBRE pages
 then BOILING, fading out."""
 
 FPS = 30
-KEY = {1: "w12", 2: "w13", 3: "w14", 4: "w15"}            # (the host's names: white keys 13..16, from 0)
+KEY = {1: "w4", 2: "w5", 3: "w6", 4: "w7"}                # (the host's names: white keys 5..8, from 0)
 
 # actions: (t, "tap", BUTTON) | (t, "key", KEY) | (t, "hold", BUTTON, KEY, seconds) | (t, "turn", ENCODER, detents) |
 # (t, "turn", ENCODER, detents, seconds between) | (t, "spin", ENCODER, detents: all at once, read in one frame) |
@@ -191,15 +191,15 @@ WIDE = {
         (17.5, "EDIT  ·  OUT", "Balance, Dynamics, level and pan: the voice's sound as it leaves."),
         (23.0, "ENV  ·  SLOPE", "ENV has the voice's envelopes. Slope: its shape, and its level as it moves."),
         (28.5, "ENV  ·  CONTOUR", "ENV again: Contour, the envelope: onset, sustain, decay and response."),
-        (34.0, "Scene 2 asked for", "Back on HOME, where white keys 13 to 16 pick the scenes. White key 14: S1>2 "
+        (34.0, "Scene 2 asked for", "Back on HOME, where white keys 5 to 16 pick the scenes. White key 6: S1>2 "
                                     "flashes, and scene 2 starts when lane 1A ends its round (SWITCH: 1A\u00a0END)."),
         (40.0, "Scene 2", "Every lane from its first step. Nine locks: BASS's and LOCK OCTAVE's Contour now gated by "
                           "LFO 2's square."),
-        (47.0, "The SCENE sheet", "HOME and white key 14 held: scene 2's locks and their values."),
+        (47.0, "The SCENE sheet", "HOME and white key 6 held: scene 2's locks and their values."),
         (53.0, "EDIT  ·  OUT", "EDIT is back on OUT, where it was. ALGORITHM steps through the lanes, two detents a "
                                "voice: voice 2, LOCK OCTAVE."),
         (60.0, "SEQ  ·  lane 2A", "LOCK OCTAVE's notes as a piano roll: five steps at /16, a bar a step."),
-        (66.5, "Scene 3 asked for", "Back on HOME: white key 15, S2>3."),
+        (66.5, "Scene 3 asked for", "Back on HOME: white key 7, S2>3."),
         (72.0, "Scene 3", "Lane 1A at /16, a bar a step, in reverse: a round takes 16 seconds. Seven locks: BASS a "
                           "fifth up, LFO 4 slower."),
         (79.0, "LANES", "The eight lanes' rounds and playheads, each its own length and division. Black keys 1 to 8 "
@@ -210,10 +210,10 @@ WIDE = {
         (100.5, "LANE  ·  MORE, lane 1B", "Black key 2: lane 1B, in OSC: Slope as a second oscillator, following "
                                           "1A's notes (FOLLOW A)."),
         (106.5, "PATCH", "Voice 1's inputs and cables: LFO 3's sine into 1V/OCT at +0.002, a slight vibrato."),
-        (114.0, "Scene 4 asked for", "Back on HOME: white key 16, S3>4, at the end of 1A's third 16-second round."),
+        (114.0, "Scene 4 asked for", "Back on HOME: white key 8, S3>4, at the end of 1A's third 16-second round."),
         (120.0, "Scene 4", "1B leaves FOLLOW A for its own notes, C5 A#4 G#4 F4, a bar each. Sixteen locks reshape "
                            "BASS, PERC and PLUCK."),
-        (127.0, "The SCENE sheet", "HOME and white key 16 held: scene 4's sixteen locks, the most a scene holds."),
+        (127.0, "The SCENE sheet", "HOME and white key 8 held: scene 4's sixteen locks, the most a scene holds."),
         (133.0, "SEQ  ·  lane 1B", "The OSC lane's own melody, one note a bar."),
         (139.0, "CABLES", "Every cable of the project, all four voices."),
         (144.5, "FX  ·  LEVEL", "The mixer: each voice's level and meter, its send and its pan."),
@@ -239,7 +239,7 @@ WIDE = {
         (248.0, "ENV  ·  SLOPE  ·  RISE", "Overtone back to 47 %. In LOCK, RISE is the skew: from a ramp (0 %) to a "
                                           "triangle (50 %) over four bars."),
         (256.0, "Interval +24", "FALL turned fast to its other end: two octaves above."),
-        (259.5, "Scene 2 asked for", "HOME and white key 14. SLOPE SYNC's SWITCH is BAR: scene 2 starts at the next "
+        (259.5, "Scene 2 asked for", "HOME and white key 6. SLOPE SYNC's SWITCH is BAR: scene 2 starts at the next "
                                      "bar."),
         (264.0, "Scene 2", "Lanes 1A and 1B in eighths instead of sixteenths, lane 4A eight steps."),
         (270.0, "ENV  ·  SLOPE  ·  MODE", "MODE between CAL and LOCK, two bars each. In CAL, FALL detunes in cents "
@@ -320,11 +320,11 @@ _T_C = [
     (17.5, "EDIT  ·  OUT", "Balance, Dynamics, level and pan: the voice's sound as it leaves."),
     (23.0, "ENV  ·  SLOPE", "ENV has the voice's envelopes. Slope: its shape, and its level as it moves."),
     (28.5, "ENV  ·  CONTOUR", "ENV again: Contour, the envelope: onset, sustain, decay and response."),
-    (34.5, "Perform", "Back on HOME, where white keys 13 to 16 pick the scenes."),
+    (34.5, "Perform", "Back on HOME, where white keys 5 to 16 pick the scenes."),
     (36.6, "Scene 2 asked for", "White key 14: S1>2 flashes. SWITCH is 1A END, so it starts when lane 1A ends its round."),
     (40.0, "Scene 2", "Every lane from its first step. Nine locks: BASS's and LOCK OCTAVE's Contour now gated by "
                       "LFO 2's square."),
-    (42.0, "The SCENE sheet", "HOME and white key 14 held: scene 2's locks and their values."),
+    (42.0, "The SCENE sheet", "HOME and white key 6 held: scene 2's locks and their values."),
     (47.6, "EDIT  ·  OUT, voice 2", "EDIT is back on OUT, where it was. ALGORITHM steps through the lanes, two "
                                     "detents a voice: LOCK OCTAVE."),
     (52.5, "EDIT  ·  OUT, voice 3", "PERC."),
@@ -347,7 +347,7 @@ _T_C = [
     (108.6, "Scene 4 asked for", "White key 16: S3>4, at the end of 1A's second 16-second round."),
     (112.0, "Scene 4", "1B leaves FOLLOW A for its own notes, C5 A#4 G#4 F4, a bar each. Sixteen locks reshape BASS, "
                        "PERC and PLUCK."),
-    (113.5, "The SCENE sheet", "HOME and white key 16 held: scene 4's sixteen locks, the most a scene holds."),
+    (113.5, "The SCENE sheet", "HOME and white key 8 held: scene 4's sixteen locks, the most a scene holds."),
     (119.2, "SEQ  ·  lane 1B", "The OSC lane's own melody, one note a bar."),
     (125.0, "CABLES", "Every cable of the project, all four voices."),
     (130.0, "FX  ·  LEVEL", "The mixer: each voice's level and meter, its send and its pan."),

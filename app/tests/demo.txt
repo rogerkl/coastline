@@ -85,31 +85,31 @@ tap PLAY
 wait 30
 expect playing 0
 tap HOME
-key w13 down
-key w13 up
+key w5 down
+key w5 up
 wait 20
 expect scene 2
 expect m007aa 0
 expect m007ba 1000
 expect m107aa 0
 expect m107ba 1000
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 expect m007aa 1000
 expect m007ba 0
 expect m107aa 1000
 # scene 3: LFO 4's RATE locked at 0.255, BASS's interval +7 and SEND 0.95; scene 1: their own again
-key w14 down
-key w14 up
+key w6 down
+key w6 up
 wait 20
 expect scene 3
 expect lfp3 255
 expect v0p8 646
 expect v0p20 950
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 expect lfp3 695
@@ -118,8 +118,8 @@ expect v0p20 500
 # scene 4 (stopped: at once): its locks (LIN FM 0.05, the interval -5, RISE 0.455), 1B's own notes from PLAY (C5, 2 V); stopped there, 1B holds its
 # last; scene 1's 1B is empty, FOLLOW A's unison: its CV at C3 (0 V) at once, whatever scene 4 left (DESIGN.md section
 # 6, decision 10)
-key w15 down
-key w15 up
+key w7 down
+key w7 up
 wait 20
 expect scene 4
 expect v0p2 50
@@ -135,16 +135,16 @@ tap PLAY
 wait 30
 expect playing 0
 expect l1cv 1833
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 20
 expect scene 1
 expect v0p2 800
 expect v0p7 100
 expect l1cv 0
 # and playing: scene 1 asked for in scene 4 (1B on C5), at 1A's end (8 quarters: 4 s) 1B at C3 again
-key w15 down
-key w15 up
+key w7 down
+key w7 up
 wait 20
 expect scene 4
 press PLAY
@@ -152,8 +152,8 @@ wait 12
 release PLAY
 wait 300
 expect l1cv 2000
-key w12 down
-key w12 up
+key w4 down
+key w4 up
 wait 2000
 expect scene 4
 expect sq 1
