@@ -98,7 +98,7 @@ static void lane_knob(uint32_t i, const char *name, const char *value, float f, 
 static void draw_lane(void)
 {
     const lane_t *l = &lanes[set.lane];
-    char t[24];
+    char t[48];                                  /* (t: "GLOBAL SCALE: C# HARMONIC MINOR") */
     int32_t i, w;
     draw_top(LANE_TAG[set.lane], lane_rgb(set.lane), LANE_TABS, LANE_PAGES, set.lane_page);
     cv_begin(240, 116, C_BLACK);                 /* the lane's steps in a strip, its range lit */

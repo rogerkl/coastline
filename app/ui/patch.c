@@ -257,7 +257,7 @@ static void gate_icon(int32_t x, int32_t y, uint16_t c)   /* a small pulse */
 static void draw_patch_rows(void)
 {
     uint16_t vc = VOICE_RGB[set.voice];
-    char t[24], u[16];
+    char t[64], u[16];                           /* (t: "KNOB 100%: THE CABLES ARE SILENT (N + K4)  NOW 100%") */
     uint32_t i;
     cv_begin(240, 144, C_BLACK);
     cv_text(4, 0, &FONT_T, "INPUT", C_DIM);
