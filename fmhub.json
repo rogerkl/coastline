@@ -6,5 +6,6 @@
   "cheat": "https://rogerkl.github.io/coastline/manual/",
   "image": "app/docs/img/card.png",
   "color": "#40AAC8",
-  "sounds": "none – all synthesised"
+  "sounds": "none – all synthesised",
+  "verify": "hub-76c908cc"
 }
