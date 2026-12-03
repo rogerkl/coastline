@@ -11,6 +11,8 @@ own firmware back.
 - [Try it in the browser](emu/). It runs the same code as the FM-1, so you don't need one.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
 - The [Manual](manual/) explains what this build has.
+- [Projects and presets](projects/): keep the FM-1's projects and voice presets as files on your computer, and send
+  them back, over USB from Chrome or Edge.
 - [Download {{PKG}}](firmware/{{PKG}}) to use the command-line installer: `python3 tools/fm1_install.py {{PKG}}`.
 - The source is under MPL-2.0. It's built on fm1-base and felucca-bsp, which come from Felucca by Leo Kuroshita,
   Hügelton Instruments.

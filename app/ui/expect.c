@@ -30,7 +30,8 @@
  *   klit, kdim (the keys' lights: bit k physical key k lit, dim), room (the store's sectors free; -1 no pool, as the
  *   simulator's store unless "room N" says), pq (the PROJECT entry asked for while playing, decision 40: 0..7 a slot, 8
  *   INIT, 9 DEMO; -1 none), eqN (voice N's EQ: its bands running, bit b band b; decision 41), bview (BENCH's view: 0
- *   TABLE, 1 PROFILE, 2 CPU, 3 VOICE), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start).
+ *   TABLE, 1 PROFILE, 2 CPU, 3 VOICE), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start), pusb (the working
+ *   project's slot written or emptied over USB since: decision 48).
  * Commands: "profile NAME" (the render's parts, BENCH's PROFILE, printed), "room N" (the store's sectors free from now
  *   on, for STORE FULL; -1 none counted), "hash NAME", "raw FILE", "demo shipped" (below) */
 
@@ -292,7 +293,7 @@ int app_expect(const char *what, int *got)
                                         "sheet", "ssel", "proj", "psel", "vpon", "vpsel", "vpatch", "udirty",
                                         "dsync", "fxran", "solo", "lfmode", "lfsel", "wrote", "scene", "sq",
                                         "sw", "lock", "lkheld", "pq", "bview", "cpu396", "klit", "kdim",
-                                        "room", "lsave"};
+                                        "room", "lsave", "pusb"};
         const int V[] = {set.voice, set.lane, set.group, set.quality, prj.overdrive, prj.drift, prj.wood,
                          (int)cores_now(), clk.running, set.octave, set.keyboard, kb.rec, prj.gscale, prj.groot,
                          set.clock_src, set.bench_voices, set.worst, set_dirty, bench.on, bench.have, prj.vmute,
@@ -300,7 +301,7 @@ int app_expect(const char *what, int *got)
                          set.proj < NPROJ ? set.proj : -1, pj.sel, vp.on, vp.sel, vp.patch, unit_dirty, prj.dsync,
                          fx_ran, solo, prj.lfo.mode, lfo_sel, saved_mask, scene_play + 1, scene_q + 1, prj.sw,
                          lock.on ? lock.scene + 1 : 0, lks.scene + 1, pjsw.on ? pjsw.sel : -1, bench.view,
-                         set.cpu396, (int)lights_lit, (int)lights_dim, store_room(), land_save};
+                         set.cpu396, (int)lights_lit, (int)lights_dim, store_room(), land_save, proj_usb};
         uint32_t i;
         for (i = 0; i < sizeof K / sizeof K[0]; i++)
             if (!strcmp(what, K[i])) {

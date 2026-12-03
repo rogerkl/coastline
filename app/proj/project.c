@@ -484,13 +484,19 @@ int presets_upgrade(presets_store_t *s, int len)
 }
 
 /* ----------------------------------------------------------------- presets --- */
+void preset_clear(vpreset_t *pr)
+{
+    zero(pr, sizeof *pr);
+    name_set(pr->name, 0);
+}
+
 void presets_init(presets_store_t *s)
 {
     uint32_t i;
     zero(s, sizeof *s);
     s->magic = PRESETS_MAGIC;
     for (i = 0; i < PRESETS_PER_OBJ; i++)
-        name_set(s->p[i].name, 0);
+        preset_clear(&s->p[i]);
 }
 
 static int row_ok(const row_t *r)
@@ -504,29 +510,35 @@ static int row_ok(const row_t *r)
     return 1;
 }
 
+int preset_ok1(const vpreset_t *p)
+{
+    uint32_t d;
+    if (p->used > 1u || !name_ok(p->name))
+        return 0;
+    if (!p->used)
+        return 1;
+    if (p->from >= MX_VOICES || p->cycle > 1u || p->track >= TRACK_N)
+        return 0;
+    for (d = 0; d < VP_N_PJ05; d++)
+        if (!(p->f[d] >= -100.0f && p->f[d] <= 100.0f))
+            return 0;
+    for (d = 0; d < EQ_BANDS; d++)
+        if (p->eq_g[d] < -30 || p->eq_g[d] > 30 || p->eq_f[d] > 127u)
+            return 0;
+    for (d = 0; d < NDST; d++)
+        if (!row_ok(&p->row[d]))
+            return 0;
+    return 1;
+}
+
 int presets_ok(const presets_store_t *s)
 {
-    uint32_t i, d;
+    uint32_t i;
     if (s->magic != PRESETS_MAGIC)
         return 0;
-    for (i = 0; i < PRESETS_PER_OBJ; i++) {
-        const vpreset_t *p = &s->p[i];
-        if (p->used > 1u || !name_ok(p->name))
+    for (i = 0; i < PRESETS_PER_OBJ; i++)
+        if (!preset_ok1(&s->p[i]))
             return 0;
-        if (!p->used)
-            continue;
-        if (p->from >= MX_VOICES || p->cycle > 1u || p->track >= TRACK_N)
-            return 0;
-        for (d = 0; d < VP_N_PJ05; d++)
-            if (!(p->f[d] >= -100.0f && p->f[d] <= 100.0f))
-                return 0;
-        for (d = 0; d < EQ_BANDS; d++)
-            if (p->eq_g[d] < -30 || p->eq_g[d] > 30 || p->eq_f[d] > 127u)
-                return 0;
-        for (d = 0; d < NDST; d++)
-            if (!row_ok(&p->row[d]))
-                return 0;
-    }
     return 1;
 }
 

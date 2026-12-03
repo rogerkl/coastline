@@ -99,6 +99,7 @@ void scenes_mutes(scene_t *s, uint32_t from);   /* s[NSCENES]: every scene's lan
 int proj_ok(const proj_t *p);                   /* a loaded one makes sense */
 int scene_ok(const scene_t *s);
 int presets_ok(const presets_store_t *s);
+int preset_ok1(const vpreset_t *p);            /* one preset makes sense (an unused one: its name only) */
 /* len bytes loaded into b (PROJ_LOAD_MAX): this format, or an older one upgraded in place to a proj_t (PJ03: the
  * matrix's mix rows empty; PJ03 and PJ04: scene 1 playing, SWITCH at the bar, no locks; PJ05 and before: the voices'
  * EQ flat at its default frequencies; PJ06 and before: the scenes' locks handed out into lk4[NSCENES_PJ06], or none:
@@ -117,6 +118,7 @@ uint32_t proj_size_pj06(void);
 uint32_t presets_size_vp02(void);
 uint32_t presets_size_vp03(void);
 void presets_init(presets_store_t *s);          /* none used */
+void preset_clear(vpreset_t *pr);               /* unused, as at a first start */
 
 /* names: ' ', A-Z, 0-9 and a few signs */
 void name_set(char *n, const char *s);          /* from a C string, padded (cut at NAME_LEN) */

@@ -4,7 +4,8 @@
  *   SAVE tapped: PROJECT (the working project's name, the 8 slots, INIT, DEMO): K1 (SELECT, PRESETS) the entry, K2 the
  *   name's cursor, K3 its character; SAVE again saves into the slot (another used one: once more), OCT+ loads the entry
  *   (unsaved changes: once more), OCT- goes back.
- *   SAVE held: on release after 0.6 s, a quick save into the current slot; turned ALGORITHM on EDIT meanwhile: a voice
+ *   SAVE held: on release after 0.6 s, a quick save into the current slot (changed over USB since: PROJECT, asking
+ *   first; decision 48); turned ALGORITHM on EDIT meanwhile: a voice
  *   copy to the voice turned to; a black key meanwhile: the selected lane copied into that lane.
  *   PRESETS turned on EDIT: the VOICE PRESETS sheet (INIT, the 32 presets): K1 (PRESETS) the preset, K2 / K3 the voice's
  *   name, K4 PATCH (loading brings its rows), OCT+ loads, SAVE stores (a used one: once more), OCT- or EDIT closes.
@@ -159,7 +160,9 @@ static void save_tap(void)
         app_say("PICK A SLOT", "1-8");
         return;
     }
-    if ((slot_used >> pj.sel & 1u) && pj.sel != set.proj && !asked(ASK_SAVE, pj.sel, pj.ask, pj.ask_sel, pj.ask_until)) {
+    if ((slot_used >> pj.sel & 1u) && (pj.sel != set.proj || proj_usb) &&   /* (its own slot changed over USB:
+                                                                            * decision 48) */
+        !asked(ASK_SAVE, pj.sel, pj.ask, pj.ask_sel, pj.ask_until)) {
         pj.ask = ASK_SAVE;
         pj.ask_sel = pj.sel;
         pj.ask_until = plat_ms() + 4000u;
@@ -195,6 +198,13 @@ static void save_release(void)
         return;
     if (plat_ms() - sv.at < QUICK_MS) {
         save_tap();
+    } else if (set.proj < NPROJ && proj_usb && (slot_used >> set.proj & 1u)) {   /* its slot changed over USB: asked
+                                                                                  * first, on PROJECT (decision 48) */
+        project_open();
+        pj.ask = ASK_SAVE;
+        pj.ask_sel = pj.sel;
+        pj.ask_until = plat_ms() + 4000u;
+        app_say("OVERWRITE?", "SAVE AGAIN");
     } else if (set.proj < NPROJ) {               /* quick save */
         pend_save(PEND_SLOT, set.proj);
     } else {

@@ -7,6 +7,7 @@ usb_product = "COASTLINE FM-1"
 o2 = ["dsp/*.c", "seq/*.c", "patch/*.c", "macro/*.c", "proj/*.c", "fx/*.c", "lfo/*.c", "bench/*.c"]   # the DSP, sequencer, matrix, macros, projects, FX, LFOs, BENCH's CPU probe: at -O2
 backup = true                  # backup and restore over USB: every project, the presets, the settings (fm1_backup.py --magic CSTL)
 emu = ["midi", "backup"]       # the browser emulator (--web): Web MIDI ("MIDI ports"), and "Save backup" / "Load backup" (the USB backup's file)
+companion = true               # the companion services over USB (fm1-base docs/COMPANION.md): the projects and presets as files (app/files.c), the PROJECTS page
 midi_stamp = true              # when MIDI came, to 0.05 ms (plat_midi_in_t24): MIDI clock in
 cpu2 = true                    # the second core (fm1-base docs/SECOND-CORE.md): BENCH's copies 3 and 4
 cpu2_fallback = true           # a failing second core is given up, not a restart (some units misread on it)

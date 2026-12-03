@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0
+     Copyright (C) 2026 Roger Klaveness
+     COASTLINE's PROJECTS page (DESIGN.md decision 48): its eight project slots and 32 voice presets as files on this
+     computer, over Web MIDI or the browser emulator in another tab, through fm1-base's companion services (the site's
+     companion/companion.js and zip.js). projects.js is the page, projects_lib.js the files (checked, named). The site's
+     release job copies this directory to projects/ beside companion/, emu/ and backup/. Its look is the companion
+     page's. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COASTLINE projects and presets</title>
+<meta name="description" content="Keep COASTLINE's projects and voice presets as files on this computer, and send them back to the FM-1. Chrome or Edge.">
+<style>
+:root { --bg: #faf4e8; --fg: #48392f; --dim: #6e5c4b; --rule: #e6dccb; --card: #fffaf1; --accent: #b84a1e; --on-accent: #fff;
+        --teal: #1f7a71; --bad: #a3271b; --focus: #1f6fd1; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1c1814; --fg: #f2e8d8; --dim: #b3a28e; --rule: #3a322a; --card: #26201b; --accent: #f28a5a;
+          --on-accent: #2a140a; --teal: #4cc3b6; --bad: #ff8a73; --focus: #79adff; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); padding: 32px 16px 64px;
+       font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 44rem; margin: 0 auto; }
+h1 { font-size: 24px; font-weight: 600; margin: 0 0 8px; }
+h2 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.lede { color: var(--dim); margin-bottom: 20px; }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 16px 18px; margin: 0 0 16px; }
+button, label.pick { font: inherit; border-radius: 999px; padding: 6px 18px; cursor: pointer; display: inline-block;
+                     background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); }
+button.plain, label.pick { background: none; color: var(--fg); border-color: var(--dim); }
+button.small, label.pick.small { padding: 2px 12px; font-size: 14px; }
+button:disabled, label.pick.off { opacity: .45; cursor: default; }
+label.pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+label.pick:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.status { border-left: 4px solid var(--teal); background: var(--card); border-radius: 0 10px 10px 0; padding: 10px 14px; margin: 0 0 16px; }
+.status.err { border-left-color: var(--bad); }
+.status p { margin: 0; }
+#alert { color: var(--bad); font-weight: 600; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); margin: 8px 0; }
+[hidden] { display: none !important; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { border-bottom: 1px solid var(--rule); padding: 6px 4px; vertical-align: middle; text-align: left; }
+thead th { font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+tbody th { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--dim); width: 2.5rem; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--dim); }
+td.empty { color: var(--dim); font-style: italic; }
+td.acts .row { justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+.small { color: var(--dim); font-size: 14px; }
+ul.report { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+dialog { background: var(--card); color: var(--fg); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px;
+         max-width: min(30rem, calc(100vw - 32px)); }
+dialog h1 { font-size: 19px; }
+dialog .row { justify-content: flex-end; margin-top: 16px; }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: rgb(0 0 0 / .45); overflow: hidden; overscroll-behavior: contain; }
+@media (max-width: 34rem) { td.num, th.num { display: none; } td.acts .row { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<main>
+<h1>COASTLINE projects and presets</h1>
+<p class="lede">Keep COASTLINE's projects and voice presets as files on this computer, and send them back to the FM-1:
+one at a time, or all of them in one zip file. Connect the FM-1 with a USB cable, or open the
+<a href="../emu/">emulator</a> in another tab. It works in Chrome and Edge, with nothing to install.</p>
+
+<div class="status" id="statusBox"><p id="status" role="status">Press Connect to start.</p><p id="alert" role="alert"></p></div>
+<div class="row" style="margin-bottom:16px"><button type="button" id="connect">Connect</button></div>
+<div class="card" id="pick" hidden><h2>Which FM-1?</h2><div id="ports" class="row"></div></div>
+<progress id="progress" max="1" value="0" hidden></progress>
+
+<section class="card" id="projCard" hidden aria-labelledby="projTitle">
+  <div class="row" style="justify-content:space-between"><h2 id="projTitle" style="margin:0">Projects</h2>
+    <button type="button" class="plain small" id="refresh">Refresh</button></div>
+  <table aria-labelledby="projTitle">
+    <thead><tr><th scope="col">Slot</th><th scope="col">Name</th><th scope="col" class="num">Holds</th>
+      <th scope="col"><span class="vh">Actions</span></th></tr></thead>
+    <tbody id="projects"></tbody>
+  </table>
+  <p class="small" style="margin-top:12px">A saved slot only: the project you're working on goes into a slot with SAVE
+  on the FM-1 first. An empty slot 1 or 2 shows its example on the FM-1.</p>
+</section>
+
+<section class="card" id="presetCard" hidden aria-labelledby="presetTitle">
+  <h2 id="presetTitle">Voice presets</h2>
+  <table aria-labelledby="presetTitle">
+    <thead><tr><th scope="col">No.</th><th scope="col">Name</th><th scope="col"><span class="vh">Actions</span></th></tr></thead>
+    <tbody id="presets"></tbody>
+  </table>
+</section>
+
+<section class="card" id="allCard" hidden aria-labelledby="allTitle">
+  <h2 id="allTitle">All at once</h2>
+  <div class="row">
+    <button type="button" id="downloadAll">Download all</button>
+    <label class="pick" id="zipPick">Upload a zip…<input type="file" id="zipFile" accept=".zip,application/zip"></label>
+  </div>
+  <ul class="report" id="report" hidden></ul>
+  <p class="small" style="margin-top:12px">The zip holds every saved project and preset. Uploading it puts each one back
+  into the slot or preset it came from, and leaves the others as they are. To keep everything at once, the FM-1's
+  settings included, use the <a href="../backup/">backup page</a>.</p>
+</section>
+
+<section class="card" aria-labelledby="notesTitle">
+  <h2 id="notesTitle">Good to know</h2>
+  <ul class="small" style="margin:0;padding-left:20px">
+    <li>The FM-1 takes files only while it's stopped. Reading works while it plays.</li>
+    <li>It checks a file whole before it keeps it, and says on its screen what came. If a transfer stops partway,
+      send the same file again: nothing changed meanwhile.</li>
+    <li>If you replace or delete the slot of the project you're working on, the FM-1 keeps that project as it is and
+      marks it changed. SAVE then asks before it writes over the slot.</li>
+    <li>Projects are <code>.cstp</code> files and presets <code>.cstv</code>, named after what they hold. You can send
+      any project into any slot, and any preset into any preset.</li>
+    <li>From a script, with fm1-base's <code>tools/fm1_companion.py</code>: <code>get project-3 SONG.cstp</code>,
+      <code>put SONG.cstp project-3</code>.</li>
+  </ul>
+</section>
+</main>
+
+<dialog id="ask" aria-labelledby="askTitle" aria-describedby="askText">
+  <h1 id="askTitle"></h1>
+  <p id="askText"></p>
+  <form method="dialog" class="row">
+    <button value="cancel" class="plain" autofocus>Cancel</button>
+    <button value="ok" id="askOk">OK</button>
+  </form>
+</dialog>
+
+<script type="module" src="projects.js"></script>
+</body>
+</html>

@@ -101,6 +101,25 @@ int app_backup_playing(void);            /* 1: no restore now (STOP FIRST) */
 void app_backup_flush(void);             /* a backup starts: the unit's settings saved (projects are saved by hand) */
 void app_backup_hold(int on);            /* no saving while a backup streams */
 void app_backup_restored(void);          /* everything from the flash again */
+/* the app's scratch of a store object's size (app.c, in the pool), lent to a restore (fm1-base backup.c: in place of
+ * its own bu_buf, so it costs no RAM): a part of a project file as it is read, a part going into the store */
+extern uint8_t app_io_buf[PLAT_STORE_MAX];
+#define APP_BACKUP_BUF app_io_buf
+
+/* Projects and voice presets as files over USB (DESIGN.md decision 48; fm1-base's companion: fm1.toml companion,
+ * docs/COMPANION.md; app/files.c): project-1 .. project-8 (a slot as saved), then preset-01 .. preset-32. The
+ * PROJECTS page (app/site/projects) looks for the tag "files=projects/1" */
+#define APP_FILES
+#define APP_FILE_COUNT
+#define APP_COMPANION_EXTRAS "files=projects/1"
+int app_file(uint32_t i, plat_file_info_t *f);
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n);
+int app_file_begin(uint32_t i, uint32_t size);
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n);
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc);
+int app_file_delete(uint32_t i);
+int app_file_busy(void);                 /* 1: no write or delete now (playing, a project asked for, a backup) */
+uint32_t app_file_count(void);
 
 /* the contract: the platform calls these */
 void app_init(void);                     /* boot: the engine, then the saved settings (or defaults) */

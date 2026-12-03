@@ -181,6 +181,9 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           python3 fm1-base/tools/make_site.py app "build/attested/build/release-assets/coastline-$version.fwsc" \
             "$version" build/site
+          # COASTLINE's own page (decision 48): projects and presets as files, beside the companion page it uses
+          cp -r app/site/projects build/site/projects
+          test -f build/site/companion/companion.js && test -f build/site/emu/parts/port_client.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

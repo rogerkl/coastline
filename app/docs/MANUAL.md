@@ -690,6 +690,42 @@ A preset keeps the voice's panel, name and patch rows.
 Patch rows loaded into another voice follow it: a cable from the preset's own voice (its outputs, its lanes, its MIDI
 channel) comes from the new voice's; cables from other voices, the clock and the offset stay as they were.
 
+### Projects and presets over USB
+
+One project or voice preset at a time goes to a file on the computer and back, from the site's
+[Projects and presets](https://rogerkl.github.io/coastline/projects/) page in Chrome or Edge (with the FM-1 connected by
+USB, or the emulator open in another tab). Press **Connect**: the page lists the eight slots (each project's name, the
+scenes it holds and its size) and the 32 voice presets.
+
+- **Download** saves a slot or a preset as a file named after what it holds: `SONG.cstp` for a project, `BASS
+  PLUCK.cstv` for a preset. A project file holds the project and every scene with anything in it, as saved.
+- **Upload…** sends a file into the row you pick: any project into any slot, any preset into any preset. The page
+  checks the file first, and asks before it replaces a slot or preset that isn't empty.
+- **Delete** empties a slot or a preset, after asking. An emptied slot 1 or 2 shows its example again.
+- **Download all** keeps every saved project and preset in one zip; **Upload a zip** puts each back into the slot or
+  preset it came from, skips the ones already the same, and leaves the others as they are.
+
+What the FM-1 does:
+- It reads files at any time, but takes them only while it's stopped (no project waiting to start, no backup under
+  way). The page says so: stop, then try again.
+- It keeps a project only once the whole file has come and checked out: the file, every scene in it, and the store's
+  room for it all. The slot stays as it was until then. If a transfer stops partway, send the same file again.
+- Its top bar says what came or went: `RECEIVED` / `PROJECT 3 SONG`, `DELETED` / `PRESET 07`. A file it can't use
+  changes nothing, and it says why: `FILE DAMAGED`, `NEWER FORMAT` (made by a later COASTLINE), `NOT A PROJECT` /
+  `NOT A PRESET`, or `STORE FULL`.
+- Only saved slots are files: save the project you're working on into a slot first. A slot never saved is empty, even
+  when it shows its example.
+- If you replace or empty the slot of the project you're working on, the FM-1 keeps that project as it is and marks it
+  changed (`*`). SAVE into the slot then asks `OVERWRITE?` first. A quick save (SAVE held) opens PROJECT and asks the
+  same.
+
+From a script, fm1-base's `tools/fm1_companion.py` does the same (the files are `project-1`…`project-8` and
+`preset-01`…`preset-32`):
+
+    python3 fm1-base/tools/fm1_companion.py ls
+    python3 fm1-base/tools/fm1_companion.py get project-3 SONG.cstp
+    python3 fm1-base/tools/fm1_companion.py put SONG.cstp project-5
+
 ### Backup over USB
 
 Every project slot, the presets and the unit's settings go to a file and back, all or nothing, with fm1-base's
@@ -763,4 +799,4 @@ sends in some milliseconds at 44.1 kHz.
 
 ## 12. What is not there yet
 
-Single projects over USB and lane reset rules (v1.1).
+Lane reset rules (v1.1).

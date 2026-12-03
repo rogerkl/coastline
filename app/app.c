@@ -19,6 +19,7 @@
 #include "patch/eval.h"
 #include "macro/macro.h"
 #include "proj/project.h"
+#include "proj/projfile.h"
 #include "proj/demo_data.h"
 #include "proj/examples.h"
 #include "fx/fx.h"
@@ -64,6 +65,10 @@ static proj_load_t pbuf_load PLAT_POOL;  /* a project read and checked before it
 #define pbuf (pbuf_load.p)
 static scene_t sbuf PLAT_POOL;           /* and one of its scenes at a time: the one it starts on (while playing: the
                                           * one asked for plays from here, pjsw), or one being checked */
+uint8_t app_io_buf[PLAT_STORE_MAX] __attribute__((aligned(4))) PLAT_POOL;   /* (app.h: a restore's, a file's part) */
+static int32_t io_obj = -1;              /* the store object app_io_buf holds (files.c's reads: a part loaded once), -1
+                                          * none: a save, a backup or a preset's file in it since */
+static int io_len;
 static volatile uint8_t scene_play;      /* the scene playing (the render's): its lanes are `lanes` */
 static uint16_t scenes_used;             /* bit k: scene k has anything in it (scene_used; scene_frame keeps it, a scene
                                           * a frame): the HOME pages' boxes and keys (decision 46) */
@@ -1134,6 +1139,8 @@ static uint8_t saved_slot = PROJ_NONE;           /* the slot the working project
 static uint32_t saved_crc[1u + NSCENES];         /* and its objects' CRCs then (proj_write: unchanged, not written), */
 static uint16_t saved_used;                      /* and the scenes stored (bit k: scene k had anything in it) */
 static uint16_t saved_mask;                      /* what the last project save wrote: bit 0 the project, 1 + k scene k */
+static uint8_t proj_usb;                         /* the working project's slot written or emptied over USB since it was
+                                                  * loaded or saved (decision 48): a SAVE into it asks first */
 
 static vpreset_t *preset(uint32_t i) { return &pre[(i / PRESETS_PER_OBJ) & 1u].p[i % PRESETS_PER_OBJ]; }
 
@@ -1240,6 +1247,7 @@ static void proj_take(uint32_t s)
     if (s < NPROJ && !psrc.old)                  /* (an older format: the next save writes it whole) */
         saved_slot = (uint8_t)s;
     set_dirty = 0;
+    proj_usb = 0;
 }
 
 static int proj_ask(void)                        /* pbuf, sbuf asked for while playing (decision 40; pjsw.sel, .from
@@ -1315,6 +1323,7 @@ void app_flash_window(int start)                 /* (interrupts off) a window's 
 static int store_save(uint32_t obj, const void *src, uint32_t len)   /* plat_store_save, its windows paced */
 {
     int rc;
+    io_obj = -1;
     flash_pace = 1;
     rc = plat_store_save(obj, src, len);
     flash_pace = 0;
@@ -1330,15 +1339,23 @@ static int settings_save(void)
     return 1;
 }
 
+/* The store has room for a slot's save (fm1-base storage.c): fresh new objects (a sector each), again objects stored
+ * already written again (a copy frees its old one for the next: one sector for them all), ndel objects emptied first
+ * (a sector back each). The simulator's store counts no room unless a script says ("room N") */
+static int store_fits(uint32_t fresh, uint32_t again, uint32_t ndel)
+{
+    int room = store_room();
+    return room < 0 || (uint32_t)room + ndel >= fresh + (again ? 1u : 0u);
+}
+
 /* The working project into slot s, and the unit's settings (decision 46): the project and each scene that has
  * anything in it, those that changed since the slot was loaded or saved (another slot: all of them); the slot's
- * objects for scenes now empty erased. Only if the store has room for it all (fm1-base storage.c: a copy of an object
- * stored already frees its old one for the next; a new object takes a sector; an erased one gives its back): else
- * nothing is written, -1. 1 saved, 0 failed */
+ * objects for scenes now empty erased. Only if the store has room for it all (store_fits): else nothing is written,
+ * -1. 1 saved, 0 failed */
 static int proj_write(uint32_t s)
 {
     uint32_t t0, i, k, c[1u + NSCENES], used = 0, wr = 0, del = 0, fresh = 0, again = 0, ndel = 0;
-    int ok = 1, room;
+    int ok = 1;
     if (save_hold || s >= NPROJ)
         return 0;
     prj.magic = PROJ_MAGIC;
@@ -1372,8 +1389,7 @@ static int proj_write(uint32_t s)
         again++;
     else if (wr & 1u)
         fresh++;
-    room = store_room();
-    if (room >= 0 && (uint32_t)room + ndel < fresh + (again ? 1u : 0u)) {
+    if (!store_fits(fresh, again, ndel)) {
         saved_mask = 0;
         return -1;                               /* (no room: nothing written, nothing erased) */
     }
@@ -1399,6 +1415,7 @@ static int proj_write(uint32_t s)
     for (i = 0; i < NAME_LEN; i++)
         slot_name[s][i] = prj.name[i];
     set_dirty = 0;
+    proj_usb = 0;
     set.proj = (uint8_t)s;
     return settings_save();
 }
@@ -1445,9 +1462,14 @@ void app_backup_flush(void)
     if (unit_dirty || land_save)
         settings_save();
 }
-void app_backup_hold(int on) { save_hold = (uint8_t)(on != 0); }
+void app_backup_hold(int on)
+{
+    save_hold = (uint8_t)(on != 0);
+    io_obj = -1;                                 /* (a restore takes app_io_buf) */
+}
 void app_backup_restored(void)
 {
+    io_obj = -1;
     proj_take(load_all());
     unit_dirty = 0;
 }
@@ -1555,6 +1577,7 @@ static void scene_pick(uint32_t s)               /* a scene key tapped: asked fo
 #include "ui/scene.c"
 #include "ui/project.c"
 #include "ui/fx.c"
+#include "files.c"                               /* (projects and presets over USB: after common.c's text) */
 
 /* a screen reader that starts listening (or asks) hears where it is */
 static void speak(void)

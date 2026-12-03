@@ -14,8 +14,10 @@ signal path, and its laws are tuned to measurements of a real one. It is built o
 browser emulator.
 
 - **[The site](https://rogerkl.github.io/coastline/)**: the [installer](https://rogerkl.github.io/coastline/install/)
-  (Chrome or Edge, the FM-1 by USB), the [emulator](https://rogerkl.github.io/coastline/emu/) and the
-  [manual](https://rogerkl.github.io/coastline/manual/) ([app/docs/MANUAL.md](app/docs/MANUAL.md) here).
+  (Chrome or Edge, the FM-1 by USB), the [emulator](https://rogerkl.github.io/coastline/emu/), the
+  [manual](https://rogerkl.github.io/coastline/manual/) ([app/docs/MANUAL.md](app/docs/MANUAL.md) here) and
+  [projects and presets](https://rogerkl.github.io/coastline/projects/): the FM-1's projects and voice presets as files
+  on your computer, one at a time or all in a zip.
 - **[Releases](https://github.com/rogerkl/coastline/releases)**: the firmware packages, built and signed on GitHub.
 
 ## What it does
@@ -33,8 +35,8 @@ browser emulator.
 - **Scenes**: twelve a project, each its own eight lanes and up to sixteen parameter locks, switched at the bar, the
   step or the end of lane 1A.
 - **FX**: a mixer, and a send to a ping-pong delay into a plate reverb.
-- **Projects**: eight slots, two of them holding examples until saved over, the DEMO, 32 voice presets, and a
-  backup over USB. MIDI over USB and Bluetooth.
+- **Projects**: eight slots, two of them holding examples until saved over, the DEMO, 32 voice presets; each slot and
+  preset as a file over USB, and a whole backup. MIDI over USB and Bluetooth.
 
 **The manual**, [app/docs/MANUAL.md](app/docs/MANUAL.md) (also on the [site](https://rogerkl.github.io/coastline/manual/)),
 has the controls and the pages. [documentation/DESIGN.md](documentation/DESIGN.md) is the design, with the decisions
@@ -49,23 +51,24 @@ keep their own data. **It can't read another firmware's projects or samples**, a
 another firmware's data there, just as another firmware may write over COASTLINE's. Before you switch to another
 firmware, save a backup of COASTLINE's projects (the site's [backup page](https://rogerkl.github.io/coastline/backup/),
 with the FM-1 connected by USB), and back up the other firmware's data the way it offers; restore it when you come
-back.
+back. Sending COASTLINE a project or preset over USB also writes the first 44 KB of the flash's spare area above the
+update's staging (fm1-base's XDATA1, 0xE5000), where a file waits until it has all come and checked out.
 
 ## Layout
 
 | | |
 |---|---|
-| `app/` | The firmware: `app.c` (glue, render, pages), `app.h` (contract, store map), `fm1.toml` |
+| `app/` | The firmware: `app.c` (glue, render, pages), `app.h` (contract, store map), `files.c` (projects and presets over USB), `fm1.toml` |
 | `app/dsp/` | One voice: oscillator, overtone, multiply, slope, contour, balance, dynamics, the EQ |
 | `app/seq/` | Lanes, clock, scales, scenes |
 | `app/patch/` | The matrix: sources, destinations, normals |
 | `app/macro/`, `app/lfo/`, `app/fx/` | The macros, the four LFOs, the mixer, delay and reverb |
-| `app/proj/` | Projects, voice presets, the DEMO and the examples (made from backups by `tools/demo_from_backup.py`) |
+| `app/proj/` | Projects, voice presets, the DEMO and the examples (made from backups by `tools/demo_from_backup.py`); `projfile.c` their files |
 | `app/ui/` | The pages; `expect.c` the host scripts' checks |
 | `app/bench/` | BENCH's CPU probe |
 | `app/tests/` | Scripts for the host simulator (`screens.txt` makes the manual's pictures) |
 | `app/docs/` | The manual, `MANUAL.md`, and its pictures (`img/`) |
-| `app/site/` | The site's front page, `landing.md` (fm1-base's `tools/make_site.py` makes the site) |
+| `app/site/` | The site's front page, `landing.md` (fm1-base's `tools/make_site.py` makes the site), and the projects and presets page, `projects/` |
 | `test/` | C unit tests for every DSP block, the sequencer, the matrix and the store; `run.sh` runs them all, then the scripts |
 | `tools/` | The video of the DEMO (`demo_video/`), backups into the DEMO's data, the measurement tools for the 0-Coast |
 | `documentation/` | `DESIGN.md`, the 0-Coast's measurements and the Slope's calibration |
