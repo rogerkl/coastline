@@ -69,11 +69,13 @@ back.
 | `test/` | C unit tests for every DSP block, the sequencer, the matrix and the store; `run.sh` runs them all, then the scripts |
 | `tools/` | The video of the DEMO (`demo_video/`), backups into the DEMO's data, the measurement tools for the 0-Coast |
 | `documentation/` | `DESIGN.md`, the 0-Coast's measurements and the Slope's calibration |
+| `patches/bsp/` | felucca-bsp's change (fm1-base's `bsp/`), until it is in felucca-bsp: USB audio at 48 kHz on the host's clock |
 
 ## Building and testing
 
     git clone --recursive https://github.com/rogerkl/coastline.git
     cd coastline
+    for p in patches/bsp/*.patch; do git -C fm1-base/bsp apply "../../$p"; done   # (below)
     ./build.sh --host                       # host simulator: app/build/host
     app/build/host/coastline_host app/tests/basic.txt app/build/host
     ./build.sh --web                        # browser emulator: app/build/emu (Emscripten)
@@ -82,6 +84,16 @@ back.
 
 The Python tools want Pillow, numpy and mido (a `.venv`, or `PYTHON=...`). Releases are built on GitHub by the shared
 FM-1 builder (`.github/workflows/release.yml`), from a `v*` tag.
+
+`patches/bsp/felucca-bsp-uac-48k-host-clock.patch` (SM-87's, the same file) changes felucca-bsp's `chip/usb.c`, and
+`app.h` turns it on with `FELUCCA_UAC_HOST_CLOCK` and `FM1B_UAC_48K`. The FM-1 is recorded over USB at 44.1 or 48 kHz
+on the computer's or phone's clock. At its own crystal's 44,117.6 Hz, an Android phone's recordings clicked. At the
+host's 44.1 kHz every tenth packet is 45 frames, and the phone's own audio path (its camera apps) took 44 of them: a
+click pair every 10 ms. At 48 kHz every packet is 48 frames. felucca-bsp did the host's clock at 44.1 kHz only; the
+patch adds 48 kHz, and its tests (`tests/uac_test.c`, `tests/run_usb_host_tests.sh`) check it. `app.h` also sets
+`FM1B_UAC_DEEP`, which keeps a whole block more in the USB ring (5.8 ms more latency). The ring is filled when a render
+ends, and COASTLINE's renders take longer than the ring held. On the host's clock, the loop then learned the ring's
+running dry as a clock difference, and held tones warbled: a 3.3 Hz pitch sawtooth, 33 cents peak to peak.
 
 ## Credits
 

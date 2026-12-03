@@ -11,6 +11,19 @@
 #define APP_PALETTE 2                    /* gfx.c's CYAN */
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz (dsp/coast.h VOICE_MAXN) */
 #define APP_LOG                          /* the BENCH table over USB-MIDI: tools/fm1_remote.py log */
+/* USB audio on the computer's or phone's clock: the FM-1 resamples its output to the host's 44.1 or 48 kHz (the host
+ * picks) and sends it on a synchronous endpoint (felucca-bsp's FELUCCA_UAC_HOST_CLOCK, read by usb.c after this header;
+ * FM1B_UAC_48K, fm1-base's unity.c; 48 kHz on the host's clock is patches/bsp/), not at its crystal's 44,117.6 Hz on
+ * an asynchronous one. On an Android phone (SM-87, 2026-12-02) recordings clicked at the crystal's rate, and at the
+ * host's 44.1 its own audio path took only 44 frames of each 45-frame packet (a click pair every 10 ms); at 48 kHz,
+ * 48 frames every packet, they're clean */
+#define FELUCCA_UAC_HOST_CLOCK 1
+#define FM1B_UAC_48K 1
+/* and a whole block more in hand (fm1-base's FM1B_UAC_DEEP: a 4 KB ring in the pool, 5.8 ms more latency): the ring
+ * is filled when a render ends, and without it a render past ~2 ms of its 5.8 ran it dry. On the host's clock the
+ * loop then held the fill at that edge: the step learned ~+0.2 %, the ring ran dry over and over, a pitch sawtooth
+ * (a held tone, 2026-12-03: 33 cents peak to peak at 3.3 Hz, heard as a warble) */
+#define FM1B_UAC_DEEP 1
 #define APP_CPU_396                      /* app_cpu_396: GLO CLOCK's CPU, 396 MHz from the next start (decision 45) */
 #define FM1B_ERASE_SLICED 1              /* a store erase in windows of about 1 ms, the sound on between them (decision 21;
                                          * fm1-base unity.c: a flash part that does not suspend: one window, silenced) */
