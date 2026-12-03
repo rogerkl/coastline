@@ -753,6 +753,14 @@ The graph shows the repeats: left above the line, right below, each FEEDBACK tim
 On the FM-1 the delay and the plate together cost about half of a voice at 2X (760 µs a block at 360 MHz), shared
 between the two cores.
 
+### Recording over USB
+
+Connected by USB, the FM-1 is also an audio input for the computer or phone: its stereo output, 16-bit. Record it as
+you would any other input. It goes at 44.1 or 48 kHz, whichever the computer or phone asks for, and in time with the
+computer's or phone's clock rather than its own (44,117.6 Hz), so a long recording stays clean and in tune. If a
+phone records it with clicks at 44.1 kHz, set the app to 48 kHz: some phones take only 44 of the 45 frames the FM-1
+sends in some milliseconds at 44.1 kHz.
+
 ## 12. What is not there yet
 
 Single projects over USB and lane reset rules (v1.1).
