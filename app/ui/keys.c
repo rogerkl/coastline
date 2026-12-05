@@ -6,10 +6,12 @@
  *   was used while they were held. On the HOME pages white keys 1..4 turn the voices on and off and 5..16 pick the
  *   scenes (SAVE held: a scene copy, ui/project.c; ui/macro.c; decision 46), unless keyboard mode is on. Everywhere
  *   else, and on SEQ and LANES with keyboard mode on, the keys play the selected lane: a held key takes over its CV
- *   and gate. OCT-/OCT+ shift them.
+ *   and gate. The voice's other lane follows the key unless it plays its own steps (ov_follow: its note and gate, or
+ *   only its gate with B in OSC FOLLOW A; the render decides, decision 49). OCT-/OCT+ shift them.
  *   SCL: a tap turns keyboard mode on or off; held, K1 sets the global scale and K2 its root, and on SLOPE in LOCK the
  *   keys set the interval (ui/edit.c slope_key: C4 0, C5 +12; decision 38), black keys 1..8 then no lane.
- *   REC: armed (lit), notes played (keys, or MIDI on the voice's channel into its A lane) are written into the lane:
+ *   REC: armed (lit), notes played (keys into the selected lane, or MIDI on a lane's channel: the voice's for its A
+ *   lane, the next for its B lane) are written into the lane:
  *   while playing on the nearest step with the gate as long as held (to 5 %); stopped, at the cursor, which then moves
  *   on (PRESETS moves it: a rest).
  * Part of app.c (the unity build). */
@@ -162,6 +164,8 @@ static void release_keys(void)                   /* every held key's note off (t
         if (kb.note[k] >= 0) {
             if (ov_note[kb.lane_of[k]] == kb.note[k])
                 ov_note[kb.lane_of[k]] = -1;
+            if (ov_follow[kb.lane_of[k] ^ 1u] == kb.note[k])
+                ov_follow[kb.lane_of[k] ^ 1u] = -1;
             kb.note[k] = -1;
         }
 }
@@ -227,6 +231,7 @@ static void keys_input(uint32_t btn, uint32_t keys)
                 kb.lane_of[k] = set.lane;
                 kb.at[k] = plat_ms();
                 ov_note[set.lane] = note;
+                ov_follow[set.lane ^ 1u] = note;   /* (the voice's other lane, decision 49) */
                 rec_down(set.lane, note);
             }
         } else if (!(keys & bit) && (ui.keys & bit)) {   /* up */
@@ -238,6 +243,8 @@ static void keys_input(uint32_t btn, uint32_t keys)
                 uint32_t l = kb.lane_of[k];
                 if (ov_note[l] == kb.note[k])
                     ov_note[l] = -1;
+                if (ov_follow[l ^ 1u] == kb.note[k])
+                    ov_follow[l ^ 1u] = -1;
                 rec_up(l);
                 kb.note[k] = -1;
             }

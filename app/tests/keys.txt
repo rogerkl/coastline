@@ -2,7 +2,8 @@
 #   app/build/host/coastline_host app/tests/keys.txt app/build/host
 # Outside SEQ and LANES the keys play the selected lane; SCL turns keyboard mode on so they play on SEQ too; SCL held
 # sets the global scale and root; REC step records while stopped (PRESETS skips a step) and live records while playing;
-# MIDI channels play their voices.
+# MIDI channels play their voices, lane A on the voice's channel and lane B on the next; a key plays the voice's other
+# lane too unless that lane plays its own steps (decision 49).
 # the FM-1 starts stopped (decision 47): PLAY first, as these steps were written playing
 tap PLAY
 wait 600
@@ -63,12 +64,181 @@ tap REC
 expect l0s00n 79
 expect l0s00l >35
 expect l0s00l <65
-# MIDI channel 3 plays voice 3 (the lanes stopped)
+# MIDI channel 5 plays voice 3's lane A, channel 6 its lane B (the lanes stopped; decision 49), which A doesn't follow
 tap PLAY
 wait 30
-midi 92 40 64
+midi 94 40 64
 wait 30
 expect note2 64
-midi 82 40 00
+expect ln5 -1
+midi 84 40 00
 wait 30
 expect note2 -1
+midi 95 43 64
+wait 30
+expect ln5 67
+expect ln4 -1
+midi 85 43 00
+wait 30
+expect ln5 -1
+expect lv5 1583
+# the keys play the whole voice (decision 49): stopped, with 1A selected and 1B in TRIG a key gives both lanes its note
+tap EDIT
+expect lane 0
+expect l1role 0
+key 0 down
+wait 30
+expect ln0 53
+expect ln1 53
+key 0 up
+wait 30
+expect ln0 -1
+expect ln1 -1
+# 1B selected (SEQ held + black key 1): both again
+press SEQ
+key 3 down
+wait 30
+key 3 up
+release SEQ
+expect lane 1
+expect group 0
+key 2 down
+wait 30
+expect ln1 55
+expect ln0 55
+key 2 up
+wait 30
+expect ln0 -1
+# 1B in OSC with FOLLOW A (LANE's MORE): its notes are intervals, so the other lane takes only the gate. 1B selected:
+# A keeps its pitch
+tap ARP
+tap ARP
+tap ARP
+expect group 3
+expect page 2
+turn K2 1
+expect l1role 1
+expect l1follow 1
+tap EDIT
+expect l0cv 583
+key 4 down
+wait 30
+expect ln1 57
+expect ln0 55
+key 4 up
+wait 30
+expect ln0 -1
+expect ln1 -1
+# 1A selected: B keeps its interval, the last key's on it (+9: decision 50; its own CV C3)
+press SEQ
+key 1 down
+wait 30
+key 1 up
+release SEQ
+expect lane 0
+expect l1cv 0
+key 4 down
+wait 30
+expect ln0 57
+expect ln1 57
+key 4 up
+wait 30
+# playing, 1B back in TRIG and selected: 1A plays its own steps, so a key on 1B leaves it (two octaves up: a note none
+# of its steps has)
+press SEQ
+key 3 down
+wait 30
+key 3 up
+release SEQ
+tap ARP
+expect page 2
+turn K2 -1
+expect l1role 0
+tap EDIT
+tap OCT+
+tap OCT+
+expect octave 2
+tap PLAY
+wait 100
+key 26 down
+wait 300
+expect ln1 103
+expect ln0 <103
+wait 200
+expect ln0 <103
+key 26 up
+wait 30
+# 1A muted (LANES, keyboard mode off for it): it follows again
+tap SEL
+expect keyboard 0
+tap SEQ
+tap SEQ
+key 0 down
+wait 30
+key 0 up
+expect l0mute 1
+tap SEL
+expect keyboard 1
+key 26 down
+wait 30
+expect ln0 103
+key 26 up
+wait 30
+tap SEL
+key 0 down
+wait 30
+key 0 up
+expect l0mute 0
+tap SEL
+tap OCT-
+tap OCT-
+expect octave 0
+# REC while playing: MIDI on lane B's channel records into lane B (3B: channel 6), on the nearest step (its steps
+# half 1A's: past step 0's middle, step 1)
+tap PLAY
+wait 30
+expect playing 0
+tap REC
+tap PLAY
+wait 10
+midi 95 43 64
+wait 125
+midi 85 43 00
+tap REC
+expect l5s01n 67
+tap PLAY
+# a released key's pitch stays until the lane plays a note of its own or another comes (decision 50), so a long
+# release keeps it: stopped, 1A selected
+press SEQ
+key 1 down
+wait 30
+key 1 up
+release SEQ
+expect lane 0
+expect l0cv 583
+key 4 down
+wait 30
+key 4 up
+wait 100
+expect ln0 -1
+expect lv0 750
+# 1B selected (TRIG): 1A followed the key with its note, and both keep it
+press SEQ
+key 3 down
+wait 30
+key 3 up
+release SEQ
+key 7 down
+wait 30
+key 7 up
+wait 100
+expect ln0 -1
+expect lv0 1000
+expect lv1 1000
+# the lanes playing: 1A's first step ends it, 1B (no steps) keeps it
+tap PLAY
+wait 100
+expect l0cv 2583
+expect lv0 2583
+expect lv1 1000
+tap PLAY

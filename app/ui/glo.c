@@ -7,7 +7,7 @@
  *          lane 1A ENDs its cycle; decision 33), K4 CPU (360 or 396 MHz, the unit's, from the next start once saved:
  *          app_cpu_396; decision 45).
  *   LFO, LFO SET: the four global LFOs (ui/lfo.c).
- *   MIDI: K1..K4 the MIDI channel that plays voice 1..4 (its A lane: decision 5), or OFF.
+ *   MIDI: K1..K4 the MIDI channel that plays voice 1..4's A lane, its B lane on the next (1+2; decisions 5, 49), or OFF.
  *   BENCH: K1 quality, K2 voices rendered (1..4), K3 the worst case on them (OFF, ON, ON + FX: every send full, the
  *          delay's and the plate's longest; each voice's gate held open), K4 the view below: TABLE (AUTO's), PROFILE
  *          (where the render's time goes: the mean us a block of each part over the last second), CPU (what an
@@ -381,8 +381,14 @@ static void ch_text(uint32_t v, char *t)
     if (set.midi_ch[v] >= MIDI_OFF) {
         t[0] = 0;
         text_cat(t, "OFF");
-    } else {
+    } else {                                     /* lane A's, and lane B's after it (decision 49): 1+2 */
         fixed_text(set.midi_ch[v] + 1, 0, 0, t);
+        if (midi_b_ch(set.midi_ch[v]) < MIDI_OFF) {
+            char b[4];
+            fixed_text((int32_t)midi_b_ch(set.midi_ch[v]) + 1, 0, 0, b);
+            text_cat(t, "+");
+            text_cat(t, b);
+        }
     }
 }
 
@@ -417,7 +423,8 @@ static void draw_glo(void)
                 cv_text(6, 90, &FONT_XS, set.cpu396 ? "CPU 396 MHZ FROM THE NEXT START: SAVE FIRST" :
                                                       "CPU 360 MHZ FROM THE NEXT START: SAVE FIRST", C_WHITE);
         } else {
-            cv_text(6, 48, &FONT_XS, "A NOTE ON A VOICE'S CHANNEL PLAYS ITS A LANE", C_DIM);
+            cv_text(6, 48, &FONT_XS, "A VOICE'S CHANNEL PLAYS ITS A LANE,", C_DIM);
+            cv_text(6, 64, &FONT_XS, "THE NEXT CHANNEL ITS B LANE (1+2)", C_DIM);
         }
         cv_blit(0, 22);
         cv_begin(240, 102, C_BLACK);

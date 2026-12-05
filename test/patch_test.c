@@ -219,6 +219,27 @@ int main(void)
         c.mute[2] = 1;
         c.lstart[2].gate = GATE_V;
         CHECK(src_at(&c, SRC_L(2, LO_GT), 0) == 0.0f, "a muted lane's gate");
+        c.lstart[2].gate = 0.0f;                 /* a key on the voice's other lane: the gate only (decision 49) */
+        c.lstart[2].cv = 0.5f;
+        c.ovg[2] = 1;
+        CHECK(src_at(&c, SRC_L(2, LO_GT), 0) == GATE_V && src_at(&c, SRC_L(2, LO_CV), 0) == 0.5f,
+              "ovg: the gate up, the lane's own CV, muted too");
+        c.ov[2] = 72;
+        CHECK(src_at(&c, SRC_L(2, LO_CV), 0) == 2.0f && src_at(&c, SRC_L(2, LO_GT), 0) == GATE_V, "a key over it wins");
+        c.ov[2] = -1;
+        c.ovg[2] = 0;
+        CHECK(src_at(&c, SRC_L(2, LO_GT), 0) == 0.0f, "and without it, muted again");
+        c.mute[2] = 0;                           /* a released note's pitch until the lane's own next note (decision 50) */
+        c.hold_cv[2] = 0.75f;
+        c.hold_end[2] = 100;
+        CHECK(src_at(&c, SRC_L(2, LO_CV), 0) == 0.75f && src_at(&c, SRC_L(2, LO_CV), 99) == 0.75f &&
+              src_at(&c, SRC_L(2, LO_GT), 50) == 0.0f, "held: the note's pitch, the lane's gate");
+        CHECK(src_at(&c, SRC_L(2, LO_CV), 100) == 0.5f, "from the lane's own note, its CV");
+        c.ov[2] = 60;
+        CHECK(src_at(&c, SRC_L(2, LO_CV), 0) == 1.0f, "a key over it wins");
+        c.ov[2] = -1;
+        c.hold_end[2] = 0;
+        CHECK(src_at(&c, SRC_L(2, LO_CV), 0) == 0.5f, "none: the lane's");
         c.cl_start = 1;
         {
             uint16_t off[1] = {30};

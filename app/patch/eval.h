@@ -24,6 +24,10 @@ typedef struct {
     const lane_change_t *lch[MX_LANES];         /* and its changes in the block */
     uint32_t nlch[MX_LANES];
     int32_t ov[MX_LANES];                       /* a held key or MIDI note over the lane (-1 none) */
+    uint8_t ovg[MX_LANES];                      /* (no ov) its gate held up, its CV the lane's: a key on the voice's
+                                                 * other lane, B in OSC with FOLLOW A (decision 49) */
+    float hold_cv[MX_LANES];                    /* (no ov) a released key's or MIDI note's pitch, the lane's CV before */
+    uint32_t hold_end[MX_LANES];                /* this sample: the lane's own next note (0: none; decision 50) */
     uint8_t mute[MX_LANES];
     uint32_t wrap_ago[MX_LANES];                /* samples from the lane's last wrap before the block to its start */
     uint8_t cl_start;                           /* the clock (16ths, high their first half) at the start, */
@@ -34,7 +38,8 @@ typedef struct {
     lfo_out_t lfo;                              /* the LFOs this block (read at any sample; every 32 on control rows) */
 } srcctx_t;
 
-lane_out_t ctx_lane(const srcctx_t *c, uint32_t l, uint32_t off);   /* as the voice takes it: a key over it, a mute */
+lane_out_t ctx_lane(const srcctx_t *c, uint32_t l, uint32_t off);   /* as the voice takes it: a key over it (or its
+                                                                     * gate: ovg), a mute */
 float src_at(const srcctx_t *c, uint32_t src, uint32_t off);         /* V */
 float row_cables(const matrix_t *m, uint32_t v, uint32_t d, const srcctx_t *c, uint32_t off);
 /* voice v's inputs at off (the audio rows' pointers left to the caller: eval_audio; clock is RANDOM CLOCK's normal

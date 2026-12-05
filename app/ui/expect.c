@@ -2,7 +2,8 @@
  * Copyright (C) 2026 Roger Klaveness */
 /* The host simulator's checks (host/plat_host.c "expect"; app.h APP_HOST_EXPECT). Part of app.c, host builds only.
  *   vNpM      voice N's panel parameter M (dsp/voice.h VP_*) x 1000        vNmode   its Slope MODE (0..3)
- *   noteN     what voice N sounds (MIDI number, -1 none)
+ *   noteN     what voice N sounds (MIDI number, -1 none); lnL lane L's note as its voice takes it (-1: gate down), lvL
+ *             its CV then (V x 1000, gate up or down: a key's, a held one's, the lane's; decisions 49, 50)
  *   lNx       lane N's setting x: len first div dir swing scale root trans oct role follow mute ofs (OFFSET's
  *             index); lNnow its step; lNcv, lNmod its CV and MOD out now (V x 1000)
  *   lNsSSf    lane N's step SS (two digits) field f: n note, g flags, l length, p probability, m MOD, r ratchet
@@ -274,7 +275,17 @@ int app_expect(const char *what, int *got)
         return 1;
     }
     if (!strncmp(what, "note", 4) && what[4] >= '0' && what[4] <= '3') {
-        *got = now_note[what[4] - '0'];
+        *got = now_lane[2 * (what[4] - '0')];
+        return 1;
+    }
+    if (!strncmp(what, "ln", 2) && what[2] >= '0' && what[2] <= '7' && !what[3]) {   /* lnL: lane L's note as its voice
+                                                                                   * took it last block (-1: gate down) */
+        *got = now_lane[what[2] - '0'];
+        return 1;
+    }
+    if (!strncmp(what, "lv", 2) && what[2] >= '0' && what[2] <= '7' && !what[3]) {   /* lvL: and its CV, mV (gate up
+                                                                                   * or down) */
+        *got = now_lcv[what[2] - '0'];
         return 1;
     }
     if (!strncmp(what, "eq", 2) && what[2] >= '0' && what[2] <= '3' && !what[3]) {   /* eqN: voice N's EQ bands

@@ -31,6 +31,7 @@ static void select_lane(uint32_t l)
     if (l == set.lane)
         return;
     ov_note[set.lane] = -1;                      /* (a key held on the old lane would not find its note off) */
+    ov_follow[set.lane ^ 1u] = -1;
     set.lane = (uint8_t)l;
     set.voice = (uint8_t)(l / 2u);               /* (the voice is always the selected lane's) */
     sq.held = 0;

@@ -11,10 +11,12 @@
 #include "fastmath.h"
 #include "dsp/voice.h"
 #include "dsp/limiter.h"
+#include "dsp/dcblock.h"
 #include "seq/clock.h"
 #include "seq/lane.h"
 #include "seq/scale.h"
 #include "seq/route.h"
+#include "seq/midich.h"
 #include "patch/matrix.h"
 #include "patch/eval.h"
 #include "macro/macro.h"
@@ -35,7 +37,6 @@
  * slot; DESIGN.md section 10, decision 20) */
 #define SET_MAGIC 0x434C3036u            /* "CL06": another magic loads the defaults */
 enum { GRP_EDIT, GRP_GLO, GRP_SEQ, GRP_LANE, GRP_PATCH, GRP_HOME, GRP_PROJ, GRP_FX, GRP_ENV };
-#define MIDI_OFF 16u                     /* settings_t.midi_ch: no channel */
 #define PROJ_NONE 0xFFu                  /* settings_t.proj: no slot (INIT or DEMO loaded) */
 typedef struct {
     uint32_t magic;
@@ -47,7 +48,8 @@ typedef struct {
     int8_t octave;                       /* the keys: -2..+2 */
     uint8_t keyboard;                    /* SCL: the keys play on SEQ and LANES too */
     uint8_t clock_src;                   /* CLK_INT, CLK_MIDI */
-    uint8_t midi_ch[NVOICES];            /* each voice's MIDI channel, 0..15, MIDI_OFF */
+    uint8_t midi_ch[NVOICES];            /* each voice's MIDI channel, 0..15, MIDI_OFF: its lane A; lane B on the next
+                                          * (seq/midich.h, decision 49) */
     uint8_t bench_voices, worst;         /* BENCH */
     uint8_t patch_page;                  /* PATCH or CABLES */
     uint8_t home_page;                   /* HOME: 0 Perform, 1..8 MACRO 1..8 */
@@ -55,7 +57,8 @@ typedef struct {
     uint8_t fx_page;                     /* FX: LEVEL, SEND, PAN, DELAY, REVERB */
     uint8_t env_page;                    /* ENV: 0 SLOPE, 1 CONTOUR (decision 39; set.page is EDIT's own) */
     uint8_t cpu396;                      /* GLO CLOCK K4: the CPU at 396 MHz from the next start (app_cpu_396) */
-    uint8_t rsv[4];
+    uint8_t midi_b;                      /* 1: saved since lane B had a MIDI channel (0: the old defaults move once) */
+    uint8_t rsv[3];
 } settings_t;
 static settings_t set;
 static proj_t prj;                       /* the working project */
@@ -343,8 +346,9 @@ static void settings_defaults(void)
     set.magic = SET_MAGIC;
     for (v = 0; v < NVOICES; v++) {
         set.last_b[v] = 0;
-        set.midi_ch[v] = (uint8_t)v;
+        set.midi_ch[v] = (uint8_t)(2u * v);      /* 1 (+2), 3 (+4), 5 (+6), 7 (+8) */
     }
+    set.midi_b = 1;
     set.voice = set.lane = 0;
     set.group = GRP_EDIT;
     set.page = set.glo_page = set.seq_page = set.lane_page = set.step_page = 0;
@@ -385,6 +389,7 @@ static int settings_ok(void)
     for (v = 0; v < NVOICES; v++)
         if (set.midi_ch[v] > MIDI_OFF)
             return 0;
+    midi_ch_upgrade(set.midi_ch, &set.midi_b);   /* (saved before lane B had a channel: 1, 2, 3, 4 to 1, 3, 5, 7) */
     if (set.group == GRP_PROJ)                   /* (PROJECT is a dialog: the start is on EDIT) */
         set.group = GRP_EDIT;
     if (set.page == 2u || set.page == 3u) {      /* saved before ENV had SLOPE and CONTOUR to itself (decision 39):
@@ -402,9 +407,10 @@ static voice_t voices[NVOICES] PLAT_POOL;
 /* the voices' outputs, two blocks by turns: the cables read last block's (decision 13) while this one's is made */
 static float vbuf[2][NVOICES][NOUT][APP_BLOCK] PLAT_POOL;
 static uint32_t vcur;
+static dcblock_t vdc[NVOICES];           /* each voice's DC blocker (decision 51: after DYN, before the EQ) */
 static eq_t veq[NVOICES];                /* each voice's EQ (decision 41: after DYN, before LEVEL, PAN and SEND) */
-static float eqbuf[NVOICES][APP_BLOCK];  /* its output this block, */
-static const float *mix_in[NVOICES];     /* and what the mix takes of the voice: that, or DYN while the EQ is flat */
+static float eqbuf[NVOICES][APP_BLOCK];  /* the two's output this block (the EQ in place), */
+static const float *mix_in[NVOICES];     /* and what the mix takes of the voice: that */
 static float audio_rows[NVOICES][3][APP_BLOCK];  /* the audio rows' cables (LIN FM, BALANCE IN) a block, and RANDOM
                                                   * CLOCK's (decision 37; not in the pool: the scenes are, 46) */
 static srcctx_t ctx;                     /* the block's sources (patch/eval.h) */
@@ -443,8 +449,14 @@ static const proj_t *rp = &prj;                  /* the project the render plays
 static lane_change_t lch[NLANES][MAXCH];
 static uint32_t nlch[NLANES];
 static volatile int32_t ov_note[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* a held key or MIDI note on the lane */
+static volatile int32_t ov_follow[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};  /* a key on the voice's other lane: the
+                                                 * lane follows it unless it plays its own steps (decision 49) */
+static volatile int32_t ov_hold[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};    /* the render's: the last key's or MIDI
+                                                 * note's pitch on the lane, kept after its release (decision 50) */
 static volatile uint8_t tr_req;          /* the transport, asked by the UI: 1 start, 2 stop */
-static volatile int32_t now_note[NVOICES] = {-1, -1, -1, -1};   /* what each voice sounds, for the screen */
+static volatile int32_t now_lane[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* the note each lane plays at the
+                                                 * block's end as the voice takes it (-1: its gate down) */
+static volatile int32_t now_lcv[NLANES];         /* and its CV then, mV (its gate up or down) */
 static int32_t shown_note[NVOICES] = {-1, -1, -1, -1};          /* each voice's last note, for the screen */
 
 /* the global clock (16ths, high their first half): Random's normal; its edges this block */
@@ -527,13 +539,18 @@ static void render_voice(uint32_t v)
         pf_acc[PF_VO + v] += t - t1;
         pos = next;
     }
-    mix_in[v] = eq_render(&veq[v], &block_panel[v].f[VP_EQ_G1], &block_panel[v].f[VP_EQ_F1], out.dyn, eqbuf[v],
-                          block_n);              /* (DYN, the matrix's source, stays before it) */
+    dc_render(&vdc[v], out.dyn, eqbuf[v], block_n);   /* (DYN, the matrix's source, stays before them: a CV too) */
+    mix_in[v] = eq_render(&veq[v], &block_panel[v].f[VP_EQ_G1], &block_panel[v].f[VP_EQ_F1], eqbuf[v], eqbuf[v],
+                          block_n);
     pf_acc[PF_EQ + v] += plat_ticks24() - t;
+    a = ctx_lane(&ctx, 2u * v + 1u, block_n - 1u);
+    now_lane[2u * v + 1u] = a.gate > 0.0f ? 48 + (int32_t)fm_floorf(a.cv * 12.0f + 0.5f) : -1;
+    now_lcv[2u * v + 1u] = (int32_t)fm_floorf(a.cv * 1000.0f + 0.5f);
     a = ctx_lane(&ctx, 2u * v, block_n - 1u);
-    now_note[v] = a.gate > 0.0f ? 48 + (int32_t)fm_floorf(a.cv * 12.0f + 0.5f) : -1;
-    if (now_note[v] >= 0)
-        shown_note[v] = now_note[v];
+    now_lane[2u * v] = a.gate > 0.0f ? 48 + (int32_t)fm_floorf(a.cv * 12.0f + 0.5f) : -1;
+    now_lcv[2u * v] = (int32_t)fm_floorf(a.cv * 1000.0f + 0.5f);
+    if (now_lane[2u * v] >= 0)
+        shown_note[v] = now_lane[2u * v];
 }
 
 /* what the render costs: the last block, the last second's peak and mean (% of the block's time, x 10), and BENCH's
@@ -709,49 +726,52 @@ static volatile float scope_slope, scope_contour, scope_random, scope_math;
 static volatile uint32_t scope_seq;
 
 /* MIDI in (audio interrupt): the clock's real-time messages with when they came; notes on a voice's channel play its A
- * lane (decision 5) and go to the main loop for recording */
+ * lane, on the next channel its B lane (decisions 5, 49), and go to the main loop for recording */
 static void midi_in(uint32_t t0)
 {
     uint32_t pkt;
     int port;
     while (plat_midi_in(&pkt, &port)) {
-        uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, v;
+        uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, v, b;
         if (st >= 0xF8u || st == 0xF2u) {
             uint32_t ago = (t0 - plat_midi_in_t24()) / PLAT_TICKS_PER_US;   /* us before this block */
             uint32_t at = clk.sample - (ago > 50000u ? 0u : ago * 44u / 1000u);
             clk_midi(&clk, (uint8_t)st, d1 | d2 << 7, at);
             continue;
         }
-        for (v = 0; v < NVOICES; v++) {
-            uint32_t l = 2u * v;
-            if (set.midi_ch[v] != (st & 0x0Fu))
-                continue;
-            if ((st & 0xF0u) == 0xB0u && d1 == 1u) {     /* the sources: mod wheel, aftertouch */
-                midi_src[v][MO_MW] = (float)d2 * (8.0f / 127.0f);
-                continue;
+        for (v = 0; v < NVOICES; v++)
+            for (b = 0; b < 2u; b++) {           /* lane A on the voice's channel, lane B on the next */
+                uint32_t l = 2u * v + b;
+                if ((b ? midi_b_ch(set.midi_ch[v]) : set.midi_ch[v]) != (st & 0x0Fu))
+                    continue;
+                if (!b && (st & 0xF0u) == 0xB0u && d1 == 1u) {   /* the sources, lane A's channel's: mod wheel, AT */
+                    midi_src[v][MO_MW] = (float)d2 * (8.0f / 127.0f);
+                    continue;
+                }
+                if (!b && ((st & 0xF0u) == 0xD0u || (st & 0xF0u) == 0xA0u)) {
+                    midi_src[v][MO_AT] = (float)((st & 0xF0u) == 0xD0u ? d1 : d2) * (8.0f / 127.0f);
+                    continue;
+                }
+                if ((st & 0xF0u) == 0x90u && d2) {
+                    if (!b) {
+                        midi_src[v][MO_NT] = (float)((int32_t)d1 - 48) * (1.0f / 12.0f);
+                        midi_src[v][MO_VEL] = (float)d2 * (8.0f / 127.0f);
+                    }
+                    ov_note[l] = (int32_t)d1;
+                } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
+                    if (ov_note[l] == (int32_t)d1)
+                        ov_note[l] = -1;
+                } else {
+                    continue;
+                }
+                if (mrec_w - mrec_r < 16u) {
+                    midi_rec_t *m = &mrec[mrec_w % 16u];
+                    m->lane = (uint8_t)l;
+                    m->note = (uint8_t)d1;
+                    m->on = (st & 0xF0u) == 0x90u && d2;
+                    mrec_w++;
+                }
             }
-            if ((st & 0xF0u) == 0xD0u || (st & 0xF0u) == 0xA0u) {
-                midi_src[v][MO_AT] = (float)((st & 0xF0u) == 0xD0u ? d1 : d2) * (8.0f / 127.0f);
-                continue;
-            }
-            if ((st & 0xF0u) == 0x90u && d2) {
-                midi_src[v][MO_NT] = (float)((int32_t)d1 - 48) * (1.0f / 12.0f);
-                midi_src[v][MO_VEL] = (float)d2 * (8.0f / 127.0f);
-                ov_note[l] = (int32_t)d1;
-            } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
-                if (ov_note[l] == (int32_t)d1)
-                    ov_note[l] = -1;
-            } else {
-                continue;
-            }
-            if (mrec_w - mrec_r < 16u) {
-                midi_rec_t *m = &mrec[mrec_w % 16u];
-                m->lane = (uint8_t)l;
-                m->note = (uint8_t)d1;
-                m->on = (st & 0xF0u) == 0x90u && d2;
-                mrec_w++;
-            }
-        }
     }
 }
 
@@ -910,6 +930,22 @@ static void host_tap(const int32_t *lr, uint32_t n)
 }
 #endif
 
+/* where lane l plays a note of its own in this block of n (its gate up, or its CV moved: a released key's pitch ends
+ * there, decision 50): 0 when its gate is up from the start, n when it plays none */
+static uint32_t lane_own_note(uint32_t l, uint32_t n)
+{
+    float cv = ctx.lstart[l].cv;
+    uint32_t i;
+    if (ctx.lstart[l].gate > 0.0f)
+        return 0;
+    for (i = 0; i < nlch[l]; i++) {
+        if (lch[l][i].o.gate > 0.0f || lch[l][i].o.cv != cv)
+            return lch[l][i].off;
+        cv = lch[l][i].o.cv;
+    }
+    return n;
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t t0 = plat_ticks24(), t1, t2, th, v, l, i, us, pct10, on2, sv;
@@ -959,7 +995,28 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         ctx.lch[l] = lch[l];
         ctx.nlch[l] = nlch[l];
         ctx.ov[l] = ov_note[l];
+        ctx.ovg[l] = 0;
         ctx.mute[l] = rlane(l).mute;
+        if (ctx.ov[l] < 0 && ov_follow[l] >= 0 &&
+            !(clk.running && !rlane(l).mute && !lane_empty(&rlane(l)))) {   /* a key on the voice's other lane, this
+                                                 * one not playing its own steps (decision 49): its note and gate, or
+                                                 * with B in OSC FOLLOW A (B's notes intervals, A's pitches) the gate */
+            const lane_t *lb = &rlane(l | 1u);
+            if (lb->role == ROLE_OSC && lb->follow)
+                ctx.ovg[l] = 1;
+            else
+                ctx.ov[l] = ov_follow[l];
+        }
+        ctx.hold_end[l] = 0;
+        if (ctx.ov[l] >= 0) {                    /* a key's or MIDI note's pitch stays after its release, until the
+                                                  * lane plays a note of its own or another comes (decision 50) */
+            ov_hold[l] = ctx.ov[l];
+        } else if (ov_hold[l] >= 0) {
+            ctx.hold_end[l] = lane_own_note(l, n);
+            ctx.hold_cv[l] = (float)(ov_hold[l] - 48) * (1.0f / 12.0f);
+            if (ctx.hold_end[l] < n)
+                ov_hold[l] = -1;
+        }
         ctx.wrap_ago[l] = wrap_ago[l];
     }
     ctx.cl_start = cl_start;
@@ -1122,7 +1179,7 @@ void app_panic(void)
 {
     uint32_t v;
     for (v = 0; v < NLANES; v++)
-        ov_note[v] = -1;
+        ov_note[v] = ov_follow[v] = ov_hold[v] = -1;
     clk_stop(&clk);
     for (v = 0; v < NVOICES; v++)
         voice_init(&voices[v], &prj.panel[v], 1u + v);
@@ -1482,6 +1539,7 @@ void app_init(void)
     for (v = 0; v < NVOICES; v++) {
         voice_init(&voices[v], &prj.panel[v], 1u + v);
         eq_init(&veq[v]);
+        dc_init(&vdc[v]);
     }
     for (v = 0; v < NLANES; v++) {
         lane_run_init(&lrun[v], 0x9E3779B9u * (v + 1u));

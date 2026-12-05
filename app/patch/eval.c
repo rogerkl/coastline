@@ -13,9 +13,14 @@ lane_out_t ctx_lane(const srcctx_t *c, uint32_t l, uint32_t off)
     if (c->ov[l] >= 0) {
         o.cv = (float)(c->ov[l] - 48) * (1.0f / 12.0f);
         o.gate = GATE_V;
-    } else if (c->mute[l]) {
-        o.gate = 0.0f;
+        return o;
     }
+    if (off < c->hold_end[l])                   /* a released note's pitch, until the lane's own next note */
+        o.cv = c->hold_cv[l];
+    if (c->ovg[l])
+        o.gate = GATE_V;
+    else if (c->mute[l])
+        o.gate = 0.0f;
     return o;
 }
 

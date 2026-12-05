@@ -57,8 +57,9 @@ What is wired inside each voice, as on the 0-Coast:
 - Contour opens Dynamics. The Triangle is the fundamental side of Balance.
 - The clock (16ths) is Random's clock.
 
-After the voice's output comes its **EQ** (section 4), then LEVEL, PAN and the FX send. Cables from the voice's DYN
-output take the sound before the EQ.
+After the voice's output comes a DC blocker (a high-pass at 5 Hz, so a Slope into BAL IN doesn't push the sound off
+centre), then its **EQ** (section 4), LEVEL, PAN and the FX send. Cables from the voice's DYN output take the sound
+before both, offset and all.
 
 Signals are modelled in volts, as on the hardware: Triangle and Square ±5 V, Slope and Contour 0–8 V.
 
@@ -260,14 +261,22 @@ directly.
 
 - On the EDIT, ENV, PATCH, GLO and FX pages the keys **play the selected lane**, and on LANE the white keys do: a held key
   takes over its pitch and gate (the lane runs on underneath). OCT− / OCT+ shift the keys an octave.
+- **The voice's other lane plays along**, so a key sounds the whole voice: lane A's gate opens Contour, lane B's
+  triggers Slope (TRIG) or resets it (OSC). It takes the key's note and gate, unless it is playing its own steps (the
+  lanes running, the lane not muted, and steps in it), when it carries on with them. With lane B in OSC with
+  FOLLOW A, B's notes are intervals, so the other lane takes only the gate: with A selected, Slope stays at the key
+  plus B's interval; with B selected, A keeps its pitch and the key sets the interval.
+- **A released key keeps its pitch** (on both lanes, if the other one took its note), so a long release doesn't jump
+  back to the lane's last note. It stays until the lane plays a note of its own or you play another. MIDI notes do the
+  same.
 - On SEQ and LANES the white keys are steps and lane mutes; on the HOME pages keys 1–4 turn the voices on and off and
   5–16 pick the scenes (section 8). **SCL** (tapped) turns **keyboard mode** on (lit), so they play there too; tap
   again for off.
 - **SCL held**: K1 sets the global scale, K2 its root (lanes with scale GLOBAL follow them). On the SLOPE page in
   LOCK, the keys set Slope's interval instead (section 4); black keys 1–8 then pick no lane (SEQ or ARP held do). On
   the EQ page, K1–K4 set the bands' frequencies instead (section 4).
-- **REC** arms recording (lit). Notes from the keys, or MIDI on the voice's channel (into its A lane), are written into
-  the lane:
+- **REC** arms recording (lit). Notes from the keys (into the selected lane only), or MIDI on a lane's channel (the
+  voice's channel for its A lane, the next one for its B lane), are written into the lane:
   - while playing, on the nearest step, with the gate as long as the note was held;
   - while stopped (step record), at the cursor (shown on SEQ), which then moves on. PRESETS moves the cursor, for a
     rest.
@@ -312,7 +321,7 @@ after the level. The mix reads them every 32 samples; they never make a loop.
 - each voice's TRI, SQR, SLP, EOC, CON, EON, DYN, RND, MTH (`1.SLP`);
 - each lane's CV, GT, MOD and WRP, a 5 ms pulse as its cycle begins (`2B.CV`);
 - CLK (16ths);
-- on each voice's MIDI channel NT, VEL, MW (mod wheel) and AT (aftertouch) (`M1.VEL`);
+- on each voice's MIDI channel (its A lane's) NT, VEL, MW (mod wheel) and AT (aftertouch) (`M1.VEL`);
 - OFS, a steady +8 V;
 - the four LFOs' SIN, SQR and assignable wave, named by its shape (`LF1.SIN`, `LF1.SQR`, `LF1.TRI`; GLO's LFO pages).
   They come after OFS; PRESETS jumps to them. They are read every sample on LIN FM and BAL IN, and every 32 samples
@@ -507,7 +516,7 @@ channels and the BENCH settings to the unit (section 10).
 | --- | --- | --- | --- | --- |
 | GLOBAL | QUALITY: alias control, NONE, ADAA, 2X (default), 4X | OVERDRIVE: Lin FM above 80 % overdrives | DRIFT: each voice's pitch wanders (up to ±6 cents) | WOODINESS: Dynamics closes slowly, like a vactrol (up to about a second) |
 | CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene, or a project loaded while playing, starts: BAR, STEP or 1A END (section 8) | CPU: 360 MHZ (default) or 396 MHZ, from the next start once saved |
-| MIDI | Voice 1's channel (1–16, OFF) | Voice 2's | Voice 3's | Voice 4's |
+| MIDI | Voice 1's channel (1–16, OFF; default 1): its lane A, and the next channel its lane B (`1+2`) | Voice 2's (default 3) | Voice 3's (5) | Voice 4's (7) |
 | BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate); each voice's gate held open | VIEW: TABLE, PROFILE, CPU, VOICE |
 
 ![GLO's CLOCK page: playing at 120 BPM on the internal clock](img/screen-clock.png "CLOCK")
@@ -795,7 +804,8 @@ Connected by USB, the FM-1 is also an audio input for the computer or phone: its
 you would any other input. It goes at 44.1 or 48 kHz, whichever the computer or phone asks for, and in time with the
 computer's or phone's clock rather than its own (44,117.6 Hz), so a long recording stays clean and in tune. If a
 phone records it with clicks at 44.1 kHz, set the app to 48 kHz: some phones take only 44 of the 45 frames the FM-1
-sends in some milliseconds at 44.1 kHz.
+sends in some milliseconds at 44.1 kHz. Each voice's DC blocker keeps an offset (a Slope into BAL IN, say) out of the
+recording, as the analogue outputs' capacitors do.
 
 ## 12. What is not there yet
 

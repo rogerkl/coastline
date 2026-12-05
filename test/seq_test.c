@@ -9,6 +9,7 @@
 #include "scale.h"
 #include "clock.h"
 #include "lane.h"
+#include "midich.h"
 
 #define BLK 256u
 #define N (44118L * 12L)
@@ -507,6 +508,22 @@ int main(void)
             CHECK(cnt == 0, "and once (%u changes)", cnt);
         }
         sw_b = 0;
+    }
+
+    /* the voices' MIDI channels (decision 49): lane B on the next, none past 16 or OFF; the old defaults moved once */
+    CHECK(midi_b_ch(0) == 1u && midi_b_ch(14) == 15u && midi_b_ch(15) == MIDI_OFF && midi_b_ch(MIDI_OFF) == MIDI_OFF,
+          "lane B's channel");
+    {
+        uint8_t ch[4] = {0, 1, 2, 3}, flag = 0;
+        CHECK(midi_ch_upgrade(ch, &flag) && ch[0] == 0u && ch[1] == 2u && ch[2] == 4u && ch[3] == 6u && flag == 1u,
+              "the old defaults: 1, 3, 5, 7");
+        ch[1] = 1u;
+        ch[2] = 2u;
+        ch[3] = 3u;
+        CHECK(!midi_ch_upgrade(ch, &flag) && ch[1] == 1u && ch[3] == 3u, "set by hand since: kept");
+        flag = 0;
+        ch[0] = 9u;
+        CHECK(!midi_ch_upgrade(ch, &flag) && ch[0] == 9u && ch[1] == 1u && flag == 1u, "other channels: kept");
     }
     return done("seq");
 }
