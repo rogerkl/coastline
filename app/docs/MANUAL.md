@@ -264,8 +264,9 @@ directly.
 - **The voice's other lane plays along**, so a key sounds the whole voice: lane A's gate opens Contour, lane B's
   triggers Slope (TRIG) or resets it (OSC). It takes the key's note and gate, unless it is playing its own steps (the
   lanes running, the lane not muted, and steps in it), when it carries on with them. With lane B in OSC with
-  FOLLOW A, B's notes are intervals, so the other lane takes only the gate: with A selected, Slope stays at the key
-  plus B's interval; with B selected, A keeps its pitch and the key sets the interval.
+  FOLLOW A, B's notes are intervals, so the key's note goes to lane A whichever of the two is selected, and B takes
+  only the gate: Slope stays at the key plus B's own interval (from its steps; unison when it has none). While lane A
+  plays its own steps, a key on B sets B's interval instead. MIDI on B's channel always sets the interval.
 - **A released key keeps its pitch** (on both lanes, if the other one took its note), so a long release doesn't jump
   back to the lane's last note. It stays until the lane plays a note of its own or you play another. MIDI notes do the
   same.

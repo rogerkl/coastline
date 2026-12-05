@@ -453,6 +453,7 @@ static volatile int32_t ov_follow[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};  /
                                                  * lane follows it unless it plays its own steps (decision 49) */
 static volatile int32_t ov_hold[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};    /* the render's: the last key's or MIDI
                                                  * note's pitch on the lane, kept after its release (decision 50) */
+static uint8_t hold_iv[NLANES];                  /* and whether it was an interval (B in OSC FOLLOW A) */
 static volatile uint8_t tr_req;          /* the transport, asked by the UI: 1 start, 2 stop */
 static volatile int32_t now_lane[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* the note each lane plays at the
                                                  * block's end as the voice takes it (-1: its gate down) */
@@ -948,7 +949,7 @@ static uint32_t lane_own_note(uint32_t l, uint32_t n)
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t t0 = plat_ticks24(), t1, t2, th, v, l, i, us, pct10, on2, sv;
+    uint32_t t0 = plat_ticks24(), t1, t2, th, v, l, i, us, pct10, on2, sv, a_took, iv;
     float gain = (float)master_q12 * (1.0f / 4096.0f), k;
     int was = clk.running, gs = rp->gscale, groot = rp->groot;
     if (n > APP_BLOCK)
@@ -991,26 +992,43 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         for (i = 0; i < NMO; i++)
             ctx.midi[v][i] = midi_src[v][i];
     }
+    a_took = 0;                                  /* voices whose A lane took the key on their B (decision 52) */
     for (l = 0; l < NLANES; l++) {
         ctx.lch[l] = lch[l];
         ctx.nlch[l] = nlch[l];
+        int32_t fo = ov_follow[l];
         ctx.ov[l] = ov_note[l];
         ctx.ovg[l] = 0;
         ctx.mute[l] = rlane(l).mute;
-        if (ctx.ov[l] < 0 && ov_follow[l] >= 0 &&
+        if ((l & 1u) && (a_took >> (l / 2u) & 1u) && ctx.ov[l] == ov_follow[l - 1u]) {   /* the key on this B lane went to
+                                                 * A (below): B takes only its gate, its interval its own */
+            ctx.ov[l] = -1;
+            ctx.ovg[l] = 1;
+        }
+        if (ctx.ov[l] < 0 && fo >= 0 &&
             !(clk.running && !rlane(l).mute && !lane_empty(&rlane(l)))) {   /* a key on the voice's other lane, this
-                                                 * one not playing its own steps (decision 49): its note and gate, or
-                                                 * with B in OSC FOLLOW A (B's notes intervals, A's pitches) the gate */
+                                                 * one not playing its own steps (decision 49): its note and gate; with
+                                                 * B in OSC FOLLOW A (B's notes intervals, A's pitches) B takes only the
+                                                 * gate, and a key on B is A's note, B its gate (decision 52) */
             const lane_t *lb = &rlane(l | 1u);
-            if (lb->role == ROLE_OSC && lb->follow)
+            if (!(lb->role == ROLE_OSC && lb->follow)) {
+                ctx.ov[l] = fo;
+            } else if (l & 1u) {
                 ctx.ovg[l] = 1;
-            else
-                ctx.ov[l] = ov_follow[l];
+            } else {
+                ctx.ov[l] = fo;
+                a_took |= 1u << (l / 2u);
+            }
         }
         ctx.hold_end[l] = 0;
+        iv = (l & 1u) && rlane(l).role == ROLE_OSC && rlane(l).follow;   /* (its notes intervals) */
         if (ctx.ov[l] >= 0) {                    /* a key's or MIDI note's pitch stays after its release, until the
                                                   * lane plays a note of its own or another comes (decision 50) */
             ov_hold[l] = ctx.ov[l];
+            hold_iv[l] = iv;
+        } else if (ov_hold[l] >= 0 && hold_iv[l] != iv) {
+            ov_hold[l] = -1;                     /* the lane's role changed since: a pitch is no interval, nor the other
+                                                  * way round (decision 52) */
         } else if (ov_hold[l] >= 0) {
             ctx.hold_end[l] = lane_own_note(l, n);
             ctx.hold_cv[l] = (float)(ov_hold[l] - 48) * (1.0f / 12.0f);

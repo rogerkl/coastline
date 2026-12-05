@@ -109,8 +109,9 @@ expect ln0 55
 key 2 up
 wait 30
 expect ln0 -1
-# 1B in OSC with FOLLOW A (LANE's MORE): its notes are intervals, so the other lane takes only the gate. 1B selected:
-# A keeps its pitch
+# 1B in OSC with FOLLOW A (LANE's MORE): its notes are intervals, so a key's note is A's and B takes only the gate,
+# its interval its own (decision 52). 1B selected: A plays the key, B in unison (its own CV C3; the pitch it kept from
+# its TRIG time, 55, is no interval: dropped), and after the release A keeps the key's pitch, B no interval
 tap ARP
 tap ARP
 tap ARP
@@ -121,15 +122,18 @@ expect l1role 1
 expect l1follow 1
 tap EDIT
 expect l0cv 583
+expect l1cv 0
 key 4 down
 wait 30
-expect ln1 57
-expect ln0 55
+expect ln0 57
+expect ln1 48
 key 4 up
 wait 30
 expect ln0 -1
 expect ln1 -1
-# 1A selected: B keeps its interval, the last key's on it (+9: decision 50; its own CV C3)
+expect lv0 750
+expect lv1 0
+# 1A selected: the same
 press SEQ
 key 1 down
 wait 30
@@ -140,21 +144,16 @@ expect l1cv 0
 key 4 down
 wait 30
 expect ln0 57
-expect ln1 57
+expect ln1 48
 key 4 up
 wait 30
-# playing, 1B back in TRIG and selected: 1A plays its own steps, so a key on 1B leaves it (two octaves up: a note none
-# of its steps has)
+# playing, 1B selected: 1A plays its own steps, so a key on 1B leaves it (two octaves up: a note none of its steps
+# has) and is B's own, its interval
 press SEQ
 key 3 down
 wait 30
 key 3 up
 release SEQ
-tap ARP
-expect page 2
-turn K2 -1
-expect l1role 0
-tap EDIT
 tap OCT+
 tap OCT+
 expect octave 2
@@ -168,7 +167,11 @@ wait 200
 expect ln0 <103
 key 26 up
 wait 30
-# 1A muted (LANES, keyboard mode off for it): it follows again
+# 1B back in TRIG; 1A muted (LANES, keyboard mode off for it): it follows again
+tap ARP
+expect page 2
+turn K2 -1
+expect l1role 0
 tap SEL
 expect keyboard 0
 tap SEQ

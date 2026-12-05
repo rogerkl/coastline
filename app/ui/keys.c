@@ -6,8 +6,9 @@
  *   was used while they were held. On the HOME pages white keys 1..4 turn the voices on and off and 5..16 pick the
  *   scenes (SAVE held: a scene copy, ui/project.c; ui/macro.c; decision 46), unless keyboard mode is on. Everywhere
  *   else, and on SEQ and LANES with keyboard mode on, the keys play the selected lane: a held key takes over its CV
- *   and gate. The voice's other lane follows the key unless it plays its own steps (ov_follow: its note and gate, or
- *   only its gate with B in OSC FOLLOW A; the render decides, decision 49). OCT-/OCT+ shift them.
+ *   and gate. The voice's other lane follows the key unless it plays its own steps (ov_follow: its note and gate; with
+ *   B in OSC FOLLOW A the key's note is A's and B takes only its gate; the render decides, decisions 49, 52).
+ *   OCT-/OCT+ shift them.
  *   SCL: a tap turns keyboard mode on or off; held, K1 sets the global scale and K2 its root, and on SLOPE in LOCK the
  *   keys set the interval (ui/edit.c slope_key: C4 0, C5 +12; decision 38), black keys 1..8 then no lane.
  *   REC: armed (lit), notes played (keys into the selected lane, or MIDI on a lane's channel: the voice's for its A
@@ -230,8 +231,9 @@ static void keys_input(uint32_t btn, uint32_t keys)
                 kb.note[k] = note;
                 kb.lane_of[k] = set.lane;
                 kb.at[k] = plat_ms();
+                ov_follow[set.lane ^ 1u] = note;   /* (the voice's other lane, decision 49; first, so the render
+                                                    * never sees a key on a FOLLOW A lane B without it: decision 52) */
                 ov_note[set.lane] = note;
-                ov_follow[set.lane ^ 1u] = note;   /* (the voice's other lane, decision 49) */
                 rec_down(set.lane, note);
             }
         } else if (!(keys & bit) && (ui.keys & bit)) {   /* up */
