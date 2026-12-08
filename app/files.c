@@ -35,13 +35,22 @@ static uint32_t part_obj(uint32_t s, uint32_t id)   /* slot s's part id (projfil
     return id == 0u ? OBJ_PROJ0 + 2u * s : scn_obj(s, id - 1u);
 }
 
-static void slot_parts(uint32_t s, uint32_t *len)   /* what slot s holds: each part's length, 0 none */
+/* what slot s holds: each part's length, 0 none. Looked up once (io_slot, until a save or a restore: io_forget): on the
+ * FM-1 each part's lookup reads the pool's headers and checks its payload, ~55 ms a project of 16 KB, and the companion
+ * asks the lengths at every piece it reads, 64 of them in a sum of that project */
+static void slot_parts(uint32_t s, uint32_t *len)
 {
     uint32_t id;
-    for (id = 0; id < PF_NPART; id++) {
-        int n = plat_store_size(part_obj(s, id));
-        len[id] = n > 0 ? (uint32_t)n : 0u;
+    if (io_slot != (int32_t)s) {
+        for (id = 0; id < PF_NPART; id++) {
+            int n = plat_store_size(part_obj(s, id));
+            io_parts[id] = n > 0 ? (uint32_t)n : 0u;
+        }
+        io_slot = (int32_t)s;
+        io_scans++;
     }
+    for (id = 0; id < PF_NPART; id++)
+        len[id] = io_parts[id];
 }
 
 static int part_load(void *ctx, uint32_t id, uint8_t *dst, uint32_t max)   /* pf_read's: into app_io_buf, once */

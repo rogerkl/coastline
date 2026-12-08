@@ -5,10 +5,11 @@
 through fm1-base's tools/fm1_companion.py, with the host simulator (coastline_host --serve) as the FM-1: what the
 PROJECTS page and fm1_companion.py get. Checked: the hello (COASTLINE, "files=projects/1") and the 40 files (names,
 kinds, flags, rooms); a project saved on the device read as a file and parsed here (head, records, tail, the name at
-28), written into another slot and read back byte for byte (a write cut short resumed), its scenes stored; damaged,
-wrong-kind, newer and too-large files refused with the slot unchanged; writes and deletes refused while playing, reads
-not; the working project's own slot replaced (dirty, pusb; a SAVE asks first, then saves); a delete empties a slot; a
-preset saved on the device read, written into another, damaged ones refused, deleted.
+28), its parts' lengths looked up once for the whole read and again after a save (files.c io_slot), written into
+another slot and read back byte for byte (a write cut short resumed), its scenes stored; damaged, wrong-kind, newer and
+too-large files refused with the slot unchanged; writes and deletes refused while playing, reads not; the working
+project's own slot replaced (dirty, pusb; a SAVE asks first, then saves); a delete empties a slot; a preset saved on
+the device read, written into another, damaged ones refused, deleted.
     test/files_test.py [HOST]          (test/run.sh: after the host build; HOST app/build/host/coastline_host)"""
 import struct
 import sys
@@ -123,7 +124,10 @@ def main():
     link.run(300)
     expect(link, "slot0", 1)
     expect(link, "proj", 0)
+    expect(link, "fscan", ">-1")                 # (the count from here)
     data = c.read(0)
+    expect(link, "fscan", 1)                     # (the parts' lengths looked up once, not at each piece: ~55 ms each on
+                                                 # the FM-1, a sum's 64 pieces 3.4 s, past the page's patience)
     check("its size as listed", len(data) == c.files()[0]["size"] and len(data) > 3000, len(data))
     try:
         parts = parse(data)
@@ -190,9 +194,11 @@ def main():
     tap(link, B_SAVE)                            # OVERWRITE? (not saved)
     link.run(300)
     check("a SAVE asks first: not saved", c.read(0) == other)
+    expect(link, "fscan", ">-1")                 # (slot 1's lengths held from that read)
     tap(link, B_SAVE)                            # again: saved
     link.run(300)
     check("again: saved (the working project's name)", c.read(0) == data, name_of(c.read(0)))
+    expect(link, "fscan", 1)                     # (the save forgot the lengths read before it)
     expect(link, "pusb", 0)
     expect(link, "dirty", 0)
 

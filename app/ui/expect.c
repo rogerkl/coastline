@@ -32,7 +32,9 @@
  *   simulator's store unless "room N" says), pq (the PROJECT entry asked for while playing, decision 40: 0..7 a slot, 8
  *   INIT, 9 DEMO; -1 none), eqN (voice N's EQ: its bands running, bit b band b; decision 41), bview (BENCH's view: 0
  *   TABLE, 1 PROFILE, 2 CPU, 3 VOICE), cpu396 (GLO CLOCK's CPU: 1 396 MHz from the next start), pusb (the working
- *   project's slot written or emptied over USB since: decision 48).
+ *   project's slot written or emptied over USB since: decision 48), fscan (the times files.c looked up a slot's parts
+ *   in the store since the last fscan check, which starts the count again: once a file read over USB, again after a
+ *   save; --serve passes the app only its expects).
  * Commands: "profile NAME" (the render's parts, BENCH's PROFILE, printed), "room N" (the store's sectors free from now
  *   on, for STORE FULL; -1 none counted), "hash NAME", "raw FILE", "demo shipped" (below) */
 
@@ -291,6 +293,11 @@ int app_expect(const char *what, int *got)
     if (!strncmp(what, "eq", 2) && what[2] >= '0' && what[2] <= '3' && !what[3]) {   /* eqN: voice N's EQ bands
                                                                                  * running (bits) */
         *got = veq[what[2] - '0'].on;
+        return 1;
+    }
+    if (!strcmp(what, "fscan")) {                /* (counted again from this check) */
+        *got = (int)io_scans;
+        io_scans = 0;
         return 1;
     }
     if (!strncmp(what, "ch", 2) && what[2] >= '0' && what[2] <= '3') {

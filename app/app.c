@@ -72,6 +72,16 @@ uint8_t app_io_buf[PLAT_STORE_MAX] __attribute__((aligned(4))) PLAT_POOL;   /* (
 static int32_t io_obj = -1;              /* the store object app_io_buf holds (files.c's reads: a part loaded once), -1
                                           * none: a save, a backup or a preset's file in it since */
 static int io_len;
+static int32_t io_slot = -1;             /* the slot whose parts' lengths io_parts holds (files.c: looked up in the store
+                                          * once a file, not at each piece the companion reads), -1 none: a save or a
+                                          * restore since (io_forget) */
+static uint32_t io_parts[PF_NPART];
+static uint32_t io_scans;                /* the times files.c looked them up (the simulator's "fscan") */
+static void io_forget(void)              /* the store changed: what app_io_buf and io_parts hold, gone */
+{
+    io_obj = -1;
+    io_slot = -1;
+}
 static volatile uint8_t scene_play;      /* the scene playing (the render's): its lanes are `lanes` */
 static uint16_t scenes_used;             /* bit k: scene k has anything in it (scene_used; scene_frame keeps it, a scene
                                           * a frame): the HOME pages' boxes and keys (decision 46) */
@@ -1398,7 +1408,7 @@ void app_flash_window(int start)                 /* (interrupts off) a window's 
 static int store_save(uint32_t obj, const void *src, uint32_t len)   /* plat_store_save, its windows paced */
 {
     int rc;
-    io_obj = -1;
+    io_forget();
     flash_pace = 1;
     rc = plat_store_save(obj, src, len);
     flash_pace = 0;
@@ -1540,11 +1550,11 @@ void app_backup_flush(void)
 void app_backup_hold(int on)
 {
     save_hold = (uint8_t)(on != 0);
-    io_obj = -1;                                 /* (a restore takes app_io_buf) */
+    io_forget();                                 /* (a restore takes app_io_buf and rewrites the store) */
 }
 void app_backup_restored(void)
 {
-    io_obj = -1;
+    io_forget();
     proj_take(load_all());
     unit_dirty = 0;
 }

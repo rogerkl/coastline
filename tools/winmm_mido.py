@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 Roger Klaveness
 """A mido backend over Windows' winmm (ctypes): SysEx in, every message out. For fm1-base's tools on a Windows Python
-that has no python-rtmidi wheel. Input keeps SysEx only (no callback: its buffers are polled); mido.set_backend('winmm_mido')."""
+that has no python-rtmidi wheel. Input keeps SysEx only; its buffers are polled, by a thread of its own when it is
+opened with a callback (fm1_install.py's and fm1_companion.py's links: without it they heard no answer);
+mido.set_backend('winmm_mido')."""
 import ctypes
+import threading
 import time
 from ctypes import wintypes
 
@@ -90,7 +93,7 @@ def _index(name, names):
 class Input(ports.BaseInput):
     _locking = False
 
-    def _open(self, **kwargs):
+    def _open(self, callback=None, **kwargs):
         i, self.name = _index(self.name, _ins())
         h = H()
         r = winmm.midiInOpen(ctypes.byref(h), i, 0, 0, 0)   # (CALLBACK_NULL: SysEx buffers, polled)
@@ -107,6 +110,18 @@ class Input(ports.BaseInput):
             self._bufs.append((b, hd))
         winmm.midiInStart(h)
         self._device_type = "winmm"
+        self._cb_stop, self._cb_thread = False, None
+        if callback:
+            self._cb_thread = threading.Thread(target=self._cb_loop, args=(callback,), daemon=True)
+            self._cb_thread.start()
+
+    def _cb_loop(self, callback):                # (the only reader while a callback is set)
+        while not self._cb_stop:
+            m = self.receive(block=False)
+            if m is None:
+                time.sleep(0.001)
+            else:
+                callback(m)
 
     def _pump(self):
         while self._bufs and self._bufs[0][1].dwFlags & MHDR_DONE:
@@ -130,6 +145,9 @@ class Input(ports.BaseInput):
         return self.receive(block=False)
 
     def _close(self):
+        self._cb_stop = True
+        if self._cb_thread and self._cb_thread is not threading.current_thread():
+            self._cb_thread.join(1.0)
         winmm.midiInStop(self._h)
         winmm.midiInReset(self._h)
         for _, hd in self._bufs:

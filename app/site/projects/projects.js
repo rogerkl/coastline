@@ -80,7 +80,8 @@ $("connect").onclick = async () => {
 async function use(f) {
   $("pick").hidden = true;
   if (dev) dev.close();
-  dev = new Companion(f.input, f.output);
+  dev = new Companion(f.input, f.output, { timeout: 3000 });   // (a whole project's sum is read and checked from the
+                                                               // FM-1's flash in one request: up to ~0.5 s)
   hello = f.hello;
   for (const c of ["projCard", "presetCard", "allCard"]) $(c).hidden = false;
   say(`Connected to COASTLINE ${hello.appVersion} on ${f.name}. Reading what it has…`);
