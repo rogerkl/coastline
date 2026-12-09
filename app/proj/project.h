@@ -4,7 +4,7 @@
  * object for proj_t, one for each scene that has anything in it: scene_t, its lanes and locks), the voice presets (two
  * objects of 16), the names, and the copies (a voice, a lane, a scene). A preset keeps its voice's patch rows; given
  * to another voice, the sources that were the voice's own (its outputs, its lanes, its MIDI channel) become the new
- * voice's. */
+ * voice's. It keeps its B lane's ROLE and FOLLOW A too, which a load with the rows sets (decision 53). */
 #pragma once
 #include <stdint.h>
 #include "../dsp/voice.h"
@@ -81,7 +81,11 @@ typedef struct {
     int8_t eq_g[EQ_BANDS];                      /* the EQ's gains, half dB */
     uint8_t eq_f[EQ_BANDS];                     /* its frequencies, semitones above 20 Hz */
     row_t row[NDST];
+    uint8_t brole;                              /* its B lane's ROLE: 1 + ROLE_*, 0 none (decision 53: the padding of the
+                                                 * presets saved before, zero; older firmwares don't read it) */
+    uint8_t bfollow;                            /* and its FOLLOW A */
 } vpreset_t;
+_Static_assert(sizeof(vpreset_t) == 236u, "a preset's size is VP04's (16 to a store object, the files' 240 bytes)");
 
 typedef struct {
     uint32_t magic;
@@ -137,8 +141,14 @@ void preset_take(vpreset_t *pr, const proj_t *p, uint32_t v);  /* voice v into a
 void preset_panel(const vpreset_t *pr, voice_panel_t *out);    /* its panel, unpacked */
 void preset_give(const vpreset_t *pr, proj_t *p, uint32_t v, int with_patch);   /* a preset into voice v: its panel
                                                                                   * and name, its rows if asked */
-void preset_init(vpreset_t *pr);                /* INIT: the default panel, the normals only */
+void preset_init(vpreset_t *pr);                /* INIT: the default panel, the normals only, B in TRIG (FOLLOW A on) */
 void voice_copy(proj_t *p, uint32_t from, uint32_t to);   /* panel, name and patch rows */
+/* a voice's B lane ROLE and FOLLOW A (decision 53), which a preset and a voice copy carry: into the scenes s[NSCENES]
+ * that have anything in them (scene_used, as they were before) and those in live (bit k: scene k, the ones playing or
+ * about to), not the other empty ones (they stay as INIT has them, and unstored) */
+void preset_lane_take(vpreset_t *pr, const lane_t *b);   /* b: the voice's B lane (the playing scene's) */
+void preset_lane_give(const vpreset_t *pr, scene_t *s, uint32_t live, uint32_t v);   /* none (brole 0): nothing */
+void voice_lanes_copy(scene_t *s, uint32_t live, uint32_t from, uint32_t to);   /* each scene's from its own */
 void lane_copy(lane_t *dst, const lane_t *src); /* steps and settings; the target keeps its role, FOLLOW and mute */
 void scene_copy(scene_t *s, uint32_t from, uint32_t to);   /* scene from's lanes and locks (s[NSCENES]) into scene to */
 uint32_t proj_crc(const void *d, uint32_t n);   /* zlib's CRC-32 (what a save would write: unchanged, not written) */

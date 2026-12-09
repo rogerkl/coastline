@@ -381,7 +381,7 @@ SLOPE's **Mode** is one knob for Cycle and Track: ONE-SHOT, CYCLE, CAL, LOCK (Ca
 
 - **Project** = 4 voices + matrix + 12 scenes of 8 lanes + macro pages + tempo. A handful of slots, plus import/export
   over USB.
-- **Voice presets** (panel settings of one voice, optionally its patch rows) can be loaded into any voice and copied between voices (EDIT, hold SAVE + ALGORITHM to pick the target voice).
+- **Voice presets** (panel settings of one voice, optionally its patch rows and its B lane's role and FOLLOW A: decision 53) can be loaded into any voice and copied between voices (EDIT, hold SAVE + ALGORITHM to pick the target voice).
 - **Lane patterns:** copy/paste a lane to another lane (handy for B lanes that mirror A).
 - **Init project** = four voices in the 0-Coast default sound with factory normals only, lanes at 16 steps.
 
@@ -405,14 +405,16 @@ Definitions (milestone 6):
   nothing in it (slot 3), so a quick save never replaces an example. Examples are made as the DEMO is: `tools/demo_from_backup.py BACKUP
   --slot N --example S` (app/proj/exampleS_data.h, listed in app/proj/examples.h).
 - **SAVE held** (0.6 s): quick save into the current slot (none: the PROJECT page asks for one). **SAVE held +
-  ALGORITHM** on EDIT or ENV: copy the selected voice (panel, name, patch rows) into the voice turned to, on release. **SAVE
+  ALGORITHM** on EDIT or ENV: copy the selected voice (panel, name, patch rows; its B lane's role and FOLLOW A, scene by
+  scene: decision 53) into the voice turned to, on release. **SAVE
   held + black key 1–8**: copy the selected lane (its steps and settings; the target keeps its role, FOLLOW and mute)
   into that lane.
 - **PRESETS turned on an EDIT or ENV page**: the VOICE PRESETS sheet (the voice's name, INIT, the 32 presets): OCT+ loads the
   selected one into the voice with its patch rows (PATCH on, as the sheet starts; K4 left turns PATCH off: the panel and
   name only, the voice's cables stay; decision 32), SAVE stores the voice in it (a used one: SAVE once more); OCT−,
   EDIT or ENV closes it. A preset keeps its voice's patch rows; loaded into another voice, the sources that
-  were the voice's own (its outputs, its lanes, its MIDI channel) become the new voice's, the others stay.
+  were the voice's own (its outputs, its lanes, its MIDI channel) become the new voice's, the others stay. It keeps its
+  B lane's role and FOLLOW A too, which a load with PATCH sets (decision 53).
 - Saving works while playing: the flash is erased in short windows, the sound running between them (decision 21). **Loading while playing**
   (decision 40): the project is asked for and starts as the playing project's **SWITCH** says, as a scene does: at the
   next **BAR** or when its lane **1A ENDs** its cycle, every lane from FIRST of the new project's scene and its sound
@@ -522,6 +524,7 @@ Decided Nov 15, 2026. Do not reopen them.
 50. **A released note keeps its pitch** (2026-12-05): when a key (or a MIDI note) is let go, its lane's pitch stays the note's **until the lane plays a note of its own** (its gate rises or its CV moves: a step, a scene's or project's first, an empty B lane's return to C3) **or another key or note comes**; before, it went back to the lane's last note at once, which a long release (Contour's Decay, WOODINESS, the delay) made heard. It holds for a lane that followed a key with its note too (decision 49), and whatever the lane's role: with B in OSC and FOLLOW A, the interval the last key on B set stays (since decision 52 a key sets B's interval only while A plays its own steps; MIDI on B's channel does). A lane whose gate is up from its own step when the key is let go plays its own note at once. The matrix's lane sources show the same CV.
 51. **A DC blocker on each voice's audio** (2026-12-05): a one-pole high-pass at 5 Hz (−3 dB; −0.26 dB at 20 Hz, nothing above) after the voice's output and before its EQ, LEVEL, PAN and SEND (app/dsp/dcblock.h). The FM-1's analogue outputs block DC with their capacitors, but USB audio carries it: a Slope (0–8 V) into BAL IN reached a recording as an offset larger than the sound (in the simulator, 1.4 times its AC level; after, none). DYN, the matrix's source, stays before it and DC-coupled, a CV as before. Always on: it costs a multiply-add a sample a voice.
 52. **A key on a FOLLOW A lane B plays the voice's pitch** (2026-12-06; revises decision 49): with lane B selected in OSC with FOLLOW A, a key went to B as an interval (its distance from C3) while A kept its pitch, so the oscillator stood still, Slope moved by the key's interval, and decision 50 kept that interval after the release. Now, while lane A follows the key (it plays no steps of its own), **the key's note is A's and B takes only its gate**, its interval its own (its steps', C3 when empty), as with A selected: both selections sound the same. While A plays its own steps, a key on B is still B's note, its interval (A has nothing to take). **MIDI on B's channel and B's steps stay intervals.** REC still records into the selected lane: a key recorded into B is its interval from C3. A pitch kept after a release (decision 50) is dropped when B's role changes between a pitch (TRIG, FREE, OSC without FOLLOW A) and an interval (OSC with FOLLOW A), so a note kept in TRIG doesn't become an interval.
+53. **A voice preset carries its B lane's ROLE and FOLLOW A** (2026-12-09; adds to decision 32): a voice built on its B lane in OSC (Slope in CAL or LOCK, synced) sounded wrong loaded into a project whose B lane was in TRIG, since a preset kept only the panel, the name and the patch rows; the role decides Slope's normals as the cables do. **SAVE** on the VOICE PRESETS sheet keeps the voice's B lane role and FOLLOW A as the playing scene has them; **a load with PATCH on** sets them on the voice's B lane (PATCH off leaves the lane, as the cables) in **every scene with anything in it and the ones playing or about to** (asked for, a switch armed), not the other empty ones: they stay as INIT has them (TRIG, FOLLOW A on) and unstored, where all twelve would make each a stored scene and fill the store. **INIT** carries TRIG with FOLLOW A on; **a preset saved before** has none and leaves the lane alone. **A voice copy** (SAVE held + ALGORITHM) does the same into the target's B lane, each scene's from the source's B lane in that scene. Not carried: B's notes (the interval under FOLLOW A), A's glide, the steps the lane sources in the cables read. Format: the preset's last two bytes, padding until now (zero in every preset saved), so presets stay VP04 and their files 240 bytes; an older firmware loads a newer preset without the role.
 
 ## 13. Firmwares worth studying for flow
 

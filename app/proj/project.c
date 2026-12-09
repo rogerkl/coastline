@@ -517,7 +517,7 @@ int preset_ok1(const vpreset_t *p)
         return 0;
     if (!p->used)
         return 1;
-    if (p->from >= MX_VOICES || p->cycle > 1u || p->track >= TRACK_N)
+    if (p->from >= MX_VOICES || p->cycle > 1u || p->track >= TRACK_N || p->brole > ROLE_N || p->bfollow > 1u)
         return 0;
     for (d = 0; d < VP_N_PJ05; d++)
         if (!(p->f[d] >= -100.0f && p->f[d] <= 100.0f))
@@ -604,6 +604,8 @@ void preset_init(vpreset_t *pr)
     matrix_init(&m);
     for (d = 0; d < NDST; d++)
         pr->row[d] = m.r[0][d];
+    pr->brole = 1u + ROLE_TRIG;                  /* (the INIT project's B lane) */
+    pr->bfollow = 1;
 }
 
 void voice_copy(proj_t *p, uint32_t from, uint32_t to)
@@ -614,6 +616,48 @@ void voice_copy(proj_t *p, uint32_t from, uint32_t to)
     preset_take(&t, p, from);
     preset_give(&t, p, to, 1);
     p->panel[to] = p->panel[from];               /* (the panel exactly: a preset rounds the EQ to its grids) */
+}
+
+void preset_lane_take(vpreset_t *pr, const lane_t *b)
+{
+    pr->brole = (uint8_t)(1u + b->role);
+    pr->bfollow = b->follow;
+}
+
+static uint32_t scenes_given(const scene_t *s, uint32_t live)   /* the scenes a voice's B lane setting goes into: those
+                                                                 * with anything in them, and the live ones */
+{
+    uint32_t k, m = live;
+    for (k = 0; k < NSCENES; k++)
+        if (scene_used(&s[k]))
+            m |= 1u << k;
+    return m;
+}
+
+void preset_lane_give(const vpreset_t *pr, scene_t *s, uint32_t live, uint32_t v)
+{
+    uint32_t k, m;
+    if (!pr->used || !pr->brole || pr->brole > ROLE_N || v >= MX_VOICES)
+        return;
+    m = scenes_given(s, live);
+    for (k = 0; k < NSCENES; k++)
+        if (m >> k & 1u) {
+            s[k].lane[2u * v + 1u].role = (uint8_t)(pr->brole - 1u);
+            s[k].lane[2u * v + 1u].follow = pr->bfollow;
+        }
+}
+
+void voice_lanes_copy(scene_t *s, uint32_t live, uint32_t from, uint32_t to)
+{
+    uint32_t k, m;
+    if (from >= MX_VOICES || to >= MX_VOICES || from == to)
+        return;
+    m = scenes_given(s, live);
+    for (k = 0; k < NSCENES; k++)
+        if (m >> k & 1u) {
+            s[k].lane[2u * to + 1u].role = s[k].lane[2u * from + 1u].role;
+            s[k].lane[2u * to + 1u].follow = s[k].lane[2u * from + 1u].follow;
+        }
 }
 
 void lane_copy(lane_t *dst, const lane_t *src)

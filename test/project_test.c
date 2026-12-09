@@ -6,7 +6,9 @@
  * the rows; voice copy; lane copy keeps the target's role, FOLLOW and mute; the formats before decision 31 (PJ03,
  * VP02), before the scenes (PJ04: decisions 33-34), before the EQ (PJ05, VP03: decision 41) and before the scenes kept
  * their own locks (PJ06, LN01 scenes: decision 46) upgraded as they load, the shipped DEMO among them; a preset's packed
- * EQ; the scenes' fields checked; a scene used or empty; the mutes made every scene's. Built by test/run.sh */
+ * EQ; the scenes' fields checked; a scene used or empty; the mutes made every scene's; a voice's B lane ROLE and FOLLOW
+ * A carried by a preset and a voice copy into the scenes with anything in them and the live ones (decision 53). Built
+ * by test/run.sh */
 #include <stddef.h>
 #include "test.h"
 #include "project.h"
@@ -268,6 +270,52 @@ int main(void)
     CHECK(ls.lane[3].role == ROLE_OSC && ls.lane[3].follow == 0 && ls.lane[3].mute == 1,
           "lane copy: the target keeps its role, FOLLOW and mute");
     CHECK(scene_ok(&ls), "lanes make sense");
+
+    /* a voice's B lane ROLE and FOLLOW A (decision 53): a preset and a voice copy carry them into the scenes with
+     * anything in them and the live ones, not the other empty ones; a preset from before has none */
+    {
+        static scene_t sc[NSCENES];
+        vpreset_t vp;
+        CHECK(sizeof(vpreset_t) == 236u && sizeof(presets_store_t) == 3780u, "a preset's size kept (VP04): %u, %u",
+              (unsigned)sizeof(vpreset_t), (unsigned)sizeof(presets_store_t));
+        preset_init(&vp);
+        CHECK(vp.brole == 1u + ROLE_TRIG && vp.bfollow == 1 && preset_ok1(&vp), "INIT: B in TRIG, FOLLOW A on");
+        for (i = 0; i < NSCENES; i++)
+            scene_init(&sc[i]);
+        sc[0].lane[2].step[0].flags = STEP_GATE;   /* scene 1: anything in it (a step on 2A) */
+        sc[3].lane[1].role = ROLE_OSC;            /* scene 4: 1B in OSC, FOLLOW A off */
+        sc[3].lane[1].follow = 0;
+        sc[0].lane[1].role = ROLE_OSC;            /* scene 1: 1B in OSC, FOLLOW A on */
+        proj_init(&p, &ls);
+        preset_take(&vp, &p, 0);
+        CHECK(vp.brole == 0 && vp.bfollow == 0, "preset_take alone: none (as a preset saved before decision 53)");
+        CHECK(preset_ok1(&vp), "and it makes sense");
+        preset_lane_give(&vp, sc, 1u << 1, 1);
+        CHECK(sc[1].lane[3].role == ROLE_TRIG && sc[0].lane[3].role == ROLE_TRIG, "none: nothing given");
+        preset_lane_take(&vp, &sc[3].lane[1]);
+        CHECK(vp.brole == 1u + ROLE_OSC && vp.bfollow == 0 && preset_ok1(&vp), "taken: OSC, FOLLOW A off");
+        preset_lane_give(&vp, sc, 1u << 1, 1);    /* into voice 2, scene 2 live */
+        CHECK(sc[0].lane[3].role == ROLE_OSC && sc[0].lane[3].follow == 0, "given: a scene with anything in it");
+        CHECK(sc[1].lane[3].role == ROLE_OSC && sc[1].lane[3].follow == 0, "given: the live scene, empty");
+        CHECK(sc[3].lane[3].role == ROLE_OSC && sc[3].lane[3].follow == 0, "given: a scene used by its B lanes alone");
+        CHECK(sc[2].lane[3].role == ROLE_TRIG && sc[2].lane[3].follow == 1 && !scene_used(&sc[2]),
+              "an empty scene not live: left as INIT has it, still empty");
+        CHECK(sc[0].lane[1].role == ROLE_OSC && sc[0].lane[1].follow == 1, "the other voices' lanes untouched");
+        vp.brole = ROLE_N + 1u;
+        CHECK(!preset_ok1(&vp), "a role out of range refused");
+        vp.brole = 1u + ROLE_FREE;
+        vp.bfollow = 2;
+        CHECK(!preset_ok1(&vp), "a FOLLOW A out of range refused");
+        /* voice copy: voice 1's B lane, scene by scene, into voice 4 (scene 1: OSC FOLLOW, scene 4: OSC no FOLLOW;
+         * scene 2 live: TRIG), not into the empty scenes */
+        sc[5].lane[7].role = ROLE_FREE;           /* scene 6: used by 4B alone */
+        voice_lanes_copy(sc, 1u << 1, 0, 3);
+        CHECK(sc[0].lane[7].role == ROLE_OSC && sc[0].lane[7].follow == 1, "copy: scene 1's");
+        CHECK(sc[3].lane[7].role == ROLE_OSC && sc[3].lane[7].follow == 0, "copy: scene 4's");
+        CHECK(sc[1].lane[7].role == ROLE_TRIG && sc[1].lane[7].follow == 1, "copy: the live scene's (TRIG)");
+        CHECK(sc[5].lane[7].role == ROLE_TRIG, "copy: a scene used by the target alone takes the source's there");
+        CHECK(sc[2].lane[7].role == ROLE_TRIG && !scene_used(&sc[2]), "copy: an empty scene left empty");
+    }
     /* PJ03 (before decision 31: 15 rows a voice) upgraded as it loads: every field, the rows where they were, the new
      * rows empty, the macros after them */
     {

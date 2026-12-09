@@ -5,7 +5,8 @@
  * here; its parts back from it, the same bytes; each kind of damage refused (the head's, a record's and the tail's
  * CRC, an id twice or out of range, no project, an empty or too long part, a count that does not match, bytes after
  * the records, a newer version, another kind of file); a part that changed meanwhile; an empty slot; the preset's file
- * both ways, an unused or damaged preset refused; preset_ok1. Built by test/run.sh */
+ * both ways (its B lane's ROLE and FOLLOW A too, decision 53), an unused or damaged preset refused; preset_ok1. Built by
+ * test/run.sh */
 #include "test.h"
 #include "projfile.h"
 
@@ -243,6 +244,8 @@ int main(void)
     /* a preset */
     preset_take(&pr, &p, 2);
     name_set(pr.name, "BASS PLUCK");
+    pr.brole = 1u + ROLE_OSC;                    /* (its B lane in OSC, FOLLOW A off: decision 53) */
+    pr.bfollow = 0;
     CHECK(pr.used == 1u && preset_ok1(&pr), "a preset taken from voice 3");
     memset(pf, 0, sizeof pf);
     pf_preset_make(&pr, pf);
@@ -251,6 +254,7 @@ int main(void)
     memset(&back, 0x5A, sizeof back);
     r = pf_preset_take(pf, PF_PRESET_SIZE, &back);
     CHECK(r == PF_OK && !memcmp(&back, &pr, sizeof pr), "and back, the same bytes (%d)", r);
+    CHECK(back.brole == 1u + ROLE_OSC && back.bfollow == 0, "its B lane's ROLE and FOLLOW A with it");
     CHECK(pf_check(pf, PF_PRESET_SIZE, PF_MAGIC_PRESET, &pp) == PF_OK && pp.len[0] == PF_PRESET_LEN, "it checks");
     CHECK(pf_preset_take(whole, size, &back) == PF_KIND, "a project is not a preset");
     CHECK(pf_preset_take(pf, PF_PRESET_SIZE - 1u, &back) == PF_DAMAGED, "cut short");
@@ -279,6 +283,15 @@ int main(void)
         memcpy(raw + 4, &q, sizeof q);
         n = build(f, PF_MAGIC_PRESET, 1, 1, ids, lens, data, 1);
         CHECK(pf_preset_take(f, n, &back) == PF_OK && back.from == 1u, "(from voice 2: taken)");
+        q.brole = ROLE_N + 1u;
+        memcpy(raw + 4, &q, sizeof q);
+        n = build(f, PF_MAGIC_PRESET, 1, 1, ids, lens, data, 1);
+        CHECK(pf_preset_take(f, n, &back) == PF_DAMAGED, "a B lane role out of range: refused");
+        q.brole = 0;
+        q.bfollow = 0;
+        memcpy(raw + 4, &q, sizeof q);
+        n = build(f, PF_MAGIC_PRESET, 1, 1, ids, lens, data, 1);
+        CHECK(pf_preset_take(f, n, &back) == PF_OK && back.brole == 0, "none (saved before decision 53): taken");
         lens[0] = PF_PRESET_LEN - 4u;
         n = build(f, PF_MAGIC_PRESET, 1, 1, ids, lens, data, 1);
         CHECK(pf_preset_take(f, n, &back) == PF_DAMAGED, "a record shorter than a preset");

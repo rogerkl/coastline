@@ -6,9 +6,11 @@
  *   (unsaved changes: once more), OCT- goes back.
  *   SAVE held: on release after 0.6 s, a quick save into the current slot (changed over USB since: PROJECT, asking
  *   first; decision 48); turned ALGORITHM on EDIT meanwhile: a voice
- *   copy to the voice turned to; a black key meanwhile: the selected lane copied into that lane.
+ *   copy to the voice turned to (its B lane's ROLE and FOLLOW A too, scene by scene: decision 53); a black key
+ *   meanwhile: the selected lane copied into that lane.
  *   PRESETS turned on EDIT: the VOICE PRESETS sheet (INIT, the 32 presets): K1 (PRESETS) the preset, K2 / K3 the voice's
- *   name, K4 PATCH (loading brings its rows), OCT+ loads, SAVE stores (a used one: once more), OCT- or EDIT closes.
+ *   name, K4 PATCH (loading brings its rows, and its B lane's ROLE and FOLLOW A into the scenes with anything in them
+ *   and the playing one: decision 53), OCT+ loads, SAVE stores (a used one: once more), OCT- or EDIT closes.
  * A save waits one frame for "SAVING" to be drawn (the flash stops the sound for a moment). Part of app.c (the unity
  * build). */
 
@@ -149,6 +151,7 @@ static void save_tap(void)
         }
         vp.ask = ASK_NONE;
         preset_take(preset(i), &prj, set.voice);
+        preset_lane_take(preset(i), &lanes[2u * set.voice + 1u]);   /* (its B lane's ROLE and FOLLOW A: decision 53) */
         pend_save(PEND_PRESET, i);
         return;
     }
@@ -183,6 +186,7 @@ static void save_release(void)
         if ((uint32_t)sv.copy_to != set.voice) {
             locks_lift();                       /* (the scene's locks stay on over the copy) */
             voice_copy(&prj, set.voice, (uint32_t)sv.copy_to);
+            voice_lanes_copy(scn, scenes_live(), set.voice, (uint32_t)sv.copy_to);   /* (decision 53) */
             locks_put();
             set_dirty = 1;
             t[0] = 0;
@@ -369,6 +373,8 @@ static int project_oct(uint32_t k)               /* OCT+ / OCT- on PROJECT or th
             }
             locks_lift();                        /* (the scene's locks stay on over the voice's new sound) */
             preset_give(p, &prj, set.voice, vp.patch);
+            if (vp.patch)                        /* (its B lane's ROLE and FOLLOW A with the rows: decision 53) */
+                preset_lane_give(p, scn, scenes_live(), set.voice);
             locks_put();
             set_dirty = 1;
             name_text(p->name, n);

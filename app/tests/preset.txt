@@ -4,7 +4,8 @@
 # name (vchVK), K4 PATCH (vpatch: on at start, decision 32); SAVE stores the voice (a used preset asks first; presetNN
 # 0-based), OCT+ loads it into the selected voice (PATCH on: its rows too, its own sources made the new voice's: mVDDas,
 # 1 1.TRI, 19 3.TRI, 28 4.TRI; off: the panel and name only), OCT- or EDIT closes. SAVE held + ALGORITHM on EDIT: the
-# voice copied into the voice turned to.
+# voice copied into the voice turned to. A preset and a voice copy carry the voice's B lane ROLE and FOLLOW A into the
+# scenes with anything in them and the one playing (decision 53; sKlNrole, sKlNfollow, sused).
 wait 600
 # voice 1's LIN FM from its own Triangle (PATCH)
 tap LFO
@@ -92,3 +93,106 @@ reboot
 wait 300
 expect preset2 1
 expect vch20 80
+# decision 53: a preset keeps its voice's B lane ROLE and FOLLOW A; loaded with PATCH it sets them in the scenes with
+# anything in them and the one playing, not the other empty ones (they stay unstored), and a voice copy does the same,
+# each scene's from the source's. The fixture again (the project was not saved): 2B in OSC in scene 1, the others empty
+expect playing 0
+expect scene 1
+expect sused 1
+expect l3role 1
+expect l1role 0
+# 2B's FOLLOW A off (LANE, MORE), then scene 1 copied into scene 4 (HOME, SAVE held + white key 8)
+tap ARP
+key b3 down
+key b3 up
+expect lane 3
+expect voice 1
+tap ARP
+tap ARP
+expect page 2
+turn K3 -1
+expect l3follow 0
+tap HOME
+press SAVE
+key w7 down
+key w7 up
+wait 20
+release SAVE
+expect s4l3role 1
+expect s4l3follow 0
+expect sused 9
+# voice 2 into preset 5
+tap EDIT
+expect voice 1
+turn PRESET 1
+expect vpon 1
+turn K1 -40
+turn K1 5
+expect vpsel 5
+tap SAVE
+wait 100
+expect preset4 1
+# into voice 1: PATCH off leaves 1B as it is; on, 1B in OSC, FOLLOW A off, in scenes 1 and 4, not in the empty 2 and 3
+turn ALGO -2
+expect voice 0
+turn K4 -1
+expect vpatch 0
+tap OCT+
+expect l1role 0
+expect l1follow 1
+turn K4 1
+expect vpatch 1
+tap OCT+
+expect l1role 1
+expect l1follow 0
+expect s4l1role 1
+expect s4l1follow 0
+expect s2l1role 0
+expect s3l1role 0
+expect s3l1follow 1
+expect sused 9
+# INIT with PATCH: 1B back in TRIG, FOLLOW A on, in the same scenes
+turn K1 -5
+expect vpsel 0
+tap OCT+
+expect l1role 0
+expect l1follow 1
+expect s4l1role 0
+expect s4l1follow 1
+# voice copy, voice 2 into voice 4: 4B takes 2B's ROLE and FOLLOW A in scenes 1 and 4, not in the empty ones
+tap EDIT
+expect vpon 0
+turn ALGO 2
+expect voice 1
+press SAVE
+turn ALGO 2
+release SAVE
+wait 100
+expect voice 1
+expect l7role 1
+expect l7follow 0
+expect s4l7role 1
+expect s4l7follow 0
+expect s2l7role 0
+expect s3l7role 0
+expect sused 9
+# the scene playing, though empty, takes them too: scene 2 (HOME, white key 6), preset 5 into voice 1
+tap HOME
+key w5 down
+key w5 up
+wait 20
+expect scene 2
+expect s2l1role 0
+tap EDIT
+turn ALGO -2
+expect voice 0
+turn PRESET 1
+expect vpon 1
+turn K1 -40
+turn K1 5
+expect vpsel 5
+tap OCT+
+expect s2l1role 1
+expect s2l1follow 0
+expect s3l1role 0
+expect sused 11

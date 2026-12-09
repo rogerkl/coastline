@@ -456,6 +456,16 @@ static volatile uint32_t rend_n, rend_t0;        /* renders done, the last one's
 static const proj_t *rp = &prj;                  /* the project the render plays: the working one, or the one asked for */
 #define rlane(l) (*((pjsw.lmask >> (l) & 1u) ? &sbuf.lane[l] : &scn[lsc[l]].lane[l]))   /* the
                                                  * lane l plays (the render's) */
+static uint32_t scenes_live(void)                /* bit k: the render plays scene k of the working project, or is about
+                                                 * to (asked for, a switch armed; a lane not yet switched to a project
+                                                 * asked for) */
+{
+    uint32_t l, m = 1u << scene_play | 1u << scene_q | (swr.on ? 1u << swr.target : 0u);
+    for (l = 0; l < NLANES; l++)
+        if (!(pjsw.lmask >> l & 1u))
+            m |= 1u << lsc[l];
+    return m;
+}
 static lane_change_t lch[NLANES][MAXCH];
 static uint32_t nlch[NLANES];
 static volatile int32_t ov_note[NLANES] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* a held key or MIDI note on the lane */
@@ -1291,14 +1301,9 @@ static int open_slot(uint32_t s)                 /* slot s into pbuf, whole and 
  * steps from the next step */
 static void proj_take(uint32_t s)
 {
-    uint32_t f, k, l, start = pbuf.scene % NSCENES, busy = 0;
+    uint32_t f, k, l, start = pbuf.scene % NSCENES;
     int landed = pjsw.on && pjsw.lmask == PJSW_ALL;   /* (the render plays sbuf only) */
-    if (!landed) {
-        busy = 1u << scene_play | 1u << scene_q | (swr.on ? 1u << swr.target : 0u);
-        for (l = 0; l < NLANES; l++)
-            if (!(pjsw.lmask >> l & 1u))
-                busy |= 1u << lsc[l];
-    }
+    uint32_t busy = landed ? 0u : scenes_live();
     for (k = 0; k < NSCENES; k++)
         if (k != start && !(busy >> k & 1u))
             scene_fetch(k, &scn[k]);

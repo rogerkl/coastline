@@ -128,7 +128,7 @@ Each button keeps its own page: going from one to the other and back brings you 
 | ENV | ENV's page as you left it (SLOPE at first); again, or SELECT, the other of SLOPE and CONTOUR |
 | K1–K4 | The page's four controls. Turned fast, they move 3 or 8 times as far a detent |
 | PRESETS | The VOICE PRESETS sheet (section 10) |
-| SAVE held + ALGORITHM | Copies the voice into the voice turned to, on release (section 10) |
+| SAVE held + ALGORITHM | Copies the voice into the voice turned to, on release, its lane B's role and FOLLOW A too (section 10) |
 
 The voice's name, if it has one, is at the top right of the graph.
 
@@ -637,7 +637,7 @@ unit setting) has changed since it was saved.
 | --- | --- |
 | SAVE tapped | The PROJECT page |
 | SAVE held (0.6 s), released | Quick save into the current slot (with none, PROJECT asks for one) |
-| SAVE held + ALGORITHM, on EDIT or ENV | Copies the selected voice (panel, name, patch rows) into the voice turned to, on release |
+| SAVE held + ALGORITHM, on EDIT or ENV | Copies the selected voice (panel, name, patch rows, and its lane B's ROLE and FOLLOW A in each scene that has anything in it or is playing) into the voice turned to, on release |
 | SAVE held + black key 1–8 | Copies the selected lane (steps and settings) into that lane; it keeps its role, FOLLOW and mute |
 | SAVE held + white key 5–16, on HOME | Copies the playing scene (lanes and locks) into that scene (section 8) |
 
@@ -684,7 +684,8 @@ lanes of 16 steps) and **DEMO**.
 ### Voice presets
 
 On an EDIT or ENV page, turn **PRESETS**: the VOICE PRESETS sheet for the selected voice: its name, INIT and **32 presets**.
-A preset keeps the voice's panel, name and patch rows.
+A preset keeps the voice's panel, name and patch rows, and its lane B's ROLE and FOLLOW A (as the playing scene has
+them): a sound built on lane B in OSC, with Slope in CAL or LOCK, needs them to sound the same in another project.
 
 ![VOICE PRESETS: voice 1, BASS, in preset 1](img/screen-presets.png "VOICE PRESETS")
 
@@ -692,13 +693,24 @@ A preset keeps the voice's panel, name and patch rows.
 | --- | --- |
 | K1 or PRESETS | The preset |
 | K2, K3 | The voice's name: the cursor, the character |
-| K4 | PATCH on or off. On (the default): loading brings the preset's patch rows too. Off: only the panel and name, the voice keeps its cables |
+| K4 | PATCH on or off. On (the default): loading brings the preset's patch rows and lane B's ROLE and FOLLOW A too. Off: only the panel and name, the voice keeps its cables and its lane B's role |
 | OCT+ | Loads the preset into the voice (ALGORITHM picks the voice) |
 | SAVE | Stores the voice in the preset (a used one asks first: SAVE once more) |
 | OCT−, EDIT or ENV | Closes the sheet |
 
 Patch rows loaded into another voice follow it: a cable from the preset's own voice (its outputs, its lanes, its MIDI
 channel) comes from the new voice's; cables from other voices, the clock and the offset stay as they were.
+
+Lane B's ROLE and FOLLOW A are set in every scene that has anything in it and in the scene playing. The other empty
+scenes keep TRIG with FOLLOW A on, as a new project has them: when you start one, check lane B's role there (or copy
+a scene into it first: SAVE held + its key on HOME). INIT (with PATCH on) sets TRIG with FOLLOW A on. A preset saved
+with an older firmware has no role and leaves lane B as it is.
+
+A preset doesn't keep the lanes' steps or their other settings, so a sound can still depend on the project it came from:
+
+- lane B's notes: with FOLLOW A, the interval Slope sits at (an empty lane B is unison);
+- lane A's GLIDE;
+- what the lane sources in its cables (`1A.CV`, `1B.MOD` …) read: the new project's steps.
 
 ### Projects and presets over USB
 
