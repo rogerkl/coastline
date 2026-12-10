@@ -20,6 +20,13 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Patches
+        run: |
+          set -euo pipefail
+          # fm1-base's and felucca-bsp's changes COASTLINE carries (patches/, patches/bsp/), as release.yml applies them:
+          # the host simulator has the USB headphones' API and stand-in from patches/
+          for p in patches/bsp/*.patch; do git -C fm1-base/bsp apply "../../$p"; done
+          for p in patches/*.patch; do git -C fm1-base apply "../$p"; done
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

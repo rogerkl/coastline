@@ -24,6 +24,7 @@
  * loop then held the fill at that edge: the step learned ~+0.2 %, the ring ran dry over and over, a pitch sawtooth
  * (a held tone, 2026-12-03: 33 cents peak to peak at 3.3 Hz, heard as a warble) */
 #define FM1B_UAC_DEEP 1
+#define APP_USB_HOST_NAME                /* GLO USB: the headphones' (or a MIDI device's) name (plat_usb_host_name) */
 #define APP_CPU_396                      /* app_cpu_396: GLO CLOCK's CPU, 396 MHz from the next start (decision 45) */
 #define FM1B_ERASE_SLICED 1              /* a store erase in windows of about 1 ms, the sound on between them (decision 21;
                                          * fm1-base unity.c: a flash part that does not suspend: one window, silenced) */

@@ -65,8 +65,10 @@ jobs:
         # the builder checks out without submodules: fm1-base and its felucca-bsp (fm1-base/bsp/), at the commits
         # this one links
         git submodule update --init --recursive
-        # felucca-bsp's change (patches/bsp/: USB audio at 48 kHz on the host's clock), until it is in felucca-bsp
+        # felucca-bsp's changes (patches/bsp/: USB audio at 48 kHz on the host's clock; USB headphones on the host's
+        # port) and fm1-base's (patches/: the headphones' option and API), until they are in felucca-bsp and fm1-base
         for p in patches/bsp/*.patch; do git -C fm1-base/bsp apply "../../$p"; done
+        for p in patches/*.patch; do git -C fm1-base apply "../$p"; done
         # the fonts' OpenType features (fm1-base/tools/gen_font.py): Pillow's raqm, which loads the system's FriBiDi
         sudo apt-get install -y -qq libfribidi0
         python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"

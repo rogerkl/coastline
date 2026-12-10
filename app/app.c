@@ -391,7 +391,7 @@ static int settings_ok(void)
     uint32_t v;
     if (set.magic != SET_MAGIC || set.voice >= NVOICES || set.lane >= NLANES || set.group > GRP_ENV || set.fx_page > 4u ||
         set.home_page > NMPAGES || set.patch_page > 1u || (set.proj >= NPROJ && set.proj != PROJ_NONE) ||
-        set.page >= 6u || set.glo_page > 5u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
+        set.page >= 6u || set.glo_page > 6u || set.seq_page > 1u || set.lane_page > 2u || set.step_page > 3u ||
         set.quality >= QUALITY_N || set.octave < -2 || set.octave > 2 ||
         set.clock_src > CLK_MIDI || set.bench_voices < 1u || set.bench_voices > NVOICES || set.worst > 2u ||
         set.env_page > 1u || set.cpu396 > 1u)
@@ -1830,6 +1830,7 @@ void app_frame(void)
     speak();
     save_poll();                                 /* a save waiting for "SAVING" to be drawn (ui/project.c) */
     bench_step();
+    usb_frame(now);                              /* the USB port's host: its news, the headphones' counters (ui/glo.c) */
     rec_poll();                                  /* MIDI notes to record (ui/keys.c) */
     if (ui.msg_until && now >= ui.msg_until) {
         ui.msg_until = 0;

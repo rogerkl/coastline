@@ -16,11 +16,58 @@
  *          one only after the second failed, and why). OCT+ runs AUTO: every quality with 1..4 voices, worst case on,
  *          then 4 with the FX, 2 s each, into the table (also over USB: tools/fm1_remote.py log, with the profile and
  *          the probe).
+ *   USB: K1 PORT (decision 54): COMPUTER (a device: MIDI, audio and files with a computer) or HEADPHONES (the port a
+ *          host: USB headphones play the output at MASTER, the speaker and jack muted; a USB MIDI device plays the
+ *          voices as a computer's MIDI does). Not saved: every start a computer's. The state, and the stream's
+ *          counters under the debug line (plat_usb_host_audio_stats, once a second).
  * Part of app.c (the unity build). */
 
-#define GLO_PAGES 6u
-enum { GP_GLOBAL, GP_CLOCK, GP_LFO, GP_LFOSET, GP_MIDI, GP_BENCH };
-static const char *const GLO_TABS[GLO_PAGES] = {"GLOBAL", "CLOCK", "LFO", "LFO SET", "MIDI", "BENCH"};
+#define GLO_PAGES 7u
+enum { GP_GLOBAL, GP_CLOCK, GP_LFO, GP_LFOSET, GP_MIDI, GP_BENCH, GP_USB };
+static const char *const GLO_TABS[GLO_PAGES] = {"GLOBAL", "CLOCK", "LFO", "LFO SET", "MIDI", "BENCH", "USB"};
+
+/* the USB page's port (not saved) and what the host said */
+static struct {
+    uint8_t host;                                /* K1 PORT: 0 COMPUTER, 1 HEADPHONES (plat_usb_host) */
+    uint8_t msg;                                 /* the host's last news since PORT: USBH_MSG_* (not ON, OFF) */
+    uint32_t t_stats;
+    plat_usbh_audio_t st;                        /* the stream's counters, read once a second */
+} usbp;
+
+static void usb_port(int host)
+{
+    usbp.host = (uint8_t)(host != 0);
+    usbp.msg = USBH_MSG_NONE;
+    usbp.st = (plat_usbh_audio_t){0};
+    plat_usb_host(usbp.host);
+    app_say("PORT", usbp.host ? "HEADPHONES" : "COMPUTER");
+}
+
+static void usb_frame(uint32_t now)              /* every frame: the host's news, said; the counters once a second */
+{
+    int m = plat_usb_host_msg();
+    if (m != USBH_MSG_NONE && m != USBH_MSG_ON && m != USBH_MSG_OFF) {
+        const char *nm = plat_usb_host_name();
+        usbp.msg = (uint8_t)m;
+        plat_usb_host_audio_stats(&usbp.st);     /* (after NO MIDI: whether it answered at all) */
+        if (m == USBH_MSG_AUDIO)
+            app_say("PLAYING", nm[0] ? nm : "HEADPHONES");
+        else if (m == USBH_MSG_MIDI)
+            app_say("MIDI DEVICE", nm);
+        else if (m == USBH_MSG_LOST)
+            app_say("USB", "LOST");
+        else
+            app_say("USB", "NOT SUPPORTED");
+        if (set.group == GRP_GLO && set.glo_page == GP_USB)
+            ui.redraw = 1;
+    }
+    if (usbp.host && now - usbp.t_stats >= 1000u) {
+        usbp.t_stats = now;
+        plat_usb_host_audio_stats(&usbp.st);
+        if (set.group == GRP_GLO && set.glo_page == GP_USB)
+            ui.redraw = 1;
+    }
+}
 static const char *const QUALITY_NAME[QUALITY_N] = {"NONE", "ADAA", "2X", "4X"};
 
 /* AUTO: every quality with 1..4 voices, the worst case on, then 4 + FX; 0.4 s to settle and 2 s measured each */
@@ -232,6 +279,11 @@ static void glo_turn(uint32_t enc, int32_t e)
     if (enc < EN_K1)
         return;
     switch (set.glo_page) {
+    case GP_USB:                                 /* (not saved) */
+        if (enc == EN_K1 && (e > 0) != usbp.host)
+            usb_port(e > 0);
+        ui.redraw = 1;
+        return;
     case GP_GLOBAL:
         if (enc == EN_K1)
             set.quality = (uint8_t)clamp((int32_t)set.quality + e, 0, QUALITY_N - 1);
@@ -392,6 +444,62 @@ static void ch_text(uint32_t v, char *t)
     }
 }
 
+static void draw_usb(void)                       /* the page below the debug line */
+{
+    char t[80], u[16];                           /* (the counters' lines: 68 characters at most) */
+    const int st = plat_usb_host_state(), hp = plat_usb_host_audio();
+    const char *nm = plat_usb_host_name(), *big, *small;
+    uint32_t col = C_HI;
+    if (!usbp.host) {
+        big = "COMPUTER";
+        small = "MIDI, USB AUDIO AND FILES WITH A COMPUTER";
+    } else if (st == USBH_CONNECTED) {
+        big = hp ? "PLAYING" : "MIDI DEVICE";
+        small = nm[0] ? nm : hp ? "HEADPHONES" : "";
+    } else {
+        const int bad = usbp.msg == USBH_MSG_LOST || usbp.msg == USBH_MSG_NOMIDI || usbp.msg == USBH_MSG_LOW;
+        big = usbp.msg == USBH_MSG_LOST ? "LOST" : bad ? "NOT SUPPORTED" : "LOOKING";
+        small = usbp.msg == USBH_MSG_LOW ? "A LOW-SPEED DEVICE" :
+                usbp.msg != USBH_MSG_NOMIDI ? "POWER THEM: A POWERED ADAPTER OR HUB" :
+                usbp.st.answered ? "NO 16-BIT STEREO AT 48 KHZ" : "NO ANSWER: ARE THEY POWERED?";
+        col = bad ? C_WHITE : C_GRAY;
+    }
+    cv_text(6, 40, &FONT_B, big, col);
+    cv_text(6, 64, &FONT_XS, small, C_DIM);
+    if (!usbp.host) {
+        cv_text(6, 82, &FONT_XS, "HEADPHONES: THE PORT A HOST,", C_DIM);
+        cv_text(6, 96, &FONT_XS, "NO COMPUTER MEANWHILE", C_DIM);
+        return;
+    }
+    t[0] = 0;                                    /* the stream's counters (plat_usb_host_audio_stats) */
+    text_cat(t, "PKT ");
+    fixed_text((int32_t)usbp.st.pkts, 0, 0, u);
+    text_cat(t, u);
+    text_cat(t, "  MISS ");
+    fixed_text((int32_t)usbp.st.missed, 0, 0, u);
+    text_cat(t, u);
+    text_cat(t, "  DRY ");
+    fixed_text((int32_t)usbp.st.dry, 0, 0, u);
+    text_cat(t, u);
+    if (usbp.st.frozen)                          /* the port's frame number stood still: paced by the port alone */
+        text_cat(t, "  FN STILL");
+    cv_text(6, 82, &FONT_T, t, C_GRAY);
+    t[0] = 0;
+    text_cat(t, "FILL ");
+    fixed_text((int32_t)usbp.st.fill_lo, 0, 0, u);
+    text_cat(t, u);
+    text_cat(t, "-");
+    fixed_text((int32_t)usbp.st.fill_hi, 0, 0, u);
+    text_cat(t, u);
+    text_cat(t, "  TRIM ");
+    fixed_text(usbp.st.ppm, 0, 0, u);
+    text_cat(t, u);
+    text_cat(t, " PPM  REF ");
+    fixed_text((int32_t)usbp.st.refused, 0, 0, u);
+    text_cat(t, u);
+    cv_text(6, 96, &FONT_T, t, C_GRAY);
+}
+
 static void draw_glo(void)
 {
     char t[40], u[16];
@@ -422,6 +530,8 @@ static void draw_glo(void)
             if ((int)set.cpu396 != plat_cpu_396())   /* (the start reads the saved choice) */
                 cv_text(6, 90, &FONT_XS, set.cpu396 ? "CPU 396 MHZ FROM THE NEXT START: SAVE FIRST" :
                                                       "CPU 360 MHZ FROM THE NEXT START: SAVE FIRST", C_WHITE);
+        } else if (set.glo_page == GP_USB) {
+            draw_usb();
         } else {
             cv_text(6, 48, &FONT_XS, "A VOICE'S CHANNEL PLAYS ITS A LANE,", C_DIM);
             cv_text(6, 64, &FONT_XS, "THE NEXT CHANNEL ITS B LANE (1+2)", C_DIM);
@@ -444,6 +554,9 @@ static void draw_glo(void)
                       set.clock_src == CLK_MIDI ? "MIDI" : "INT");
             draw_knob(150, 28, (float)prj.sw / (float)(SW_N - 1u), 0, C_HI, "SWITCH", SW_NAME[prj.sw % SW_N]);
             draw_knob(210, 28, set.cpu396 ? 1.0f : 0.0f, 0, C_HI, "CPU", set.cpu396 ? "396 MHZ" : "360 MHZ");
+        } else if (set.glo_page == GP_USB) {
+            draw_knob(42, 28, usbp.host ? 1.0f : 0.0f, 0, C_HI, "PORT", usbp.host ? "HEADPHONES" : "COMPUTER");   /* (the
+                                                 * longer value clear of the edge) */
         } else {
             static const char *const V[NVOICES] = {"VOICE 1", "VOICE 2", "VOICE 3", "VOICE 4"};
             for (c = 0; c < NVOICES; c++) {

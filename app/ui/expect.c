@@ -327,6 +327,10 @@ int app_expect(const char *what, int *got)
                 return 1;
             }
     }
+    if (!strcmp(what, "usb_port")) {             /* GLO USB's PORT: 0 COMPUTER, 1 HEADPHONES */
+        *got = usbp.host;
+        return 1;
+    }
     if (!strcmp(what, "page")) {
         *got = set.group == GRP_GLO ? set.glo_page : set.group == GRP_SEQ ? set.seq_page :
                set.group == GRP_LANE ? set.lane_page : set.group == GRP_PATCH ? set.patch_page :

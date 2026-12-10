@@ -1,0 +1,75 @@
+# COASTLINE, GLO's USB page (decision 54): ./build.sh --host, then
+#   app/build/host/coastline_host app/tests/usb.txt app/build/host
+# PORT starts at COMPUTER (not saved). HEADPHONES: the port a host, looking; headphones plugged in play the output at
+# MASTER (usb_hp_*.wav: what they get, two MASTER levels) and the speaker is muted; unplugged: LOST, the speaker back;
+# a USB MIDI device there plays as a computer's MIDI would; COMPUTER again.
+tap PLAY
+wait 600
+tap GLO
+turn SELECT 6
+expect page 6
+expect usb_port 0
+expect usbh 0
+shot usb_computer.png
+peakreset
+wait 300
+expect peak_db_min -40
+# HEADPHONES: looking
+turn K1 1
+expect usb_port 1
+wait 50
+expect usbh 1
+expect usbh_audio 0
+shot usb_looking.png
+# plugged in: playing, the speaker silent
+usbh plug JBL_TUNE_310C_USB-C headphones
+wait 300
+expect usbh 2
+expect usbh_audio 1
+wait 1000
+shot usb_playing.png
+peakreset
+wait 300
+expect peak_db_max -90
+usbwav usb_hp_master_full.wav
+wait 1000
+usbwavstop
+master 1024
+usbwav usb_hp_master_quarter.wav
+wait 1000
+usbwavstop
+master 4096
+# unplugged: lost, the speaker plays again
+usbh unplug
+wait 50
+expect usbh 1
+expect usbh_audio 0
+shot usb_lost.png
+peakreset
+wait 300
+expect peak_db_min -40
+# a keyboard there: a MIDI device, its notes play voice 1 (channel 1)
+usbh plug Test_Keys_25
+wait 300
+expect usbh 2
+expect usbh_audio 0
+shot usb_midi.png
+usbh unplug
+wait 50
+# COMPUTER again: a device
+turn K1 -1
+expect usb_port 0
+wait 50
+expect usbh 0
+tap PLAY
+# a stick with no audio and no MIDI: not supported, and it answered
+turn K1 1
+wait 50
+usbh plug Stick nomidi
+wait 300
+expect usbh 1
+shot usb_unsupported.png
+usbh unplug
+turn K1 -1
+wait 50
+expect usbh 0

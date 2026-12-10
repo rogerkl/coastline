@@ -505,13 +505,13 @@ PATCH.
 
 ## 9. GLO
 
-Press **GLO**; GLO again (or SELECT) for the next page: GLOBAL, CLOCK, LFO, LFO SET, MIDI, BENCH. The top line on GLOBAL, CLOCK, MIDI and BENCH is the debug line:
+Press **GLO**; GLO again (or SELECT) for the next page: GLOBAL, CLOCK, LFO, LFO SET, MIDI, BENCH, USB. The top line on GLOBAL, CLOCK, MIDI, BENCH and USB is the debug line:
 **CPU** (the platform's load), **PEAK** (the worst block of the last second, in % of a block's time), **XRUN** (blocks
 that came too late since power-on), then the last block's render time and the cores in use. After a save, **SAVE** at the
 right is how long the flash took (the sound plays on meanwhile).
 
 OVERDRIVE, DRIFT, WOODINESS, the BPM and SWITCH belong to the project; QUALITY, the CPU, the clock's source, the MIDI
-channels and the BENCH settings to the unit (section 10).
+channels and the BENCH settings to the unit (section 10). USB's PORT is not saved: every start is COMPUTER.
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
@@ -519,6 +519,7 @@ channels and the BENCH settings to the unit (section 10).
 | CLOCK | BPM (20–300) | SOURCE: INT, or MIDI clock in (tempo and start/stop/continue/song position from MIDI) | SWITCH: when a scene, or a project loaded while playing, starts: BAR, STEP or 1A END (section 8) | CPU: 360 MHZ (default) or 396 MHZ, from the next start once saved |
 | MIDI | Voice 1's channel (1–16, OFF; default 1): its lane A, and the next channel its lane B (`1+2`) | Voice 2's (default 3) | Voice 3's (5) | Voice 4's (7) |
 | BENCH | QUALITY | VOICES rendered (1–4) | WORST CASE on them: OFF, ON, ON + FX (every send full, the longest delay and plate); each voice's gate held open | VIEW: TABLE, PROFILE, CPU, VOICE |
+| USB | PORT: COMPUTER (default) or HEADPHONES (below) | | | |
 
 ![GLO's CLOCK page: playing at 120 BPM on the internal clock](img/screen-clock.png "CLOCK")
 
@@ -603,6 +604,32 @@ Four panels show each LFO's assignable wave and where it is, and its rate.
 In QUAD, PHASE and DIVIDE only LFO 1's SYNC counts. The page shows the LFO's three waves as PATCH lists them.
 
 ![GLO's LFO SET page: LFO 1 on the clock, its three waves](img/screen-lfoset.png "LFO SET")
+
+### USB headphones
+
+On the **USB** page, K1 **PORT** says what the USB port is for:
+- **COMPUTER** (every start): a computer or phone, for MIDI, USB audio, the Projects page, backups and updates.
+- **HEADPHONES**: the FM-1 drives the port itself. USB headphones (or a USB headset or USB DAC) plugged in play COASTLINE,
+  at **MASTER**, and the speaker and the headphone jack go quiet. Unplug them and the speaker plays again. No computer can
+  use the port meanwhile: turn PORT back to COMPUTER for that.
+
+What you need:
+- **Power for the headphones.** The FM-1 gives its USB port no power: plug the headphones in through a USB-C adapter or
+  hub that has its own power supply.
+- **USB audio headphones that take 16-bit stereo at 48 kHz**, as most USB-C headphones and headsets do. The FM-1 sets
+  them to 48 kHz, unmutes them and turns their own volume to 0 dB (their full volume), so MASTER sets the level: turn
+  MASTER down before you plug them in.
+- Not supported: headphones that take only 44.1 kHz or 24-bit, asynchronous ones (most USB audio 2.0 DACs), and
+  low-speed devices.
+
+The page shows what the port is doing: **LOOKING** (nothing plugged in yet), **PLAYING** and the headphones' name,
+**NOT SUPPORTED** (with why: NO ANSWER, check their power; or no 16-bit stereo at 48 kHz), or **LOST**. A USB MIDI
+keyboard plugged in there plays the voices as a computer's MIDI would (**MIDI DEVICE**).
+
+Under the debug line, numbers for testing: **PKT** the 1 ms packets sent, **MISS** packets that could not go in time (a
+save stops everything for a moment), **DRY** packets the sound ran out for, **FILL** the sound waiting (in 48 kHz
+frames), **TRIM** how far the FM-1's clock and the port's differ (ppm), **REF** what the headphones refused (1 the rate, 2
+unmuting, 4 the volume). **FN STILL**: the port's frame counter stood still (the packets then follow the port alone).
 It fills a table (peak and mean % of a block) that also goes out over USB: `python3 fm1-base/tools/fm1_remote.py log`.
 
 How the qualities compare on the host (one voice at 2.5 kHz, all Overtone path, Multiply at the top / at half): NONE
