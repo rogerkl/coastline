@@ -168,6 +168,12 @@ jobs:
         with:
           name: packages
           path: build/attested
+      - name: Patches
+        run: |
+          set -euo pipefail
+          # as the firmware's build applies them: the emulator has the USB headphones' API from patches/
+          for p in patches/bsp/*.patch; do git -C fm1-base/bsp apply "../../$p"; done
+          for p in patches/*.patch; do git -C fm1-base apply "../$p"; done
       - name: The emulator
         run: |
           set -euo pipefail
